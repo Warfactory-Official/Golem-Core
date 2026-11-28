@@ -1,10 +1,16 @@
 package dev.golem.core.fluid;
 
 import dev.golem.core.Ids;
+import dev.golem.core.client.Fogs;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * The client half of {@link WorldFluids}: the still and flowing sprites, tint and chunk layer each loader
- * draws a world fluid with. 1.7's render pass 1 is the translucent layer, pass 0 the solid one.
+ * draws a world fluid with, and the fog inside a water fluid. 1.7's render pass 1 is the translucent layer, pass 0 the
+ * solid one.
  *
  * <ul>
  *   <li>26.1 (both loaders): a {@code FluidModel}, whose layer follows its materials' transparency, so a
@@ -71,6 +77,32 @@ final class WorldFluidsClient {
             }
         }
         *///?}
+        if (!WorldFluids.VANILLA_WATER_TAG) Fogs.addModifier(new WaterFog());
+    }
+
+    /** 1.7's fog inside a {@code Material.water} block, which vanilla draws only for its water tag: EXP density 0.1. */
+    private static final class WaterFog implements Fogs.Modifier {
+        private static final Vec3 COLOR = new Vec3(0.02, 0.02, 0.2);
+        private static final float FAR = (float) (Math.log(20) / 0.1);
+
+        @Override
+        public boolean active(Entity camera) {
+            Vec3 eye = camera.getEyePosition();
+            BlockPos pos = BlockPos.containing(eye);
+            FluidState fluid = camera.level().getFluidState(pos);
+            return fluid.getType() instanceof WorldFluid && WorldFluids.isWater(fluid)
+                    && eye.y < pos.getY() + fluid.getHeight(camera.level(), pos);
+        }
+
+        @Override
+        public Vec3 color(Entity camera, Vec3 rgb) {
+            return COLOR;
+        }
+
+        @Override
+        public float far(Entity camera, float renderDistanceBlocks) {
+            return FAR;
+        }
     }
 
     //? if >=26.1 {

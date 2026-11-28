@@ -7,6 +7,7 @@ package dev.golem.core.fluid;
 import net.neoforged.neoforge.common.NeoForgeMod;
 //?}
 
+import dev.golem.core.dejson.Tags;
 import dev.golem.core.registry.DeferredRegister;
 import dev.golem.core.registry.RegistryObject;
 import java.util.ArrayList;
@@ -15,10 +16,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -33,12 +36,11 @@ import org.jspecify.annotations.Nullable;
  *   <li>Spreading, decay and displacement are the 1.7 algorithms, in {@link FluidBlock}: a classic fluid reaches
  *       {@code quanta - 1} blocks on flat ground, never creates sources, and a finite fluid conserves its
  *       volume. Ticks are block ticks every {@link Spec#tickDelay} game ticks, as 1.7 scheduled them.</li>
- *   <li>{@link Physics} says how entities move inside it. {@code WATER} and {@code LAVA} put the fluid in the
- *       vanilla {@code minecraft:water} / {@code minecraft:lava} fluid tag (1.7's {@code Material.water} /
- *       {@code Material.lava}: swimming, drowning, extinguishing, burning, lava drag), which is all Fabric
- *       needs. NeoForge and Forge move entities by {@code FluidType}, which gets the same behaviour.
- *       {@code NONE} is 1.7's custom liquid material: no swimming, no current, the entity falls and walks
- *       through as through air.</li>
+ *   <li>{@link Physics} says how entities move inside it (1.7's {@code Material.water} / {@code Material.lava}).
+ *       NeoForge and Forge move entities by {@code FluidType}, Fabric 26.1+ by a {@code FluidBehavior} on
+ *       {@code golemcore:water_like}; older Fabric only by the vanilla tags (see {@link #physicsTags}). Test for
+ *       1.7's water with {@link #isWater}. {@code NONE} is 1.7's custom liquid material: no swimming, no current,
+ *       the entity falls and walks through as through air.</li>
  * </ul>
  *
  * <p>Call {@link #declare} while the registration classes initialise (it is safe in Dejson's plain JVM: it
@@ -248,18 +250,43 @@ public final class WorldFluids {
                 () -> net.minecraftforge.registries.ForgeRegistries.Keys.FLUID_TYPES, ns))
                 .register(spec.name, () -> new WorldFluidType(handle));
         *///?}
-        // 1.7's Material.water / Material.lava, as the vanilla tag every loader reads (Fabric moves entities by it).
-        String tag = switch (spec.physics) {
-            case WATER -> "water";
-            case LAVA -> "lava";
-            case NONE -> null;
-        };
-        if (tag != null) {
-            dev.golem.core.dejson.Tags.member("fluid", "minecraft", tag, namespace + ":" + spec.name);
-            dev.golem.core.dejson.Tags.member("fluid", "minecraft", tag, namespace + ":flowing_" + spec.name);
-        }
+        physicsTags(handle, spec.physics);
         DECLARED.add(handle);
         return handle;
+    }
+
+    /** Whether a water-physics fluid joins {@code minecraft:water}: only where nothing else moves entities in it. */
+    public static final boolean VANILLA_WATER_TAG =
+            //? if fabric && <26.1 {
+            /*true;
+            *///?} else {
+            false;
+            //?}
+
+    /** The fluid tags of {@code physics}. Other mods take {@code minecraft:water} for real water, so it is only a fallback. */
+    public static void physicsTags(Handle handle, Physics physics) {
+        for (String fluid : List.of(handle.namespace + ":" + handle.spec.name, handle.namespace + ":flowing_" + handle.spec.name)) {
+            if (physics == Physics.WATER) {
+                Tags.member("fluid", "golemcore", "water_like", fluid);
+                if (VANILLA_WATER_TAG) Tags.member("fluid", "minecraft", "water", fluid);
+            } else if (physics == Physics.LAVA) {
+                Tags.member("fluid", "minecraft", "lava", fluid);
+            }
+        }
+    }
+
+    /** 1.7's {@code Material.water}: vanilla water, or a world fluid with water physics. */
+    public static boolean isWater(FluidState state) {
+        return state.is(FluidTags.WATER) || state.getType() instanceof WorldFluid fluid && fluid.handle.spec.physics == Physics.WATER;
+    }
+
+    /** Fabric 26.1+: entities move through {@code golemcore:water_like} as through water. */
+    public static void installEntityPhysics() {
+        //? if fabric && >=26.1 {
+        /*net.fabricmc.fabric.api.registry.fluid.EntityFluidInteractionRegistry.register(
+                net.minecraft.tags.TagKey.create(Registries.FLUID, dev.golem.core.Ids.of("golemcore", "water_like")),
+                net.fabricmc.fabric.api.registry.fluid.FluidBehavior.WATER_LIKE);
+        *///?}
     }
 
     /** A vanilla bucket of {@code fluid}: places a source, and an empty bucket picks a source up again. */

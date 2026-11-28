@@ -9,7 +9,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * How a living entity moves inside a {@link WorldFluids} fluid where the loader moves it by fluid type
- * (NeoForge, Forge). Fabric needs none of this: there the fluid's vanilla tag picks vanilla's own water or
+ * (NeoForge, Forge). Fabric needs none of this: there the fluid's tag picks its water or
  * lava movement, and an untagged fluid is air to the entity. These are vanilla's {@code travelInLava} and
  * {@code travelInAir}, so both loaders move an entity the same way.
  */

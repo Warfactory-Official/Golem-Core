@@ -27,6 +27,7 @@ public class FabricEntrypoint implements ModInitializer {
         GolemCore.LOG.info("Golem Core loaded on {} for MC {}", GolemCore.loader(), GolemCore.MC_VERSION);
         dev.golem.core.registry.RegistryDump.install(); // dev only: GOLEM_REGISTRY_DUMP=<file>
         dev.golem.core.world.Physics.init();
+        dev.golem.core.fluid.WorldFluids.installEntityPhysics();
         dev.golem.core.world.RecipeTables.init();
         dev.golem.core.world.LootCounts.init();
         dev.golem.core.data.DataFiles.init();
