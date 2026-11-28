@@ -55,8 +55,10 @@ public final class ReiDisplay<T> implements Display {
                 if (stack == null || stack.isEmpty()) continue;
                 entries.add(EntryStacks.of(stack));
                 FluidIcons.Amount fluid = FluidIcons.fluidOf(stack);
+                if (fluid == null) continue;
                 // an icon without an amount still needs one: REI reads an empty fluid stack as no fluid
-                if (fluid != null) iconFluids.add(fluidEntry(fluid.fluid(), Math.max(1, fluid.milliBuckets())));
+                iconFluids.add(fluidEntry(fluid.fluid(), Math.max(1, fluid.milliBuckets())));
+                for (Fluid other : fluid.alsoFiledUnder()) iconFluids.add(fluidEntry(other, Math.max(1, fluid.milliBuckets())));
             }
             return this;
         }
@@ -71,10 +73,11 @@ public final class ReiDisplay<T> implements Display {
             return EntryStacks.of(fluid, Math.multiplyExact(milliBuckets, FluidStack.bucketAmount() / FluidUnits.MB_PER_BUCKET));
         }
 
+        /** The fluids first: a transfer that takes a slot's first entry (AE2's pattern encoding) gets the fluid. */
         List<EntryStack<?>> lookups() {
             if (iconFluids.isEmpty()) return entries;
-            List<EntryStack<?>> all = new ArrayList<>(entries);
-            all.addAll(iconFluids);
+            List<EntryStack<?>> all = new ArrayList<>(iconFluids);
+            all.addAll(entries);
             return all;
         }
 

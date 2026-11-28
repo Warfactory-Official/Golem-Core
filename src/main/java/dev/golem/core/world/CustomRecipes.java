@@ -476,7 +476,12 @@ public final class CustomRecipes {
                 }
                 com.google.gson.JsonElement copyElement = json.get("copy_from");
                 if (copyElement == null) throw new com.google.gson.JsonSyntaxException("Missing copy_from");
-                Ingredient copyFrom = legacyIngredient(copyElement);
+                // 1.20.1 Ingredient has no equals: hand the recipe the list's own instance
+                Ingredient copyFrom = null;
+                for (int i = 0; i < jsonIngredients.size() && copyFrom == null; i++) {
+                    if (legacyJson(jsonIngredients.get(i)).equals(legacyJson(copyElement))) copyFrom = ingredients.get(i);
+                }
+                if (copyFrom == null) copyFrom = legacyIngredient(copyElement);
                 ItemStack result = legacyResult(
                         net.minecraft.util.GsonHelper.getAsJsonObject(json, "result"));
                 return factory.create(id.getNamespace(), id.getPath(), ingredients, copyFrom, ItemStackSpec.of(result));
@@ -488,6 +493,12 @@ public final class CustomRecipes {
                 List<Ingredient> ingredients = new java.util.ArrayList<>(size);
                 for (int i = 0; i < size; i++) ingredients.add(Ingredient.fromNetwork(buffer));
                 Ingredient copyFrom = Ingredient.fromNetwork(buffer);
+                for (Ingredient ingredient : ingredients) {
+                    if (sameItems(ingredient.getItems(), copyFrom.getItems())) {
+                        copyFrom = ingredient;
+                        break;
+                    }
+                }
                 ItemStack result = buffer.readItem();
                 return factory.create(id.getNamespace(), id.getPath(), ingredients, copyFrom, ItemStackSpec.of(result));
             }
@@ -501,14 +512,22 @@ public final class CustomRecipes {
             }
 
             private Ingredient legacyIngredient(com.google.gson.JsonElement element) {
-                if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
-                    String value = element.getAsString();
-                    com.google.gson.JsonObject object = new com.google.gson.JsonObject();
-                    if (value.startsWith("#")) object.addProperty("tag", value.substring(1));
-                    else object.addProperty("item", value);
-                    element = object;
-                }
-                return Ingredient.fromJson(element);
+                return Ingredient.fromJson(legacyJson(element));
+            }
+
+            private com.google.gson.JsonElement legacyJson(com.google.gson.JsonElement element) {
+                if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) return element;
+                String value = element.getAsString();
+                com.google.gson.JsonObject object = new com.google.gson.JsonObject();
+                if (value.startsWith("#")) object.addProperty("tag", value.substring(1));
+                else object.addProperty("item", value);
+                return object;
+            }
+
+            private boolean sameItems(ItemStack[] a, ItemStack[] b) {
+                if (a.length != b.length) return false;
+                for (int i = 0; i < a.length; i++) if (!ItemStack.matches(a[i], b[i])) return false;
+                return true;
             }
         };
     }

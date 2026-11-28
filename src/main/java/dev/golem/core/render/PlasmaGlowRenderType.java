@@ -148,6 +148,12 @@ public final class PlasmaGlowRenderType {
             }
             return shader;
         }
+
+        // A shader pack replaces only vanilla's own programs, so under one the glow draws with vanilla's.
+        private static net.minecraft.client.renderer.ShaderInstance program() {
+            return dev.golem.core.client.ShaderPacks.inUse()
+                    ? net.minecraft.client.renderer.GameRenderer.getRendertypeEntityTranslucentEmissiveShader() : shader();
+        }
         ^///?}
 
         static RenderType glow(ResourceLocation texture) {
@@ -159,7 +165,7 @@ public final class PlasmaGlowRenderType {
                     DefaultVertexFormat.ENTITY, VertexFormat.Mode.QUADS, 256, false, true,
                     CompositeState.builder()
                             //? if <1.21 {
-                            /^.setShaderState(new ShaderStateShard(Factory::shader))
+                            /^.setShaderState(new ShaderStateShard(Factory::program))
                             ^///?} else {
                             .setShaderState(RENDERTYPE_ENTITY_TRANSLUCENT_EMISSIVE_SHADER)
                             //?}

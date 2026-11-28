@@ -27,7 +27,8 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
  * difference here is that test: {@code golemcore:particle_faint} is vanilla's particle program with the discard moved to
  * alpha 0, over vanilla's own particle vertex shader. Without the depth write a faint quad cannot hide what is drawn
  * after it, which is why the two go together. {@link #FOGLESS_ADDITIVE} also leaves out the fog, for a 1.7 particle
- * drawn inside {@code glDisable(GL_FOG)}.
+ * drawn inside {@code glDisable(GL_FOG)}. Where these are {@code ShaderInstance}s a shader pack replaces only vanilla's own
+ * programs, so under one they draw with vanilla's particle program, which the pack swaps for its own.
  */
 final class FaintParticleLayers {
 
@@ -129,8 +130,12 @@ final class FaintParticleLayers {
             ^///?}
 
             private void setup() {
-                ShaderInstance shader = shader(variant);
-                RenderSystem.setShader(() -> shader);
+                if (dev.golem.core.client.ShaderPacks.inUse()) {
+                    RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getParticleShader);
+                } else {
+                    ShaderInstance shader = shader(variant);
+                    RenderSystem.setShader(() -> shader);
+                }
                 RenderSystem.depthMask(false);
                 RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
                 blend(variant > 0);

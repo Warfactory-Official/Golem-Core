@@ -1,5 +1,6 @@
 package dev.golem.core.viewer;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.world.item.Item;
@@ -15,8 +16,12 @@ import org.jspecify.annotations.Nullable;
  */
 public final class FluidIcons {
 
-    /** What an icon stands for; {@code milliBuckets} is 0 when it carries no amount. */
-    public record Amount(Fluid fluid, long milliBuckets) {}
+    /** What an icon stands for ({@code milliBuckets} 0 when it carries none); {@code alsoFiledUnder} also finds it. */
+    public record Amount(Fluid fluid, long milliBuckets, List<Fluid> alsoFiledUnder) {
+        public Amount(Fluid fluid, long milliBuckets) {
+            this(fluid, milliBuckets, List.of());
+        }
+    }
 
     @FunctionalInterface
     public interface Declaration {
