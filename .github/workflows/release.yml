@@ -9,6 +9,8 @@
 # The changelog is the "## <version>" section of CHANGELOG.md, else the tag message. Or run it from the
 # Actions tab (workflow_dispatch).
 #
+# After a release (not a dry run) main gets the next mod.version, its last number raised by one.
+#
 # Repository secrets: MODRINTH_TOKEN, CURSEFORGE_TOKEN.
 name: Release
 
@@ -143,3 +145,27 @@ jobs:
           body_path: ${{ steps.cfg.outputs.changelog || '' }}
           generate_release_notes: ${{ steps.cfg.outputs.changelog == '' }}
           files: dist/*.jar
+
+      # The next release's version goes onto main once this one is out: mod.version gets its last number raised,
+      # unless someone already changed it there. Pushes made with the workflow token start no workflow, so the
+      # pre-release build of the new version starts with the next push to main.
+      - name: Bump version on main
+        if: steps.cfg.outputs.dry != 'true'
+        env:
+          RELEASED: ${{ steps.cfg.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898182+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git checkout -f -B main origin/main
+            current=$(grep -E '^mod.version=' gradle.properties | cut -d= -f2- | tr -d '[:space:]')
+            if [ "$current" != "$RELEASED" ] || ! printf '%s' "$current" | grep -qE '^[0-9]+(\.[0-9]+)*$'; then
+              echo "main has mod.version $current, not $RELEASED: left alone"; exit 0
+            fi
+            next=$(printf '%s' "$current" | awk -F. -v OFS=. '{ $NF = $NF + 1; print }')
+            sed -i -E "s/^mod\.version=.*/mod.version=$next/" gradle.properties
+            git commit -q -am "Bump version to $next after the $RELEASED release"
+            if git push origin main; then echo "main is now $next"; exit 0; fi
+          done
+          echo "::warning::Could not push the version bump to main"
