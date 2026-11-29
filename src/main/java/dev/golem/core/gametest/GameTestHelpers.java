@@ -25,6 +25,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.WorldGenRegion;
+import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 import io.netty.util.ReferenceCountUtil;
@@ -34,6 +36,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 //? if >=1.21 {
 import net.minecraft.server.network.CommonListenerCookie;
@@ -275,6 +278,46 @@ public final class GameTestHelpers {
         *///?}
         // The owner's loader: on Forge each mod is its own module, and this class cannot see the mod's data.
         return owner.getClassLoader().getResource(resolved) != null;
+    }
+
+    /**
+     * Runs {@code body} on a real feature-step {@code WorldGenRegion} around a loaded chunk, holding the chunks a
+     * feature may read (eight out on every node). A read past them throws as it does while chunks generate.
+     */
+    public static void featureRegion(ServerLevel level, int chunkX, int chunkZ, Consumer<WorldGenLevel> body) {
+        //? if >=1.21 {
+        net.minecraft.server.level.ChunkMap map = level.getChunkSource().chunkMap;
+        net.minecraft.world.level.chunk.status.ChunkStep step = net.minecraft.world.level.chunk.status.ChunkPyramid
+                .GENERATION_PYRAMID.getStepTo(net.minecraft.world.level.chunk.status.ChunkStatus.FEATURES);
+        List<net.minecraft.server.level.GenerationChunkHolder> held = new ArrayList<>();
+        try {
+            var cache = net.minecraft.util.StaticCache2D.create(chunkX, chunkZ, step.directDependencies().size() - 1,
+                    (x, z) -> {
+                        level.getChunk(x, z);
+                        net.minecraft.server.level.GenerationChunkHolder holder = map.acquireGeneration(chunkKey(x, z));
+                        held.add(holder);
+                        return holder;
+                    });
+            body.accept(new WorldGenRegion(level, cache, step, level.getChunk(chunkX, chunkZ)));
+        } finally {
+            held.forEach(map::releaseGeneration);
+        }
+        //?} else {
+        /*int range = net.minecraft.world.level.chunk.ChunkStatus.FEATURES.getRange();
+        List<net.minecraft.world.level.chunk.ChunkAccess> chunks = new ArrayList<>();
+        for (int z = chunkZ - range; z <= chunkZ + range; z++) {
+            for (int x = chunkX - range; x <= chunkX + range; x++) chunks.add(level.getChunk(x, z));
+        }
+        body.accept(new WorldGenRegion(level, chunks, net.minecraft.world.level.chunk.ChunkStatus.FEATURES, 1));
+        *///?}
+    }
+
+    private static long chunkKey(int chunkX, int chunkZ) {
+        //? if >=26.1 {
+        return net.minecraft.world.level.ChunkPos.pack(chunkX, chunkZ);
+        //?} else {
+        /*return net.minecraft.world.level.ChunkPos.asLong(chunkX, chunkZ);
+        *///?}
     }
 
     public static MockServerPlayer mockServerPlayer(GameTestHelper helper) {

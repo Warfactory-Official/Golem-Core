@@ -259,7 +259,7 @@ failing node. The exit code is 1 when any node fails.
 - `Expect`: `screenOpen`, `noScreen`, `screenStaysOpen`, `block`, `slotHolds`, `slotEmpty`, `inventoryHolds`,
   `logMatches`, `logClean`, `logCleanSinceMark`, `equal`, `that`.
 - `Client`: `cmd`, `chat`, `key`, `keyDown/Up`, `type`, `mouseMove`, `click`, `scroll`, `use`, `attack`,
-  `hotbar`, `slotClick`, `clickSlot`, `clickWidget`, `look`, `lookAt`, `teleport`, `waitTicks`, `waitServerTicks`,
+  `hotbar`, `slotClick`, `clickSlot`, `doubleClickSlot`, `clickWidget`, `look`, `lookAt`, `teleport`, `waitTicks`, `waitServerTicks`,
   `waitScreen`, `waitInWorld`, `tickRate`, `setOption`, `leaveWorld`, `joinWorld`, `createWorld`, `screenshot`, `node()`, and the
   queries `status`, `player`, `inventory`, `screen`, `block`, `blockEntity` (server-side NBT as SNBT),
   `entities(radius)` (the raw `entities` query with `server:true` returns server positions, game time and effects), `log`, plus mod queries.

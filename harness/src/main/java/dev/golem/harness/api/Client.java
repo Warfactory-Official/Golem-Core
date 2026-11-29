@@ -607,6 +607,16 @@ public final class Client implements AutoCloseable {
         click(s.get("center_x").getAsDouble(), s.get("center_y").getAsDouble(), button);
     }
 
+    /** Two left clicks at a slot's centre inside vanilla's 250 ms double-click window (collect all with a carried stack). */
+    public void doubleClickSlot(int index) {
+        JsonObject s = slot(index);
+        if (s == null) throw new HarnessException(node + ": no slot " + index + " on the open screen");
+        for (int i = 0; i < 2; i++) {
+            send("click", obj("x", s.get("center_x").getAsDouble(), "y", s.get("center_y").getAsDouble(),
+                    "button", 0, "hold_ticks", 0));
+        }
+    }
+
     /** Clicks the centre of a widget found by its label. */
     public void clickWidget(String text) {
         JsonObject w = widget(text);
