@@ -32,6 +32,8 @@ Each release has a `## <version>` section; the release workflow uploads only the
   its shared shaders on 26.3, as Core's own do.
 - Development checks `-Dgolem.mixinAudit=true` (applies every mixin at the first client tick) and
   `-Dgolem.pipelineAudit=true` (compiles every static Core pipeline once a world is loaded).
+- `BodyAnimations.BENDS`: a body animation mod bends elbows, knees and the waist (`Limb`, `Limb.about`); `gem.Cuts`
+  cuts a mesh in two on a plane so a modelled limb can follow.
 
 ### Fixed
 - Faint particles below alpha 0.1 (white-phosphorus haze, radiation fog, the tail of a steam plume) were invisible under
