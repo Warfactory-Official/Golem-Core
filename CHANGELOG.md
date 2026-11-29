@@ -5,6 +5,10 @@ Each release has a `## <version>` section; the release workflow uploads only the
 
 ## 1.0.7
 
+GemRender 0.1.22 or newer (older versions are refused). Fabric nodes need Fabric Loader 0.20.1. On 1.20.1 Fabric the
+client needs Indium (with Sodium): without it every chunk model, such as cables, poles and painted blocks, is invisible,
+so Core refuses to start.
+
 ### Added
 - Six new nodes: 1.21.11, 26.2 and 26.3, each on NeoForge and Fabric (twelve in all). The stale 26.3 snapshot node is
   gone. JEI, REI, Jade and CC: Tweaked are wired on all six, AE2 on NeoForge 26.2 and 26.3; EMI, KubeJS, GemRender,
@@ -32,10 +36,35 @@ Each release has a `## <version>` section; the release workflow uploads only the
   its shared shaders on 26.3, as Core's own do.
 - Development checks `-Dgolem.mixinAudit=true` (applies every mixin at the first client tick) and
   `-Dgolem.pipelineAudit=true` (compiles every static Core pipeline once a world is loaded).
+- `FlatWorlds.placeStructures(namespace)`: a mod's structure sets are placed in superflat worlds, which otherwise get
+  only their preset's sets (NTM - Continuum issue 215).
+- `Smelts`: a hook for items taken from any furnace result slot, vanilla's included (NTM - Continuum issue 224).
+- `ComponentIngredient.DISPLAY`: lets a mod add derived data, such as a tint, to an ingredient's display stack.
+- `WorldFluids.isWater` and the `golemcore:water_like` fluid tag for code that asks whether a fluid behaves as water.
+- `GameTestHelpers.featureRegion` (a real feature-step world region for tests) and harness `Client.doubleClickSlot`.
 - `BodyAnimations.BENDS`: a body animation mod bends elbows, knees and the waist (`Limb`, `Limb.about`); `gem.Cuts`
   cuts a mesh in two on a plane so a modelled limb can follow.
 
+### Changed
+- A water-like world fluid no longer joins `#minecraft:water`, which other mods (JEI's tag view, Mekanism) read as real
+  water. It joins only on Fabric before 26.1, where nothing else lets entities swim in it; on 26.1 Fabric it registers
+  Fabric's water-like fluid behaviour. Core gives these fluids vanilla's lava contact (obsidian, cobblestone, stone) and
+  1.7's dark-blue fog itself (NTM - Continuum issue 237).
+- JEI droplet slots hold the fluid itself, drawn as the droplet, and REI lists the fluid before the droplet, so AE2
+  patterns encoded from a viewer carry fluids (NTM - Continuum issue 241). Patterns encoded before must be re-encoded.
+- Faint particle layers and, on 1.20.1, the plasma glow type use vanilla's program while a shader pack is on, as Iris
+  and Oculus only replace vanilla programs (NTM - Continuum issue 240).
+- The release workflow raises `mod.version` on main after each release.
+
 ### Fixed
+- Invisible particles under Iris and Oculus shader packs before 26.1: cooling tower steam, chimney and crucible smoke
+  (NTM - Continuum issue 240).
+- On 1.20.1, copying shapeless recipes (`component_copy_shapeless`) matched nothing, so recipes such as HBM's ZIRNOX
+  rods could not be crafted although viewers showed them (NTM - Continuum issue 243).
+- Viewers showed an ingredient with item data as its plain item, such as an empty tank where a filled one was needed
+  (NTM - Continuum issue 234). On 1.20.1, whole numbers in item data JSON were read as doubles and never matched.
+- Component shapeless recipes showed their unfinished result in viewers.
+- An unbound key mapping made GLFW log "Invalid key -1" on every poll.
 - Faint particles below alpha 0.1 (white-phosphorus haze, radiation fog, the tail of a steam plume) were invisible under
   a shader pack, whose particle program discards them. Each quad is drawn at alpha 0.4 with matching probability, so the
   plume keeps its average cover (pull request 3, DerFussek).
