@@ -34,6 +34,9 @@ Each release has a `## <version>` section; the release workflow uploads only the
   `-Dgolem.pipelineAudit=true` (compiles every static Core pipeline once a world is loaded).
 
 ### Fixed
+- Faint particles below alpha 0.1 (white-phosphorus haze, radiation fog, the tail of a steam plume) were invisible under
+  a shader pack, whose particle program discards them. Each quad is drawn at alpha 0.4 with matching probability, so the
+  plume keeps its average cover (pull request 3, DerFussek).
 - `chiseledBuild` built 26.2 and 26.3 with the access widener and transformers of whichever node was active; both are
   now rewritten for the node being built.
 - Harness clicks did nothing on 26.3: scenario buttons count from 0 as GLFW does, and are mapped to SDL's numbering.
@@ -44,7 +47,7 @@ Each release has a `## <version>` section; the release workflow uploads only the
 - IntelliJ could not sync the project or a mod that includes it: two ModDev versions (2.0.141 for 1.20.1 Forge, 2.0.148
   elsewhere) each installed idea-ext on the root project. Every node now uses ModDev 2.0.148, loaded by the root build.
 - NeoForge: `GolemNetwork.canSendToPlayer` threw for a player whose connection has no network channel (a fake player,
-  a test stub); it answers false, as on Forge.
+  a test stub); it answers false, as on Forge (pull request 2, SilentYeti).
 
 ## 1.0.6
 

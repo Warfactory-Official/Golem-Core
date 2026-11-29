@@ -1,6 +1,7 @@
 package dev.golem.core.render;
 
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.golem.core.client.ShaderPacks;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 //? if <1.21.11 {
@@ -44,6 +45,9 @@ public abstract class CompatParticle extends
 
     /** Full sky+block light, the modern spelling of 1.12's {@code 0xF000F0}. */
     private static final int FULLBRIGHT = 0xF000F0;
+    // Faint quads below this draw at it under a shader pack. A higher floor keeps more of a soft sprite's edge texels
+    // through the pack's alpha test; 0.4 kept haze closest to its look without a pack.
+    private static final float PACK_ALPHA_FLOOR = 0.4F;
 
     private int lightOverride = -1;
     private ParticleLayer golemLayer = ParticleLayer.TRANSLUCENT;
@@ -276,19 +280,21 @@ public abstract class CompatParticle extends
         /*int light = this.getLightColor(partialTick);
         *///?}
 
+        int[] quad = {0};
         this.emitQuads((dx, dy, dz, size) -> renderState.add(this.getLayer(),
                 baseX + dx, baseY + dy, baseZ + dz,
                 rotation.x, rotation.y, rotation.z, rotation.w, size,
                 this.getU0(), this.getU1(), this.getV0(), this.getV1(),
-                this.golemColor(),
+                this.golemColor(quad[0]++),
                 light), partialTick);
         if (!this.planeOriented) return;
+        quad[0] = 0;
         org.joml.Quaternionf back = new org.joml.Quaternionf(rotation).rotateX((float) Math.PI);
         this.emitQuads((dx, dy, dz, size) -> renderState.add(this.getLayer(),
                 baseX + dx, baseY + dy, baseZ + dz,
                 back.x, back.y, back.z, back.w, size,
                 this.getU0(), this.getU1(), this.getV0(), this.getV1(),
-                this.golemColor(),
+                this.golemColor(quad[0]++),
                 light), partialTick);
     }
     //?} else {
@@ -326,38 +332,41 @@ public abstract class CompatParticle extends
         //?} else {
         /^final float sx = this.planeOriented ? 1F : -1F;
         ^///?}
+        int[] quad = {0};
         this.emitQuads((dx, dy, dz, size) -> {
+            float alpha = golemAlpha(quad[0]++);
             float x = baseX + dx;
             float y = baseY + dy;
             float z = baseZ + dz;
-            golemQuadVertex(buffer, rotation, x, y, z,  sx, -1F, size, this.getU1(), this.getV1(), light);
-            golemQuadVertex(buffer, rotation, x, y, z,  sx,  1F, size, this.getU1(), this.getV0(), light);
-            golemQuadVertex(buffer, rotation, x, y, z, -sx,  1F, size, this.getU0(), this.getV0(), light);
-            golemQuadVertex(buffer, rotation, x, y, z, -sx, -1F, size, this.getU0(), this.getV1(), light);
+            golemQuadVertex(buffer, rotation, x, y, z,  sx, -1F, size, this.getU1(), this.getV1(), alpha, light);
+            golemQuadVertex(buffer, rotation, x, y, z,  sx,  1F, size, this.getU1(), this.getV0(), alpha, light);
+            golemQuadVertex(buffer, rotation, x, y, z, -sx,  1F, size, this.getU0(), this.getV0(), alpha, light);
+            golemQuadVertex(buffer, rotation, x, y, z, -sx, -1F, size, this.getU0(), this.getV1(), alpha, light);
             if (!this.planeOriented) return;
-            golemQuadVertex(buffer, rotation, x, y, z, -sx, -1F, size, this.getU0(), this.getV1(), light);
-            golemQuadVertex(buffer, rotation, x, y, z, -sx,  1F, size, this.getU0(), this.getV0(), light);
-            golemQuadVertex(buffer, rotation, x, y, z,  sx,  1F, size, this.getU1(), this.getV0(), light);
-            golemQuadVertex(buffer, rotation, x, y, z,  sx, -1F, size, this.getU1(), this.getV1(), light);
+            golemQuadVertex(buffer, rotation, x, y, z, -sx, -1F, size, this.getU0(), this.getV1(), alpha, light);
+            golemQuadVertex(buffer, rotation, x, y, z, -sx,  1F, size, this.getU0(), this.getV0(), alpha, light);
+            golemQuadVertex(buffer, rotation, x, y, z,  sx,  1F, size, this.getU1(), this.getV0(), alpha, light);
+            golemQuadVertex(buffer, rotation, x, y, z,  sx, -1F, size, this.getU1(), this.getV1(), alpha, light);
         }, partialTick);
     }
 
     /^* One corner of a particle quad. The particle vertex format is position/uv/colour/light only. ^/
     private void golemQuadVertex(com.mojang.blaze3d.vertex.VertexConsumer buffer, org.joml.Quaternionf rotation,
-            float x, float y, float z, float cornerX, float cornerY, float size, float u, float v, int light) {
+            float x, float y, float z, float cornerX, float cornerY, float size, float u, float v, float alpha,
+            int light) {
         org.joml.Vector3f corner = new org.joml.Vector3f(cornerX, cornerY, 0.0F)
                 .rotate(rotation).mul(size).add(x, y, z);
         //? if >=1.21 {
         buffer.addVertex(corner.x(), corner.y(), corner.z())
                 .setUv(u, v)
                 .setColor(golemChannel(this.rCol), golemChannel(this.gCol), golemChannel(this.bCol),
-                        FaintShaderFallback.alpha(golemChannel(this.alpha), this, this.golemFaint))
+                        alpha)
                 .setLight(light);
         //?} else {
         /^buffer.vertex(corner.x(), corner.y(), corner.z())
                 .uv(u, v)
                 .color(golemChannel(this.rCol), golemChannel(this.gCol), golemChannel(this.bCol),
-                        FaintShaderFallback.alpha(golemChannel(this.alpha), this, this.golemFaint))
+                        alpha)
                 .uv2(light)
                 .endVertex();
         ^///?}
@@ -365,12 +374,20 @@ public abstract class CompatParticle extends
     *///?}
 
     //? if >=1.21.11 {
-    private int golemColor() {
-        return net.minecraft.util.ARGB.colorFromFloat(
-                FaintShaderFallback.alpha(golemChannel(this.alpha), this, this.golemFaint), golemChannel(this.rCol),
+    private int golemColor(int quad) {
+        return net.minecraft.util.ARGB.colorFromFloat(golemAlpha(quad), golemChannel(this.rCol),
                 golemChannel(this.gCol), golemChannel(this.bCol));
     }
     //?}
+
+    // A pack's particle program discards fragments whose alpha (texture x vertex) is 0.1 or less, which hides a faint
+    // particle whole. Below the floor each quad is drawn at the floor with probability alpha / floor, fixed per quad.
+    private float golemAlpha(int quad) {
+        float alpha = golemChannel(this.alpha);
+        if (!this.golemFaint || alpha <= 0F || alpha >= PACK_ALPHA_FLOOR || !ShaderPacks.inUse()) return alpha;
+        float keep = ((System.identityHashCode(this) + quad) * 0x9E3779B9 >>> 8 & 0xFFFF) / 65536F;
+        return keep * PACK_ALPHA_FLOOR < alpha ? PACK_ALPHA_FLOOR : 0F;
+    }
 
     /** 1.7's Tessellator clamped each channel; packing a fade below zero wraps it to nearly opaque. */
     private static float golemChannel(float value) {
@@ -398,9 +415,6 @@ public abstract class CompatParticle extends
     //? if >=1.21.11 {
     @Override
     protected net.minecraft.client.particle.SingleQuadParticle.Layer getLayer() {
-        net.minecraft.client.particle.SingleQuadParticle.Layer shaderPack =
-                FaintShaderFallback.layer(this.golemFaint, this.golemLayer, ADDITIVE_LAYER);
-        if (shaderPack != null) return shaderPack;
         if (this.golemFogless) return FaintParticleLayers.FOGLESS_ADDITIVE;
         if (this.golemFaint) {
             return this.golemLayer == ParticleLayer.ADDITIVE ? FaintParticleLayers.ADDITIVE : FaintParticleLayers.TRANSLUCENT;
@@ -411,9 +425,6 @@ public abstract class CompatParticle extends
     //?} else {
     /*@Override
     public net.minecraft.client.particle.ParticleRenderType getRenderType() {
-        net.minecraft.client.particle.ParticleRenderType shaderPack =
-                FaintShaderFallback.layer(this.golemFaint, this.golemLayer, ADDITIVE_LAYER);
-        if (shaderPack != null) return shaderPack;
         if (this.golemFogless) return FaintParticleLayers.FOGLESS_ADDITIVE;
         if (this.golemFaint) {
             return this.golemLayer == ParticleLayer.ADDITIVE ? FaintParticleLayers.ADDITIVE : FaintParticleLayers.TRANSLUCENT;
