@@ -43,6 +43,8 @@ Each release has a `## <version>` section; the release workflow uploads only the
   override: the scene's picture-in-picture texture is now handed to `Passes.outputColor`/`outputDepth`.
 - IntelliJ could not sync the project or a mod that includes it: two ModDev versions (2.0.141 for 1.20.1 Forge, 2.0.148
   elsewhere) each installed idea-ext on the root project. Every node now uses ModDev 2.0.148, loaded by the root build.
+- NeoForge: `GolemNetwork.canSendToPlayer` threw for a player whose connection has no network channel (a fake player,
+  a test stub); it answers false, as on Forge.
 
 ## 1.0.6
 
