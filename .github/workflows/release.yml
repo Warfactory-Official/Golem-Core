@@ -52,9 +52,9 @@ jobs:
       # with the local recompile pipeline (same as prerelease.yml).
       CI: "false"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: |
@@ -62,7 +62,7 @@ jobs:
             21
             25
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Release settings
         id: cfg
@@ -136,7 +136,7 @@ jobs:
 
       - name: GitHub release
         if: steps.cfg.outputs.dry != 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.cfg.outputs.tag }}
           target_commitish: ${{ github.sha }}
