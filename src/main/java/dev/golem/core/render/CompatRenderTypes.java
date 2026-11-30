@@ -304,6 +304,11 @@ public final class CompatRenderTypes {
         return WeaponSmokeRenderType.get();
     }
 
+    /** {@link #weaponSmoke()} drawn inside an old {@code glDisable(GL_FOG)}: no fog on any node. */
+    public static RenderType translucentWithoutFog() {
+        return WeaponSmokeRenderType.fogless();
+    }
+
     /**
      * Alpha-tested, unculled, lightmapped geometry with no cardinal lighting, a 1.7 renderer's
      * {@code glDisable(GL_LIGHTING)} sheet. Emit an upward normal; see {@link FlatCutoutRenderType}
