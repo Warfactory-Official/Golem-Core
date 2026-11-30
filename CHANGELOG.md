@@ -44,6 +44,8 @@ so Core refuses to start.
 - `GameTestHelpers.featureRegion` (a real feature-step world region for tests) and harness `Client.doubleClickSlot`.
 - `BodyAnimations.BENDS`: a body animation mod bends elbows, knees and the waist (`Limb`, `Limb.about`); `gem.Cuts`
   cuts a mesh in two on a plane so a modelled limb can follow.
+- `CompatRenderTypes.translucentWithoutFog()`: a translucent type that ignores fog, for things drawn in the sky.
+- A mod logo in the mod list.
 
 ### Changed
 - A water-like world fluid no longer joins `#minecraft:water`, which other mods (JEI's tag view, Mekanism) read as real
