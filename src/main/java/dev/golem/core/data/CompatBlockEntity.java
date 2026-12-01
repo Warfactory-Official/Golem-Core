@@ -1,10 +1,12 @@
 package dev.golem.core.data;
 
+import dev.golem.core.client.ClientThread;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -92,7 +94,8 @@ public abstract class CompatBlockEntity extends BlockEntity {
     /** On a client, re-meshes this block's chunk section: for a block model that reads this block entity's data. */
     protected void remesh() {
         if (level != null && level.isClientSide()) {
-            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_IMMEDIATE);
+            Level client = level;
+            ClientThread.run(() -> client.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_IMMEDIATE));
         }
     }
 
