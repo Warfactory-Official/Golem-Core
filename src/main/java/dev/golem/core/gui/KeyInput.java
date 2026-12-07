@@ -44,6 +44,58 @@ public final class KeyInput {
     public int modifiers() { return this.modifiers; }
     public boolean hasShiftDown() { return this.shiftDown; }
 
+    /**
+     * Control, or Command on macOS, as vanilla's text fields read it. From 1.21.11 that is the event's
+     * {@code hasControlDownWithQuirk}; its plain {@code hasControlDown} ignores Command.
+     */
+    public boolean hasControlDown() {
+        //? if >=1.21.11 {
+        return this.event.hasControlDownWithQuirk();
+        //?} else {
+        /*return Screen.hasControlDown();
+        *///?}
+    }
+
+    public boolean hasAltDown() {
+        //? if >=1.21.11 {
+        return this.event.hasAltDown();
+        //?} else {
+        /*return Screen.hasAltDown();
+        *///?}
+    }
+
+    public boolean isSelectAll() {
+        //? if >=1.21.11 {
+        return this.event.isSelectAll();
+        //?} else {
+        /*return Screen.isSelectAll(this.key);
+        *///?}
+    }
+
+    public boolean isCopy() {
+        //? if >=1.21.11 {
+        return this.event.isCopy();
+        //?} else {
+        /*return Screen.isCopy(this.key);
+        *///?}
+    }
+
+    public boolean isPaste() {
+        //? if >=1.21.11 {
+        return this.event.isPaste();
+        //?} else {
+        /*return Screen.isPaste(this.key);
+        *///?}
+    }
+
+    public boolean isCut() {
+        //? if >=1.21.11 {
+        return this.event.isCut();
+        //?} else {
+        /*return Screen.isCut(this.key);
+        *///?}
+    }
+
     /** Matches a configurable vanilla key binding without exposing version-specific events. */
     public boolean matches(net.minecraft.client.KeyMapping mapping) {
         //? if >=1.21.11 {

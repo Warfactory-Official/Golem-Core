@@ -3,6 +3,42 @@
 Each release has a `## <version>` section; the release workflow uploads only the section matching
 `mod.version` in gradle.properties.
 
+## 1.0.8
+
+### Added
+- `GuiDraw.pushClip`/`popClip`: a GUI clip rectangle in the current transform's space, nested in the clip in force.
+  1.21.11 and newer map the rectangle through the pose; 1.21.1 and 1.20.1 ignored it, so a clip inside a translated
+  or scaled panel landed in the wrong place. They now map it the same way.
+- `GuiDraw.text` for a `FormattedCharSequence` (a line from `Font.split`), keeping its formatting.
+- `KeyInput.hasControlDown`, `hasAltDown`, `isSelectAll`, `isCopy`, `isPaste`, `isCut`: vanilla's own reading on
+  every node, Command on macOS included.
+- `CharInput.text()`: the typed character in full; from 1.21.11 `codePoint()` cuts characters such as emoji.
+- `Slots.move` places a menu slot where a screen laid it out (`Slot.x`/`y` made mutable), and
+  `CompatContainerScreen.setContainerBox` resizes the container box (final from 26.1).
+- `CompatContainerScreen.prepareFrame`: runs before vanilla reads `leftPos` or slot positions in a frame; 1.20.1
+  copies them before the background hook.
+
+- `GuiShapes.roundedRect`: an anti-aliased rounded rectangle for screens (radius per corner, gradient fill, inside
+  stroke) drawn by a signed-distance shader. From 1.21.11 it is a GUI element that batches with vanilla's and keeps
+  its paint order; 1.21.1 and 1.20.1 draw it at once with the same shader.
+- `FluidSprites`: a fluid's still sprite, GUI tint and name on every node (fluid models from 26.1, client fluid
+  extensions on NeoForge and Forge before that, render handlers on Fabric). Water is `0xFF3F76E4` everywhere,
+  including Fabric 26.x, which has no biome-free water tint.
+- `ViewerScreen`: any screen can tell JEI, REI and EMI about exclusion areas, drop targets for dragged items and
+  fluids, recipe areas and its own text focus. Core ships its own plugin for each viewer, so mods need none for
+  this. Screens on `CompatScreen`/`CompatContainerScreen` carry a hidden text box that reports the focus where each
+  viewer looks for one; a viewer that takes focus for its own search field takes it from the screen too.
+  `CompatContainerScreen.containerLeft`/`containerTop`. Harness queries `jei_screens`, `rei_screens` and `emi_screens`
+  report what each viewer computes for the open screen.
+
+### Fixed
+- GUI scenes (`GuiScenes`) from 1.21.11 are clipped to the clip in force, as 1.21.1 and 1.20.1 already were: a scene
+  in a scrolled panel no longer draws outside it.
+- Forge 1.20.1: client-bound payloads were dropped unless the mod set the client context itself; Golem Core now
+  installs it at client start-up.
+- `HarnessQueryRegistry.registerWidgets`: screens whose controls are not vanilla widgets can list them in the
+  `screen` query, so `clickWidget` finds them.
+
 ## 1.0.7
 
 GemRender 0.1.22 or newer (older versions are refused). Fabric nodes need Fabric Loader 0.20.1. On 1.20.1 Fabric the

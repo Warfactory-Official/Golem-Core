@@ -1,6 +1,10 @@
 package dev.golem.core.gui;
 
 import net.minecraft.client.gui.screens.Screen;
+import dev.golem.core.viewer.ViewerScreen;
+import dev.golem.core.viewer.ViewerScreens;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.network.chat.Component;
@@ -24,6 +28,11 @@ public abstract class CompatScreen extends Screen {
 
     /** Direct field for JEI's pre-key focus probe; it cannot discover EditBox instances inside arrays. */
     protected EditBox focusedEditBoxForInput;
+    /** A {@link ViewerScreen}'s text focus, as recipe viewers can see it: JEI reads this field's type. */
+    private final ViewerFocusBox viewerFocus = new ViewerFocusBox(() -> this instanceof ViewerScreen screen && screen.textFocused(),
+            () -> {
+                if (this instanceof ViewerScreen screen) screen.releaseTextFocus();
+            });
 
     protected CompatScreen(Component title) {
         super(title);
@@ -234,21 +243,44 @@ public abstract class CompatScreen extends Screen {
     }
     *///?}
 
+    @Override
+    protected void init() {
+        super.init();
+        ViewerScreens.opened(this);
+    }
+
+    /** The viewer focus box comes first, where EMI's search for a focused text box looks before any container child. */
+    @Override
+    public List<? extends GuiEventListener> children() {
+        List<GuiEventListener> out = new ArrayList<>(super.children().size() + 1);
+        out.add(viewerFocus);
+        out.addAll(super.children());
+        return out;
+    }
+
+    /** While the screen's own text input has focus, REI's check of the focused child finds the viewer focus box. */
+    @Override
+    public GuiEventListener getFocused() {
+        return viewerFocus.isFocused() ? viewerFocus : super.getFocused();
+    }
+
     private EditBox focusedEditBox() {
         if (this.focusedEditBoxForInput != null && this.focusedEditBoxForInput.isActive()
                 && this.focusedEditBoxForInput.isFocused()) return this.focusedEditBoxForInput;
-        return this.getFocused() instanceof EditBox editBox && editBox.isActive() && editBox.isFocused()
+        return super.getFocused() instanceof EditBox editBox && editBox.isActive() && editBox.isFocused()
                 ? editBox : null;
     }
 
     @Override
     public void setFocused(GuiEventListener focused) {
+        // A viewer handing focus back restores the box it saw; it is never vanilla's focused child.
+        if (focused == viewerFocus) return;
         super.setFocused(focused);
         this.focusedEditBoxForInput = focused instanceof EditBox editBox ? editBox : null;
     }
 
     private void updateFocusedEditBox() {
-        if (this.getFocused() instanceof EditBox editBox && editBox.isActive() && editBox.isFocused()) {
+        if (super.getFocused() instanceof EditBox editBox && editBox.isActive() && editBox.isFocused()) {
             this.focusedEditBoxForInput = editBox;
         } else if (this.focusedEditBoxForInput == null || !this.focusedEditBoxForInput.isFocused()) {
             this.focusedEditBoxForInput = null;

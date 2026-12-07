@@ -30,6 +30,18 @@ public final class CharInput {
     public char codePoint() { return this.codePoint; }
     public int modifiers() { return this.modifiers; }
 
+    /**
+     * The typed character in full. From 1.21.11 one event carries a whole code point, which {@link #codePoint()}
+     * cuts to its low 16 bits for characters such as emoji; older nodes deliver the two UTF-16 halves as two events.
+     */
+    public String text() {
+        //? if >=1.21.11 {
+        return this.event.codepointAsString();
+        //?} else {
+        /*return String.valueOf(this.codePoint);
+        *///?}
+    }
+
     /** Delivers this character to a text widget without exposing its version-specific event type. */
     public boolean charTyped(net.minecraft.client.gui.components.EditBox editBox) {
         //? if >=1.21.11 {

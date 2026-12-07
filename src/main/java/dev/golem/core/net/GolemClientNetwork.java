@@ -108,8 +108,16 @@ final class GolemClientNetwork {
     *///?}
 
     // NeoForge receives through the RegisterPayloadHandlersEvent registrar, so only the send half
-    // needs a home here. Forge is absent on purpose: its SimpleChannel.sendToServer touches no
-    // client-only type, so routing it through this class would buy nothing.
+    // needs a home here. Forge sends through SimpleChannel, which needs no client type; only the
+    // context its received payloads are dispatched with does.
+    //? if forge {
+    /*/^* Forge's received payloads reach their handlers with this context; without it every one is dropped. ^/
+    static void installForge() {
+        GolemNetwork.setClientContextSupplier(() -> new GolemNetwork.ClientContext(
+                net.minecraft.client.Minecraft.getInstance().level, net.minecraft.client.Minecraft.getInstance().player));
+    }
+    *///?}
+
     //? if neoforge {
     static <P extends GolemPayload> void sendToServer(GolemCodec<P> codec, P payload) {
         net.minecraft.client.multiplayer.ClientPacketListener connection =

@@ -1,6 +1,8 @@
 package dev.golem.core.gui;
 
 import dev.golem.core.render.PipelineStates;
+import net.minecraft.client.gui.Font;
+import net.minecraft.util.FormattedCharSequence;
 //? if >=1.21.11 {
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -395,6 +397,22 @@ public final class GuiDraw {
         *///?}
     }
 
+    /** Draws one line from {@code Font.split}, keeping its formatting. */
+    public static void text(
+            //? if >=1.21.11 {
+            GuiGraphicsExtractor graphics,
+            //?} else {
+            /*GuiGraphicsExtractor graphics,
+            *///?}
+            Font font, FormattedCharSequence value, int x, int y, int color, boolean shadow) {
+        color = textColor(color);
+        //? if >=26.1 {
+        graphics.text(font, value, x, y, color, shadow);
+        //?} else {
+        /*graphics.drawString(font, value, x, y, color, shadow);
+        *///?}
+    }
+
     /** Draws an item stack at GUI scale. 26.1 shortened {@code renderItem} to {@code item}. */
     public static void item(
             //? if >=1.21.11 {
@@ -423,6 +441,46 @@ public final class GuiDraw {
         //?} else {
         /*graphics.renderItemDecorations(font, stack, x, y);
         *///?}
+    }
+
+    /**
+     * Clips later drawing to a rectangle given in the current transform's space, intersected with the clip in
+     * force, until {@link #popClip}.
+     *
+     * <p>1.21.11 maps the rectangle through the pose itself: it transforms the top-left and bottom-right corners and
+     * floors the position and size. Older versions ignore the pose, so a clip set inside a translated or scaled
+     * panel landed in the wrong place; this does the same mapping for them.
+     */
+    public static void pushClip(
+            //? if >=1.21.11 {
+            GuiGraphicsExtractor graphics,
+            //?} else {
+            /*GuiGraphicsExtractor graphics,
+            *///?}
+            int x0, int y0, int x1, int y1) {
+        //? if >=1.21.11 {
+        graphics.enableScissor(x0, y0, x1, y1);
+        //?} else {
+        /*org.joml.Matrix4f pose = graphics.pose().last().pose();
+        org.joml.Vector3f topLeft = pose.transformPosition(new org.joml.Vector3f(x0, y0, 0F));
+        org.joml.Vector3f bottomRight = pose.transformPosition(new org.joml.Vector3f(x1, y1, 0F));
+        int left = net.minecraft.util.Mth.floor(topLeft.x);
+        int top = net.minecraft.util.Mth.floor(topLeft.y);
+        int width = net.minecraft.util.Mth.floor(bottomRight.x - topLeft.x);
+        int height = net.minecraft.util.Mth.floor(bottomRight.y - topLeft.y);
+        graphics.enableScissor(left, top, left + width, top + height);
+        *///?}
+    }
+
+    /** Restores the clip in force before the matching {@link #pushClip}. */
+    public static void popClip(
+            //? if >=1.21.11 {
+            GuiGraphicsExtractor graphics
+            //?} else {
+            /*GuiGraphicsExtractor graphics
+            *///?}
+            ) {
+        graphics.disableScissor();
     }
 
     /**

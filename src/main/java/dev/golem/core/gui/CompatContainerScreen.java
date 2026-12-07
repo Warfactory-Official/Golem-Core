@@ -1,6 +1,10 @@
 package dev.golem.core.gui;
 
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import dev.golem.core.viewer.ViewerScreen;
+import dev.golem.core.viewer.ViewerScreens;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.network.chat.Component;
@@ -46,6 +50,11 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
 
     /** Direct field for JEI's pre-key focus probe; it cannot discover EditBox instances inside arrays. */
     protected EditBox focusedEditBoxForInput;
+    /** A {@link ViewerScreen}'s text focus, as recipe viewers can see it: JEI reads this field's type. */
+    private final ViewerFocusBox viewerFocus = new ViewerFocusBox(() -> this instanceof ViewerScreen screen && screen.textFocused(),
+            () -> {
+                if (this instanceof ViewerScreen screen) screen.releaseTextFocus();
+            });
 
     protected CompatContainerScreen(T menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -116,7 +125,41 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
             *///?}
             int mouseX, int mouseY) {}
 
+    /**
+     * Runs every frame before vanilla draws the slots: before the background hook up to 1.21.1, after it from
+     * 1.21.11. Up to 1.21.1 {@code render} copies {@code leftPos} and {@code topPos} before the background hook, so a
+     * screen laid out at run time moves its box and slots here, or in the background hook if that comes first.
+     */
+    protected void prepareFrame(int mouseX, int mouseY) {}
+
+    /**
+     * Moves and resizes the container box: where slots are measured from, what recipe viewers keep clear and outside
+     * which a click drops the carried stack. For screens laid out at run time; 26.1 otherwise fixes the size at
+     * construction.
+     */
+    protected void setContainerBox(int left, int top, int width, int height) {
+        this.leftPos = left;
+        this.topPos = top;
+        this.imageWidth = width;
+        this.imageHeight = height;
+    }
+
+    /** The container box's left edge in GUI pixels, which slot and recipe-viewer coordinates are relative to. */
+    public int containerLeft() {
+        return leftPos;
+    }
+
+    public int containerTop() {
+        return topPos;
+    }
+
     //? if >=26.1 {
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        this.prepareFrame(mouseX, mouseY);
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    }
+
     /** Runs this screen's own tooltips, then vanilla's hovered-item one. See {@link #extractOwnTooltip}. */
     @Override
     protected final void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
@@ -286,6 +329,7 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
 
     @Override
     public void render(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        this.prepareFrame(mouseX, mouseY);
         super.render(graphics, mouseX, mouseY, partialTick);
         // 26.1 calls this from extractRenderState; here it is on us. After super.render so it draws over
         // the slots, matching the order the tooltip hooks run in.
@@ -293,21 +337,44 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
     }
     *///?}
 
+    @Override
+    protected void init() {
+        super.init();
+        ViewerScreens.opened(this);
+    }
+
+    /** The viewer focus box comes first, where EMI's search for a focused text box looks before any container child. */
+    @Override
+    public List<? extends GuiEventListener> children() {
+        List<GuiEventListener> out = new ArrayList<>(super.children().size() + 1);
+        out.add(viewerFocus);
+        out.addAll(super.children());
+        return out;
+    }
+
+    /** While the screen's own text input has focus, REI's check of the focused child finds the viewer focus box. */
+    @Override
+    public GuiEventListener getFocused() {
+        return viewerFocus.isFocused() ? viewerFocus : super.getFocused();
+    }
+
     private EditBox focusedEditBox() {
         if (this.focusedEditBoxForInput != null && this.focusedEditBoxForInput.isActive()
                 && this.focusedEditBoxForInput.isFocused()) return this.focusedEditBoxForInput;
-        return this.getFocused() instanceof EditBox editBox && editBox.isActive() && editBox.isFocused()
+        return super.getFocused() instanceof EditBox editBox && editBox.isActive() && editBox.isFocused()
                 ? editBox : null;
     }
 
     @Override
     public void setFocused(GuiEventListener focused) {
+        // A viewer handing focus back restores the box it saw; it is never vanilla's focused child.
+        if (focused == viewerFocus) return;
         super.setFocused(focused);
         this.focusedEditBoxForInput = focused instanceof EditBox editBox ? editBox : null;
     }
 
     private void updateFocusedEditBox() {
-        if (this.getFocused() instanceof EditBox editBox && editBox.isActive() && editBox.isFocused()) {
+        if (super.getFocused() instanceof EditBox editBox && editBox.isActive() && editBox.isFocused()) {
             this.focusedEditBoxForInput = editBox;
         } else if (this.focusedEditBoxForInput == null || !this.focusedEditBoxForInput.isFocused()) {
             this.focusedEditBoxForInput = null;

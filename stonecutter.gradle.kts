@@ -146,6 +146,9 @@ stonecutter parameters {
             replace("net.minecraft.client.multiplayer.chat.GuiMessage", "net.minecraft.client.GuiMessage")
             replace("net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState",
                     "net.minecraft.client.gui.render.state.pip.PictureInPictureRenderState")
+            replace("net.minecraft.client.renderer.state.gui.GuiElementRenderState",
+                    "net.minecraft.client.gui.render.state.GuiElementRenderState")
+            replace("GuiGraphicsExtractor\$ScissorStack", "GuiGraphics\$ScissorStack")
             replace("net.minecraft.client.renderer.state.level.CameraRenderState", "net.minecraft.client.renderer.state.CameraRenderState")
             replace("net.minecraft.client.renderer.state.level.LevelRenderState", "net.minecraft.client.renderer.state.LevelRenderState")
             replace("net.minecraft.client.renderer.state.level.QuadParticleRenderState",

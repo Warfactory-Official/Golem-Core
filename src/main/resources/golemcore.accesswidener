@@ -22,6 +22,9 @@ accessible field net/minecraft/client/renderer/ItemInHandRenderer oMainHandHeigh
 accessible field net/minecraft/client/renderer/ItemInHandRenderer mainHandItem Lnet/minecraft/world/item/ItemStack;
 # GuiScenes: vanilla keeps the GUI render state private and Fabric API does not widen it; NeoForge adds a submit method.
 accessible field net/minecraft/client/gui/GuiGraphicsExtractor guiRenderState Lnet/minecraft/client/renderer/state/gui/GuiRenderState;
+# GuiShapes: a custom GUI element is clipped by the scissor in force; NeoForge adds peekScissorStack.
+accessible field net/minecraft/client/gui/GuiGraphicsExtractor scissorStack Lnet/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack;
+accessible class net/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack
 # Spawns.flushFabricPlacements: SpawnPlacements.register is private on Fabric (NeoForge/Forge deliver it through their spawn placement event).
 accessible method net/minecraft/world/entity/SpawnPlacements register (Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/SpawnPlacementType;Lnet/minecraft/world/level/levelgen/Heightmap$Types;Lnet/minecraft/world/entity/SpawnPlacements$SpawnPredicate;)V
 # Attributes.raiseMax: RangedAttribute.maxValue is private final; raising a vanilla cap (1.7 content had no upper bound) needs it writable.
@@ -89,3 +92,9 @@ accessible field net/minecraft/world/entity/InterpolationHandler$InterpolationDa
 accessible field net/minecraft/client/gui/components/ChatComponent allMessages Ljava/util/List;
 accessible field net/minecraft/client/gui/components/BossHealthOverlay events Ljava/util/Map;
 # 26.3 only: recipe views, the RecipeMap constructor, interpolation targets and the picture-in-picture target GuiSceneRenderer hands to Passes (a 26.3 rule expands this line).
+# Slots.move: screens that lay their slots out at run time place vanilla's slots where they draw them.
+mutable field net/minecraft/world/inventory/Slot x I
+mutable field net/minecraft/world/inventory/Slot y I
+# CompatContainerScreen.setContainerBox: 26.1 sets the container size once, in the constructor.
+mutable field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen imageWidth I
+mutable field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen imageHeight I

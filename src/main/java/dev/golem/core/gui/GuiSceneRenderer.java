@@ -46,15 +46,18 @@ final class GuiSceneRenderer extends PictureInPictureRenderer<GuiSceneRenderer.S
     static sealed class State implements PictureInPictureRenderState permits Slot0, Slot1, Slot2, Slot3 {
         private final GuiScenes.Scene scene;
         private final int x0, y0, x1, y1;
+        private final @Nullable ScreenRectangle scissor;
         private final @Nullable ScreenRectangle bounds;
 
-        State(GuiScenes.Scene scene, int x0, int y0, int x1, int y1) {
+        /** {@code scissor} is the clip in force, so a scene inside a scrolled panel is cut as older nodes cut it. */
+        State(GuiScenes.Scene scene, int x0, int y0, int x1, int y1, @Nullable ScreenRectangle scissor) {
             this.scene = scene;
             this.x0 = x0;
             this.y0 = y0;
             this.x1 = x1;
             this.y1 = y1;
-            this.bounds = PictureInPictureRenderState.getBounds(x0, y0, x1, y1, null);
+            this.scissor = scissor;
+            this.bounds = PictureInPictureRenderState.getBounds(x0, y0, x1, y1, scissor);
         }
 
         GuiScenes.Scene scene() { return scene; }
@@ -63,14 +66,22 @@ final class GuiSceneRenderer extends PictureInPictureRenderer<GuiSceneRenderer.S
         @Override public int x1() { return x1; }
         @Override public int y1() { return y1; }
         @Override public float scale() { return 1.0F; }
-        @Override public @Nullable ScreenRectangle scissorArea() { return null; }
+        @Override public @Nullable ScreenRectangle scissorArea() { return scissor; }
         @Override public @Nullable ScreenRectangle bounds() { return bounds; }
     }
 
-    static final class Slot0 extends State { Slot0(GuiScenes.Scene s, int a, int b, int c, int d) { super(s, a, b, c, d); } }
-    static final class Slot1 extends State { Slot1(GuiScenes.Scene s, int a, int b, int c, int d) { super(s, a, b, c, d); } }
-    static final class Slot2 extends State { Slot2(GuiScenes.Scene s, int a, int b, int c, int d) { super(s, a, b, c, d); } }
-    static final class Slot3 extends State { Slot3(GuiScenes.Scene s, int a, int b, int c, int d) { super(s, a, b, c, d); } }
+    static final class Slot0 extends State {
+        Slot0(GuiScenes.Scene s, int a, int b, int c, int d, ScreenRectangle clip) { super(s, a, b, c, d, clip); }
+    }
+    static final class Slot1 extends State {
+        Slot1(GuiScenes.Scene s, int a, int b, int c, int d, ScreenRectangle clip) { super(s, a, b, c, d, clip); }
+    }
+    static final class Slot2 extends State {
+        Slot2(GuiScenes.Scene s, int a, int b, int c, int d, ScreenRectangle clip) { super(s, a, b, c, d, clip); }
+    }
+    static final class Slot3 extends State {
+        Slot3(GuiScenes.Scene s, int a, int b, int c, int d, ScreenRectangle clip) { super(s, a, b, c, d, clip); }
+    }
 
     private static final java.util.List<Class<? extends State>> SLOT_CLASSES =
             java.util.List.of(Slot0.class, Slot1.class, Slot2.class, Slot3.class);
@@ -129,11 +140,16 @@ final class GuiSceneRenderer extends PictureInPictureRenderer<GuiSceneRenderer.S
             nextSlot = 0;
         }
         int slot = nextSlot++ % SLOTS;
+        //? if neoforge {
+        ScreenRectangle clip = graphics.peekScissorStack();
+        //?} else {
+        /*ScreenRectangle clip = graphics.scissorStack.peek();
+        *///?}
         State state = switch (slot) {
-            case 0 -> new Slot0(scene, x0, y0, x1, y1);
-            case 1 -> new Slot1(scene, x0, y0, x1, y1);
-            case 2 -> new Slot2(scene, x0, y0, x1, y1);
-            default -> new Slot3(scene, x0, y0, x1, y1);
+            case 0 -> new Slot0(scene, x0, y0, x1, y1, clip);
+            case 1 -> new Slot1(scene, x0, y0, x1, y1, clip);
+            case 2 -> new Slot2(scene, x0, y0, x1, y1, clip);
+            default -> new Slot3(scene, x0, y0, x1, y1, clip);
         };
         // NeoForge adds a public submit; on Fabric the render state is private in vanilla and Fabric API
         // does not widen it, so golemcore.accesswidener does.

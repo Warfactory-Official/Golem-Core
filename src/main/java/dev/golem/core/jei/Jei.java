@@ -107,8 +107,20 @@ public final class Jei {
     public static void addRecipeClickArea(IGuiHandlerRegistration registration,
                                           Class<? extends AbstractContainerScreen<?>> screenClass,
                                           int x, int y, int width, int height, JeiRecipeType<?> type) {
+        IGuiClickableArea quiet = clickArea(x, y, width, height, type);
+        registration.addGuiContainerHandler(screenClass, new IGuiContainerHandler<AbstractContainerScreen<?>>() {
+            @Override
+            public Collection<IGuiClickableArea> getGuiClickableAreas(AbstractContainerScreen<?> screen, double mouseX,
+                                                                      double mouseY) {
+                return List.of(quiet);
+            }
+        });
+    }
+
+    /** A recipe area relative to the container's left and top, whose tooltip gives way to the screen's own. */
+    public static IGuiClickableArea clickArea(int x, int y, int width, int height, JeiRecipeType<?> type) {
         IGuiClickableArea area = IGuiClickableArea.createBasic(x, y, width, height, type.unwrap());
-        IGuiClickableArea quiet = new IGuiClickableArea() {
+        return new IGuiClickableArea() {
             @Override
             public Rect2i getArea() {
                 return area.getArea();
@@ -125,13 +137,6 @@ public final class Jei {
                 return !GuiDraw.ownTooltipShown();
             }
         };
-        registration.addGuiContainerHandler(screenClass, new IGuiContainerHandler<AbstractContainerScreen<?>>() {
-            @Override
-            public Collection<IGuiClickableArea> getGuiClickableAreas(AbstractContainerScreen<?> screen, double mouseX,
-                                                                      double mouseY) {
-                return List.of(quiet);
-            }
-        });
     }
 
     /** Registers JEI's slot-range transfer handler without exposing its version-specific recipe type. */

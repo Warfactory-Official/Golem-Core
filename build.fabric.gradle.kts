@@ -161,6 +161,7 @@ val accessWidenerFile = if (!modern) file("../../src/main/resources/$accessWiden
         var text = nodeWidener()
             .replaceFirst("accessWidener v2 official", "accessWidener v2 named")
             .replace("net/minecraft/client/gui/GuiGraphicsExtractor ", "net/minecraft/client/gui/GuiGraphics ")
+            .replace("GuiGraphicsExtractor\$ScissorStack", "GuiGraphics\$ScissorStack")
             .replace("net/minecraft/client/renderer/state/gui/GuiRenderState", "net/minecraft/client/gui/render/state/GuiRenderState")
             .replace("freeBuffers Ljava/util/concurrent/ArrayBlockingQueue;", "freeBuffers Ljava/util/Queue;")
         text = text.lines().joinToString("\n") {
@@ -317,6 +318,11 @@ tasks.processResources {
     inputs.properties(props)
     // The Jade entrypoint below depends on it, so a changed deps.jade must rerun this task.
     inputs.property("jade", propOrNull("deps.jade") ?: "")
+    val viewerPlugins = listOf("jei" to "jei_mod_plugin" to "dev.golem.core.jei.ScreensJeiPlugin",
+            "rei" to "rei_client" to "dev.golem.core.rei.ScreensReiPlugin",
+            "emi" to "emi" to "dev.golem.core.emi.ScreensEmiPlugin")
+        .filter { propOrNull("deps.${it.first.first}") != null }
+    inputs.property("viewers", viewerPlugins.joinToString { it.first.first })
     // 1.21.11's one pack.mcmeta cannot be valid for both its data format (needs supported_formats) and its
     // resource format (forbids it); without the file the loader describes the mod's pack itself.
     if (!(findProperty("pack_format_data") as String?).isNullOrBlank()) exclude("pack.mcmeta")
@@ -344,6 +350,13 @@ tasks.processResources {
         filesMatching("fabric.mod.json") {
             filter { line -> if (line.trim() == "\"entrypoints\": {")
                 "$line\n        \"jade\": [\"dev.golem.core.jade.JadePlugin\"]," else line }
+        }
+    }
+    // Core's screen plugin for each recipe viewer, only where its adapter is compiled (EMI only to 1.21.1).
+    if (viewerPlugins.isNotEmpty()) {
+        filesMatching("fabric.mod.json") {
+            filter { line -> if (line.trim() == "\"entrypoints\": {")
+                line + viewerPlugins.joinToString("") { "\n        \"${it.first.second}\": [\"${it.second}\"]," } else line }
         }
     }
     allAccessWideners.filter { it != accessWidenerName }.forEach { exclude(it) }

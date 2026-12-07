@@ -333,7 +333,10 @@ public final class GolemNetwork {
         flushServerRegistrations();
     }
 
-    public static void flushClientRegistrations() {}
+    /^* Client start-up: gives received payloads the client's level and player. Golem Core calls it. ^/
+    public static void flushClientRegistrations() {
+        GolemClientNetwork.installForge();
+    }
 
     public static void flushServerRegistrations() {
         List<ServerRegistration<?>> servers = new ArrayList<>(SERVER_REGISTRATIONS);

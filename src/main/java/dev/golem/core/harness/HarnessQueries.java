@@ -425,6 +425,7 @@ final class HarnessQueries {
         }
         JsonArray widgets = new JsonArray();
         walk(screen, widgets, 0);
+        HarnessQueryRegistry.addWidgets(screen, widgets);
         json.add("widgets", widgets);
         return json;
     }
