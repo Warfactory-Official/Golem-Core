@@ -14,6 +14,15 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 public final class Hud {
 
     private Hud() {}
+
+    /** Whether the player hid the HUD (F1). 26.2 moved the flag from the options to the HUD itself. */
+    public static boolean isHidden() {
+        //? if >=26.2 {
+        /*return net.minecraft.client.Minecraft.getInstance().gui.hud.isHidden();
+        *///?} else {
+        return net.minecraft.client.Minecraft.getInstance().options.hideGui;
+        //?}
+    }
     //? if fabric && <1.21.11 {
     /*private static final List<Consumer<GuiGraphicsExtractor>> BEFORE_CHAT = new ArrayList<>();
 

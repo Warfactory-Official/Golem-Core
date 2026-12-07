@@ -6,6 +6,17 @@ Each release has a `## <version>` section; the release workflow uploads only the
 ## 1.0.8
 
 ### Added
+- `UseInput.takeWhile(guard, click)` and `ScrollInput.takeWhile(guard, scroll)`: the use key and the mouse wheel taken
+  from vanilla while a guard holds (no item use, no hotbar change), as `AttackInput` does for attack. Fabric's wheel
+  goes through `MixinMouseInput`.
+- `FrameStart.onFrameStart`: a callback before each frame extracts or draws anything (Fabric through `MixinFrameStart`).
+- World panels: `TextQuads.of` (text as the game's glyph quads with their sheets, recorded by `MixinGlyphRenderTypes`),
+  `PanelQuads` (sprite, glyph and depth-only seal layers that never write depth or sort, and a submit helper that keeps
+  `RenderType` out of mods), `GuiShapes.world` (rounded shapes in the world, cut to a clip rectangle, from the new
+  `golem_ui_rounded_rect` shaders), `FlatCutoutRenderType.ordered` and `depthOnly`.
+- `OffscreenGui.draw`: GUI drawing rendered into a texture at the next frame's start, by vanilla's own GUI renderer from
+  1.21.11 (`MixinOffscreenGui` points its target, and on 1.21.11 its window size, at the texture), by a bound
+  `GuiGraphics` before.
 - `ViewerPlugins.register`: a mod hands Core a `ViewerPlugin` (categories, recipes, catalysts, click areas) and
   Core's JEI, REI and EMI plugins give it to each viewer, so the mod names no viewer type and ships no plugin class.
 - `GameTests.register(Suite)` exists on every node (it does nothing where the loader registers suites itself), and

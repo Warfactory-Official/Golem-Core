@@ -120,6 +120,7 @@ stonecutter parameters {
             replace("GuiGraphicsExtractor;", "GuiGraphics;")
             replace("GuiGraphicsExtractor>", "GuiGraphics>")
             replace("GuiGraphicsExtractor}", "GuiGraphics}")
+            replace("new GuiGraphicsExtractor(", "new GuiGraphics(")
             replace("net.minecraft.world.inventory.ContainerInput", "net.minecraft.world.inventory.ClickType")
             replace("handleContainerInput", "handleInventoryMouseClick")
             replace("TestEnvironmentDefinition<?>>", "TestEnvironmentDefinition>")
@@ -148,6 +149,7 @@ stonecutter parameters {
                     "net.minecraft.client.gui.render.state.pip.PictureInPictureRenderState")
             replace("net.minecraft.client.renderer.state.gui.GuiElementRenderState",
                     "net.minecraft.client.gui.render.state.GuiElementRenderState")
+            replace("net.minecraft.client.renderer.state.gui.GuiRenderState;", "net.minecraft.client.gui.render.state.GuiRenderState;")
             replace("GuiGraphicsExtractor\$ScissorStack", "GuiGraphics\$ScissorStack")
             replace("net.minecraft.client.renderer.state.level.CameraRenderState", "net.minecraft.client.renderer.state.CameraRenderState")
             replace("net.minecraft.client.renderer.state.level.LevelRenderState", "net.minecraft.client.renderer.state.LevelRenderState")

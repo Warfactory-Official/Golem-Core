@@ -18,6 +18,7 @@
     "MixinFireChargePlaced"${legacy_explosion_mixins}
   ],
   "client": [
+    "MixinFrameStart",
     "MixinCameraFov",
     "MixinFovMultiplier",
     "MixinFogRendererModifiers"${legacy_client_mixins}${debug_line_mixins}

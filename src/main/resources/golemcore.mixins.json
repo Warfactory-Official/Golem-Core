@@ -41,6 +41,7 @@
   ],
   "client": [
     "MixinClientConnectionSession",
+    "MixinGlyphRenderTypes"${offscreen_gui_mixins},
     "MixinCamera",
     "MixinLivingEntityRenderer",
     "MixinHumanoidModel",

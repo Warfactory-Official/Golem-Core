@@ -150,6 +150,37 @@ public final class FlatCutoutRenderType {
         return TRANSLUCENT_BY_TEXTURE.apply(texture);
     }
 
+    /** {@link #translucent} with its quads drawn in the order written: 26.1 never sorts them. */
+    public static RenderType ordered(Identifier texture) {
+        return TRANSLUCENT_BY_TEXTURE.apply(texture);
+    }
+
+    // depthOnly: writes depth and no colour, depth tested, unculled - seals a drawn surface against what is drawn later.
+    private static final RenderPipeline DEPTH_ONLY_PIPELINE = WorldPipelines.add(PipelineStates.depth(PipelineStates.color(PipelineStates.vertices(RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+            .withLocation("pipeline/golem_flat_depth_only")
+            .withVertexShader("core/entity")
+            .withFragmentShader("core/entity")
+            .withShaderDefine("NO_OVERLAY")
+            .withShaderDefine("NO_CARDINAL_LIGHTING")
+            .withSampler("Sampler0")
+            .withSampler("Sampler2")
+            , DefaultVertexFormat.ENTITY, VertexFormat.Mode.QUADS), null, false, false),
+            PipelineStates.Depth.LESS_OR_EQUAL, true)
+            .withCull(false)
+            .build());
+
+    private static final Function<Identifier, RenderType> DEPTH_ONLY_BY_TEXTURE = Util.memoize(texture ->
+            RenderType.create("golem_flat_depth_only", RenderSetup.builder(DEPTH_ONLY_PIPELINE)
+                    .withTexture("Sampler0", texture)
+                    .useLightmap()
+                    .useOverlay()
+                    .createRenderSetup()));
+
+    /** Depth without colour: quads that hide whatever is drawn behind them afterwards. */
+    public static RenderType depthOnly(Identifier texture) {
+        return DEPTH_ONLY_BY_TEXTURE.apply(texture);
+    }
+
     /** 26.1's pipeline ignores the normal already; nothing to rewrite. */
     static boolean isFlat(RenderType type) {
         return false;
@@ -205,6 +236,30 @@ public final class FlatCutoutRenderType {
     /^* {@link #of}, blended translucent, unculled, without writing depth. ^/
     public static RenderType translucent(ResourceLocation texture) {
         return TRANSLUCENT_BY_TEXTURE.apply(texture);
+    }
+
+    private static final java.util.function.Function<ResourceLocation, RenderType> ORDERED_BY_TEXTURE =
+            net.minecraft.Util.memoize(texture -> {
+                RenderType type = Factory.ordered(texture);
+                FLAT.add(type);
+                return type;
+            });
+
+    /^* {@link #translucent} with its quads drawn in the order written, not sorted by distance: coplanar layers. ^/
+    public static RenderType ordered(ResourceLocation texture) {
+        return ORDERED_BY_TEXTURE.apply(texture);
+    }
+
+    private static final java.util.function.Function<ResourceLocation, RenderType> DEPTH_ONLY_BY_TEXTURE =
+            net.minecraft.Util.memoize(texture -> {
+                RenderType type = Factory.depthOnly(texture);
+                FLAT.add(type);
+                return type;
+            });
+
+    /^* Depth without colour: quads that hide whatever is drawn behind them afterwards. ^/
+    public static RenderType depthOnly(ResourceLocation texture) {
+        return DEPTH_ONLY_BY_TEXTURE.apply(texture);
     }
 
     private static net.minecraft.client.renderer.ShaderInstance faintShader;
@@ -297,6 +352,33 @@ public final class FlatCutoutRenderType {
                             .setOverlayState(OVERLAY)
                             .setWriteMaskState(COLOR_WRITE)
                             .createCompositeState(true));
+        }
+
+        static RenderType depthOnly(ResourceLocation texture) {
+            return RenderType.create("golem_flat_depth_only", com.mojang.blaze3d.vertex.DefaultVertexFormat.ENTITY,
+                    VertexFormat.Mode.QUADS, 256, false, false,
+                    CompositeState.builder()
+                            .setShaderState(FAINT_TRANSLUCENT_SHADER)
+                            .setTextureState(new TextureStateShard(texture, false, false))
+                            .setCullState(NO_CULL)
+                            .setLightmapState(LIGHTMAP)
+                            .setOverlayState(OVERLAY)
+                            .setWriteMaskState(DEPTH_WRITE)
+                            .createCompositeState(false));
+        }
+
+        static RenderType ordered(ResourceLocation texture) {
+            return RenderType.create("golem_flat_ordered", com.mojang.blaze3d.vertex.DefaultVertexFormat.ENTITY,
+                    VertexFormat.Mode.QUADS, 256, false, false,
+                    CompositeState.builder()
+                            .setShaderState(FAINT_TRANSLUCENT_SHADER)
+                            .setTextureState(new TextureStateShard(texture, false, false))
+                            .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                            .setCullState(NO_CULL)
+                            .setLightmapState(LIGHTMAP)
+                            .setOverlayState(OVERLAY)
+                            .setWriteMaskState(COLOR_WRITE)
+                            .createCompositeState(false));
         }
 
         static RenderType flat(ResourceLocation texture) {

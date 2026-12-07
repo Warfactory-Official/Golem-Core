@@ -255,6 +255,7 @@ tasks.processResources {
         // SlotSync: from 26.1 the client echoes server slot pushes from the creative screen.
         "creative_echo_mixins" to if (modern) ", \"MixinCreativeEchoPush\", \"MixinCreativeEchoListener\"" else "",
         // 26.3 has neither the GL encoder hook nor Iris.
+        "offscreen_gui_mixins" to if (modern) ", \"MixinOffscreenGui\", \"GameRendererAccess\"" else "",
         "world_effect_mixins" to if (!modern) "" else if (stonecutter.eval(mcVersion, ">=26.3")) ", \"MixinWorldEffects\""
             else ", \"MixinWorldEffects\", \"MixinNativeWorldTarget\"",
         // Dev-only, listed in the harness mixin config that releaseJar strips.

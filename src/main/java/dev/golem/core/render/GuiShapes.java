@@ -1,17 +1,20 @@
 package dev.golem.core.render;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.golem.core.Ids;
 import java.util.concurrent.atomic.AtomicLong;
 //? if >=1.21.11 {
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import org.joml.Matrix3x2f;
 //?} else {
@@ -23,6 +26,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
 import org.joml.Matrix4f;
 *///?}
@@ -32,6 +36,9 @@ import org.joml.Matrix4f;
  * a vertical fill gradient and an inside stroke. The quad carries its parameters in vanilla's entity vertex format
  * (local position in UV0, radii in UV1, stroke colour in UV2, stroke width in the normal), so from 1.21.11 many shapes
  * batch into one GUI draw and keep the GUI's paint order. 1.21.1 and 1.20.1 draw each shape at once.
+ *
+ * <p>{@link #world} writes the same shapes for a panel in the world, cropped to a clip rectangle: there the half size
+ * travels in UV2 and the stroke is a second pass, so a cropped quad keeps the exact distance field.
  */
 public final class GuiShapes {
 
@@ -47,9 +54,20 @@ public final class GuiShapes {
                     .withVertexShader(Ids.parse("golemcore:core/golem_gui_rounded_rect"))
                     .withFragmentShader(Ids.parse("golemcore:core/golem_gui_rounded_rect")), BlendFunction.TRANSLUCENT),
             DefaultVertexFormat.ENTITY, VertexFormat.Mode.QUADS), RenderPipelines.GUI).withCull(false).build();
+    private static final RenderPipeline WORLD_PIPELINE = WorldPipelines.add(PipelineStates.depth(PipelineStates.vertices(
+            PipelineStates.blend(RenderPipeline.builder(RenderPipelines.MATRICES_PROJECTION_SNIPPET)
+                    .withLocation(Ids.of("golemcore", "pipeline/ui_rounded_rect"))
+                    .withVertexShader(Ids.parse("golemcore:core/golem_ui_rounded_rect"))
+                    .withFragmentShader(Ids.parse("golemcore:core/golem_ui_rounded_rect")), BlendFunction.TRANSLUCENT),
+            DefaultVertexFormat.ENTITY, VertexFormat.Mode.QUADS), PipelineStates.Depth.LESS_OR_EQUAL, false)
+            .withCull(false).build());
+    private static final RenderType WORLD_TYPE = RenderType.create("golem_ui_rounded_rect",
+            RenderSetup.builder(WORLD_PIPELINE).createRenderSetup());
     //?} else {
     /*private static ShaderInstance legacyShader;
+    private static ShaderInstance worldShader;
     private static boolean reloadRegistered;
+    private static RenderType worldType;
     *///?}
 
     private GuiShapes() {}
@@ -120,6 +138,82 @@ public final class GuiShapes {
         *///?}
     }
 
+    /**
+     * Depth-tested, unculled, unsorted and not writing depth, so shapes and the layers over them keep the order they
+     * are written in.
+     */
+    public static RenderType worldType() {
+        //? if >=1.21.11 {
+        return WORLD_TYPE;
+        //?} else {
+        /*if (worldType == null) worldType = WorldType.create();
+        return worldType;
+        *///?}
+    }
+
+    /**
+     * Writes {@link #roundedRect}'s shape in panel pixels under {@code pose} for {@link #worldType}, cropped to
+     * {@code clip} (x0, y0, x1, y1), with the same radii, gradient and stroke. Half sizes up to 4095 pixels.
+     */
+    public static void world(VertexConsumer buffer, PoseStack.Pose pose, float x0, float y0, float x1, float y1,
+                             float[] radii, int top, int bottom, float strokeWidth, int strokeColor, float[] clip) {
+        if (x1 <= x0 || y1 <= y0) return;
+        float width = Math.max(0F, Math.min(MAX_STROKE, strokeWidth));
+        boolean fill = (top >>> 24) != 0 || (bottom >>> 24) != 0;
+        boolean stroke = (strokeColor >>> 24) != 0 && width > 0F;
+        if (!fill && !stroke) return;
+        DRAWS.incrementAndGet();
+        int packedRadii = radius(radii[0]) | radius(radii[1]) << 8 | radius(radii[2]) << 16 | radius(radii[3]) << 24;
+        float cx = (x0 + x1) / 2F, cy = (y0 + y1) / 2F, hw = (x1 - x0) / 2F, hh = (y1 - y0) / 2F;
+        int half = Math.min(0xFFFF, Math.round(hw * 16F)) | Math.min(0xFFFF, Math.round(hh * 16F)) << 16;
+        float normal = Math.min(1F, (Math.round(width / MAX_STROKE * 127F) + 0.5F) / 127F);
+        float left = Math.max(x0 - MARGIN, clip[0]), right = Math.min(x1 + MARGIN, clip[2]);
+        if (left >= right) return;
+        if (fill) {
+            band(buffer, pose, cx, cy, left, right, y0 - MARGIN, y0, top, top, packedRadii, half, normal, 0F, clip);
+            band(buffer, pose, cx, cy, left, right, y0, y1, top, bottom, packedRadii, half, normal, 0F, clip);
+            band(buffer, pose, cx, cy, left, right, y1, y1 + MARGIN, bottom, bottom, packedRadii, half, normal, 0F, clip);
+        }
+        if (stroke) {
+            band(buffer, pose, cx, cy, left, right, y0 - MARGIN, y1 + MARGIN, strokeColor, strokeColor, packedRadii, half,
+                    normal, 1F, clip);
+        }
+    }
+
+    /** One horizontal band, its colour running from {@code ca} at {@code ya} to {@code cb} at {@code yb}, cropped. */
+    private static void band(VertexConsumer buffer, PoseStack.Pose pose, float cx, float cy, float left, float right,
+                             float ya, float yb, int ca, int cb, int radii, int half, float normal, float ring, float[] clip) {
+        float top = Math.max(ya, clip[1]), bottom = Math.min(yb, clip[3]);
+        if (top >= bottom) return;
+        int topColor = lerp(ca, cb, (top - ya) / (yb - ya)), bottomColor = lerp(ca, cb, (bottom - ya) / (yb - ya));
+        worldVertex(buffer, pose, left, top, cx, cy, topColor, radii, half, normal, ring);
+        worldVertex(buffer, pose, left, bottom, cx, cy, bottomColor, radii, half, normal, ring);
+        worldVertex(buffer, pose, right, bottom, cx, cy, bottomColor, radii, half, normal, ring);
+        worldVertex(buffer, pose, right, top, cx, cy, topColor, radii, half, normal, ring);
+    }
+
+    private static int lerp(int a, int b, float t) {
+        if (a == b) return a;
+        int out = 0;
+        for (int shift = 0; shift < 32; shift += 8) {
+            float ca = a >>> shift & 0xFF, cb = b >>> shift & 0xFF;
+            out |= Math.round(ca + (cb - ca) * t) << shift;
+        }
+        return out;
+    }
+
+    /** The normal is written raw: its x carries the stroke width and its y the pass, which a pose must not turn. */
+    private static void worldVertex(VertexConsumer buffer, PoseStack.Pose pose, float x, float y, float cx, float cy,
+                                    int color, int radii, int half, float normal, float ring) {
+        //? if >=1.21 {
+        buffer.addVertex(pose, x, y, 0F).setColor(color).setUv(x - cx, y - cy).setOverlay(radii).setLight(half)
+                .setNormal(normal, ring, 0F);
+        //?} else {
+        /*buffer.vertex(pose.pose(), x, y, 0F).color(color).uv(x - cx, y - cy).overlayCoords(radii).uv2(half)
+                .normal(normal, ring, 0F).endVertex();
+        *///?}
+    }
+
     public static long draws() {
         return DRAWS.get();
     }
@@ -179,7 +273,9 @@ public final class GuiShapes {
             reloadRegistered = true;
             dev.golem.core.client.ClientResourceReloads.register("golemcore", "gui_shapes", () -> {
                 if (legacyShader != null) legacyShader.close();
+                if (worldShader != null) worldShader.close();
                 legacyShader = null;
+                worldShader = null;
             });
         }
         if (legacyShader == null) {
@@ -191,6 +287,34 @@ public final class GuiShapes {
             }
         }
         return legacyShader;
+    }
+
+    private static ShaderInstance worldShader() {
+        legacyShader();
+        if (worldShader == null) {
+            try {
+                worldShader = ShaderLoader.load(Minecraft.getInstance().getResourceManager(),
+                        "golemcore:ui_rounded_rect_legacy", DefaultVertexFormat.ENTITY);
+            } catch (java.io.IOException exception) {
+                throw new IllegalStateException("Could not load the world rounded-rectangle shader", exception);
+            }
+        }
+        return worldShader;
+    }
+
+    /^* The state shards are protected on {@code RenderType}, hence the subclass. ^/
+    private static final class WorldType extends RenderType {
+        private WorldType() { super(null, null, null, 0, false, false, null, null); }
+
+        static RenderType create() {
+            return RenderType.create("golem_ui_rounded_rect", DefaultVertexFormat.ENTITY, VertexFormat.Mode.QUADS, 256,
+                    false, false, CompositeState.builder()
+                            .setShaderState(new ShaderStateShard(GuiShapes::worldShader))
+                            .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                            .setCullState(NO_CULL)
+                            .setWriteMaskState(COLOR_WRITE)
+                            .createCompositeState(false));
+        }
     }
     *///?}
 }
