@@ -6,6 +6,11 @@ Each release has a `## <version>` section; the release workflow uploads only the
 ## 1.0.8
 
 ### Added
+- `ViewerPlugins.register`: a mod hands Core a `ViewerPlugin` (categories, recipes, catalysts, click areas) and
+  Core's JEI, REI and EMI plugins give it to each viewer, so the mod names no viewer type and ships no plugin class.
+- `GameTests.register(Suite)` exists on every node (it does nothing where the loader registers suites itself), and
+  `GolemTestGenerator` is public, so a mod lists it as its `fabric-gametest` entrypoint below 1.21.11 and keeps no
+  era guard. Release jars drop the `fabric-gametest` entrypoint.
 - `GuiDraw.pushClip`/`popClip`: a GUI clip rectangle in the current transform's space, nested in the clip in force.
   1.21.11 and newer map the rectangle through the pose; 1.21.1 and 1.20.1 ignored it, so a clip inside a translated
   or scaled panel landed in the wrong place. They now map it the same way.
