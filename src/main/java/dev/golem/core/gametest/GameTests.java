@@ -375,7 +375,13 @@ public final class GameTests {
         for (Function function : suite.functions) addLegacy(function, functions);
         return functions;
     }
-    *///?}
+    *///?} else {
+    /**
+     * Nothing to do here: NeoForge and Forge take a suite through their registration event, and Fabric from 1.21.11
+     * registers every declared test itself. A suite may call this on every node, so no mod needs an era guard.
+     */
+    public static void register(Suite suite) {}
+    //?}
 
     //? if fabric && >=1.21.11 {
     /*/^*

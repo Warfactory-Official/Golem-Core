@@ -15,11 +15,12 @@ import java.util.Collection;
  * exception: the framework calls it and takes whatever {@code TestFunction}s it returns, so every test
  * {@link GameTests} collected arrives through here.
  *
- * <p>Public and non-final by necessity: the framework reflects over this class.
+ * <p>Public with a public constructor: the framework reflects over this class, and Fabric instantiates a
+ * {@code fabric-gametest} entrypoint, so a mod can name it there after its own suite class.
  ^/
 public final class GolemTestGenerator {
 
-    private GolemTestGenerator() {}
+    public GolemTestGenerator() {}
 
     @GameTestGenerator
     public static Collection<TestFunction> generate() {

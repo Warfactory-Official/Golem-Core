@@ -15,7 +15,7 @@ import net.minecraft.world.level.material.Fluid;
 
 /^*
  * Core's own EMI plugin: it asks the open screen, if it is a {@link ViewerScreen}, for exclusion areas and drop
- * targets. EMI has no click areas. Found by its annotation on NeoForge and Forge and by the {@code emi} entrypoint on
+ * targets, and feeds EMI the registered viewer plugins. EMI has no click areas. Found by its annotation on NeoForge and Forge and by the {@code emi} entrypoint on
  * Fabric.
  ^/
 //? if neoforge || forge {
@@ -58,6 +58,9 @@ public final class ScreensEmiPlugin implements EmiPlugin {
                 out.addProperty("under", under.getItemStack().isEmpty() ? "" : under.getItemStack().getItem().toString());
                 return out;
             });
+        }
+        for (dev.golem.core.viewer.ViewerPlugin plugin : dev.golem.core.viewer.ViewerPlugins.all()) {
+            new EmiViewerPlugin(plugin, subtypes -> {}) {}.register(registry);
         }
         registry.addGenericExclusionArea((screen, out) -> {
             if (screen instanceof ViewerScreen viewer) viewer.exclusionAreas((x, y, w, h) -> out.accept(new Bounds(x, y, w, h)));

@@ -7,6 +7,8 @@ import dev.golem.core.Ids;
 import dev.golem.core.harness.HarnessQueryRegistry;
 import dev.golem.core.gui.CompatContainerScreen;
 import dev.golem.core.gui.CompatScreen;
+import dev.golem.core.viewer.ViewerPlugin;
+import dev.golem.core.viewer.ViewerPlugins;
 import dev.golem.core.viewer.ViewerScreen;
 import dev.golem.core.viewer.ViewerType;
 import java.util.ArrayList;
@@ -22,7 +24,12 @@ import mezz.jei.api.gui.handlers.IGuiContainerHandler;
 import mezz.jei.api.ingredients.IIngredientTypeWithSubtypes;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.registration.IExtraIngredientRegistration;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
+import mezz.jei.api.registration.IRecipeCatalystRegistration;
+import mezz.jei.api.registration.IRecipeCategoryRegistration;
+import mezz.jei.api.registration.IRecipeRegistration;
+import mezz.jei.api.registration.IRecipeTransferRegistration;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -33,7 +40,7 @@ import net.minecraft.world.level.material.Fluid;
 
 /**
  * Core's own JEI plugin: it asks whichever screen is open, if it is a {@link ViewerScreen}, for exclusion areas,
- * ghost-ingredient targets and (on container screens) recipe areas. Found by its annotation on NeoForge and Forge and
+ * ghost-ingredient targets and (on container screens) recipe areas, and feeds JEI the {@link ViewerPlugins}. Found by its annotation on NeoForge and Forge and
  * by the {@code jei_mod_plugin} entrypoint on Fabric.
  */
 @JeiPlugin
@@ -49,7 +56,33 @@ public final class ScreensJeiPlugin implements IModPlugin {
     }
 
     @Override
+    public void registerExtraIngredients(IExtraIngredientRegistration registration) {
+        for (ViewerPlugin plugin : ViewerPlugins.all()) JeiViewer.ingredients(registration, plugin);
+    }
+
+    @Override
+    public void registerCategories(IRecipeCategoryRegistration registration) {
+        for (ViewerPlugin plugin : ViewerPlugins.all()) JeiViewer.categories(registration, plugin);
+    }
+
+    @Override
+    public void registerRecipes(IRecipeRegistration registration) {
+        for (ViewerPlugin plugin : ViewerPlugins.all()) JeiViewer.recipes(registration, plugin);
+    }
+
+    @Override
+    public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
+        for (ViewerPlugin plugin : ViewerPlugins.all()) JeiViewer.stations(registration, plugin);
+    }
+
+    @Override
+    public void registerRecipeTransferHandlers(IRecipeTransferRegistration registration) {
+        for (ViewerPlugin plugin : ViewerPlugins.all()) JeiViewer.transfers(registration, plugin);
+    }
+
+    @Override
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
+        for (ViewerPlugin plugin : ViewerPlugins.all()) JeiViewer.clickAreas(registration, plugin);
         IIngredientTypeWithSubtypes<Fluid, ?> fluidType = registration.getJeiHelpers().getPlatformFluidHelper().getFluidIngredientType();
         registration.addGlobalGuiHandler(new IGlobalGuiHandler() {
             @Override
@@ -111,6 +144,7 @@ public final class ScreensJeiPlugin implements IModPlugin {
      */
     @Override
     public void onRuntimeAvailable(IJeiRuntime runtime) {
+        for (ViewerPlugin plugin : ViewerPlugins.all()) JeiViewer.runtime(runtime, plugin);
         HarnessQueryRegistry.register("jei_screens", (mc, params) -> {
             JsonObject out = new JsonObject();
             Screen screen = mc.screen;

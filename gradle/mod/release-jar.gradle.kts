@@ -40,6 +40,8 @@ fun withoutDev(path: String, bytes: ByteArray, droppedClasses: Set<String>): Byt
     if (path != "fabric.mod.json") return bytes
     val json = JsonSlurper().parseText(bytes.toString(Charsets.UTF_8)) as MutableMap<String, Any?>
     val entrypoints = json["entrypoints"] as MutableMap<String, MutableList<Any?>>?
+    // Fabric API's GameTest entrypoints are for test runs alone, whichever jar their class is in.
+    entrypoints?.remove("fabric-gametest")
     entrypoints?.values?.forEach { list ->
         list.removeIf { entry ->
             val value = if (entry is Map<*, *>) entry["value"] as String else entry as String

@@ -2,6 +2,7 @@ package dev.golem.core.rei;
 
 //? if rei {
 import dev.architectury.fluid.FluidStack;
+import dev.golem.core.viewer.ViewerPlugins;
 import dev.golem.core.viewer.ViewerScreen;
 import dev.golem.core.viewer.ViewerScreens;
 import dev.golem.core.viewer.ViewerType;
@@ -32,7 +33,7 @@ import net.minecraft.world.level.material.Fluid;
 
 /**
  * Core's own REI plugin: it asks the open screen, if it is a {@link ViewerScreen}, for exclusion zones, drag targets
- * and recipe areas. REI keys click areas by exact screen class, so each class registers the first time one opens.
+ * and recipe areas, and feeds REI the {@link ViewerPlugins} through one {@link ReiClientPlugin} each. REI keys click areas by exact screen class, so each class registers the first time one opens.
  * Found by its annotation on NeoForge and Forge and by the {@code rei_client} entrypoint on Fabric.
  */
 //? if neoforge || forge {
@@ -42,9 +43,44 @@ public final class ScreensReiPlugin implements REIClientPlugin {
 
     private static final Set<Class<?>> CLICK_AREAS = ConcurrentHashMap.newKeySet();
     private static boolean listening;
+    private List<ReiClientPlugin> delegates;
+
+    private List<ReiClientPlugin> delegates() {
+        if (delegates == null) {
+            delegates = new ArrayList<>();
+            for (var plugin : ViewerPlugins.all()) delegates.add(new ReiClientPlugin(plugin, subtypes -> {}) {});
+        }
+        return delegates;
+    }
+
+    @Override
+    public void registerCategories(me.shedaniel.rei.api.client.registry.category.CategoryRegistry registry) {
+        for (ReiClientPlugin d : delegates()) d.registerCategories(registry);
+    }
+
+    @Override
+    public void registerDisplays(me.shedaniel.rei.api.client.registry.display.DisplayRegistry registry) {
+        for (ReiClientPlugin d : delegates()) d.registerDisplays(registry);
+    }
+
+    @Override
+    public void registerEntries(me.shedaniel.rei.api.client.registry.entry.EntryRegistry registry) {
+        for (ReiClientPlugin d : delegates()) d.registerEntries(registry);
+    }
+
+    @Override
+    public void registerBasicEntryFiltering(me.shedaniel.rei.api.client.entry.filtering.base.BasicFilteringRule<?> rule) {
+        for (ReiClientPlugin d : delegates()) d.registerBasicEntryFiltering(rule);
+    }
+
+    @Override
+    public void registerTransferHandlers(me.shedaniel.rei.api.client.registry.transfer.TransferHandlerRegistry registry) {
+        for (ReiClientPlugin d : delegates()) d.registerTransferHandlers(registry);
+    }
 
     @Override
     public void registerScreens(ScreenRegistry registry) {
+        for (ReiClientPlugin d : delegates()) d.registerScreens(registry);
         CLICK_AREAS.clear();
         if (!listening) {
             listening = true;
