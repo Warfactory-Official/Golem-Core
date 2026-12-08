@@ -38,8 +38,36 @@ import net.minecraft.nbt.CompoundTag;
  */
 public abstract class CompatBlockEntity extends BlockEntity {
 
+    private BlockFields fields;
+
     protected CompatBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
+    }
+
+    /** This block entity's declared fields, saved and synced by Core; see {@link BlockFields}. */
+    public final BlockFields fields() {
+        if (fields == null) fields = new BlockFields(this);
+        return fields;
+    }
+
+    final boolean hasFields() {
+        return fields != null;
+    }
+
+    private void loadAll(DataIn in) {
+        loadData(in);
+        if (fields != null) fields.load(in);
+    }
+
+    private void saveAll(DataOut out) {
+        saveData(out);
+        if (fields != null) fields.save(out);
+    }
+
+    /** The update tag with every synced field added. */
+    private CompoundTag withSyncedFields(CompoundTag tag) {
+        if (fields != null && level != null) tag.put(BlockFields.SYNCED, fields.syncedTag(level.registryAccess()));
+        return tag;
     }
 
     //? if forge {
@@ -76,12 +104,12 @@ public abstract class CompatBlockEntity extends BlockEntity {
     //? if >=1.21.1 {
     @Override
     public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderLookup.Provider registries) {
-        return syncFullTagOnChunkLoad() ? saveCustomOnly(registries) : super.getUpdateTag(registries);
+        return withSyncedFields(syncFullTagOnChunkLoad() ? saveCustomOnly(registries) : super.getUpdateTag(registries));
     }
     //?} else {
     /*@Override
     public net.minecraft.nbt.CompoundTag getUpdateTag() {
-        return syncFullTagOnChunkLoad() ? saveWithoutMetadata() : super.getUpdateTag();
+        return withSyncedFields(syncFullTagOnChunkLoad() ? saveWithoutMetadata() : super.getUpdateTag());
     }
     *///?}
 
@@ -102,8 +130,8 @@ public abstract class CompatBlockEntity extends BlockEntity {
     /** Exercises the same persistence hooks against an in-memory representation, primarily for GameTests. */
     public final void copyPersistentDataTo(CompatBlockEntity target) {
         MemoryData data = new MemoryData();
-        saveData(data.writer());
-        target.loadData(data.reader());
+        saveAll(data.writer());
+        target.loadAll(data.reader());
     }
 
     /**
@@ -190,13 +218,13 @@ public abstract class CompatBlockEntity extends BlockEntity {
     @Override
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
-        loadData(new ValueDataIn(input));
+        loadAll(new ValueDataIn(input));
     }
 
     @Override
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
-        saveData(new ValueDataOut(output));
+        saveAll(new ValueDataOut(output));
     }
 
     @Override
@@ -240,19 +268,19 @@ public abstract class CompatBlockEntity extends BlockEntity {
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
-        loadData(new TagDataIn(tag, registries));
+        loadAll(new TagDataIn(tag, registries));
     }
 
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
-        saveData(new TagDataOut(tag, registries));
+        saveAll(new TagDataOut(tag, registries));
     }
     *///?} else {
     /*@Override
     public void load(CompoundTag tag) {
         super.load(tag);
-        loadData(new TagDataIn(tag, null));
+        loadAll(new TagDataIn(tag, null));
         // the item form's carried data (1.20.5+: the custom_data component), arriving through BlockEntityTag
         if (tag.contains(LEGACY_CARRIED_KEY, 10)) applyCarriedData(tag.getCompound(LEGACY_CARRIED_KEY));
     }
@@ -260,7 +288,7 @@ public abstract class CompatBlockEntity extends BlockEntity {
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
-        saveData(new TagDataOut(tag, null));
+        saveAll(new TagDataOut(tag, null));
         // Before 1.20.5 there are no implicit item components: a loot table can only copy_nbt from this tag. The
         // legacy loot conversion (HBM legacy-recipes.gradle.kts) turns copy_components of custom_data into a copy
         // of this key to BlockEntityTag, which BlockItem merges back into load() above. It describes the state

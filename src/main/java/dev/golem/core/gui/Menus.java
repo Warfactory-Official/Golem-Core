@@ -1,6 +1,7 @@
 package dev.golem.core.gui;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -47,6 +48,92 @@ public final class Menus {
     @FunctionalInterface
     public interface IntFactory<T extends AbstractContainerMenu> {
         T create(int containerId, Inventory playerInventory, int openingData);
+    }
+
+    /** Builds a menu from the tag the server sent when it opened: whatever the menu needs to rebuild itself. */
+    @FunctionalInterface
+    public interface TagFactory<T extends AbstractContainerMenu> {
+        T create(int containerId, Inventory playerInventory, CompoundTag openingData);
+    }
+
+    /** Creates a menu type whose menu is opened with a {@link CompoundTag} as extra data. */
+    public static <T extends AbstractContainerMenu> MenuType<T> typeWithTag(TagFactory<T> factory) {
+        //? if fabric && >=26.1 {
+        /*return new net.fabricmc.fabric.api.menu.v1.ExtendedMenuType<>(factory::create,
+                net.minecraft.network.codec.ByteBufCodecs.COMPOUND_TAG);
+        *///?} elif fabric && >=1.20.5 {
+        /*return new net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType<>(factory::create,
+                net.minecraft.network.codec.ByteBufCodecs.COMPOUND_TAG);
+        *///?} elif fabric {
+        /*return new net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType<>(
+                (containerId, inventory, buffer) -> factory.create(containerId, inventory, buffer.readNbt()));
+        *///?} elif neoforge {
+        return net.neoforged.neoforge.common.extensions.IMenuTypeExtension.create(
+                (containerId, inventory, buffer) -> factory.create(containerId, inventory, buffer.readNbt()));
+        //?} elif forge {
+        /*return net.minecraftforge.common.extensions.IForgeMenuType.create(
+                (containerId, inventory, buffer) -> factory.create(containerId, inventory, buffer.readNbt()));
+        *///?}
+    }
+
+    /** Opens a provider for the player, sending {@code data} to the client alongside it. */
+    public static void openWithTag(ServerPlayer player, MenuProvider provider, CompoundTag data) {
+        //? if fabric && >=26.1 {
+        /*player.openMenu(new net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider<CompoundTag>() {
+            @Override
+            public CompoundTag getScreenOpeningData(ServerPlayer p) {
+                return data;
+            }
+
+            @Override
+            public Component getDisplayName() {
+                return provider.getDisplayName();
+            }
+
+            @Override
+            public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player p) {
+                return provider.createMenu(containerId, inventory, p);
+            }
+        });
+        *///?} elif fabric && >=1.20.5 {
+        /*player.openMenu(new net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory<CompoundTag>() {
+            @Override
+            public CompoundTag getScreenOpeningData(ServerPlayer p) {
+                return data;
+            }
+
+            @Override
+            public Component getDisplayName() {
+                return provider.getDisplayName();
+            }
+
+            @Override
+            public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player p) {
+                return provider.createMenu(containerId, inventory, p);
+            }
+        });
+        *///?} elif fabric {
+        /*player.openMenu(new net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory() {
+            @Override
+            public void writeScreenOpeningData(ServerPlayer p, net.minecraft.network.FriendlyByteBuf buffer) {
+                buffer.writeNbt(data);
+            }
+
+            @Override
+            public Component getDisplayName() {
+                return provider.getDisplayName();
+            }
+
+            @Override
+            public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player p) {
+                return provider.createMenu(containerId, inventory, p);
+            }
+        });
+        *///?} elif neoforge {
+        player.openMenu(provider, buffer -> buffer.writeNbt(data));
+        //?} elif forge {
+        /*net.minecraftforge.network.NetworkHooks.openScreen(player, provider, buffer -> buffer.writeNbt(data));
+        *///?}
     }
 
     public static <T extends AbstractContainerMenu> MenuType<T> typeWithPos(PosFactory<T> factory) {

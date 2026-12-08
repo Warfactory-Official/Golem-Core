@@ -46,6 +46,42 @@ public final class PlayerRenderHooks {
         //?}
     }
 
+    private static final dev.golem.core.hook.Hook<Predicate<Player>> HIDDEN =
+            dev.golem.core.hook.Hook.of(listeners -> player -> {
+                for (int index = 0; index < listeners.size(); index++)
+                    if (listeners.get(index).test(player)) return true;
+                return false;
+            });
+    private static boolean hideEventsInstalled;
+
+    /** Skips the whole player render (model, layers, name) while the condition holds, as 1.7's cancelled
+     * {@code RenderPlayerEvent.Pre}. */
+    public static synchronized void hide(Predicate<Player> condition) {
+        HIDDEN.register(condition);
+        if (hideEventsInstalled) return;
+        hideEventsInstalled = true;
+        //? if neoforge && >=1.21.11 {
+        NeoForge.EVENT_BUS.addListener((RenderPlayerEvent.Pre<?> event) -> {
+            if (isHidden(playerForState(event.getRenderState()))) event.setCanceled(true);
+        });
+        //?} elif neoforge {
+        /*net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                (net.neoforged.neoforge.client.event.RenderPlayerEvent.Pre event) -> {
+                    if (isHidden(event.getEntity())) event.setCanceled(true);
+                });
+        *///?} elif forge {
+        /*net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
+                (net.minecraftforge.client.event.RenderPlayerEvent.Pre event) -> {
+                    if (isHidden(event.getEntity())) event.setCanceled(true);
+                });
+        *///?}
+    }
+
+    /** Fabric has no player render event; {@code MixinPlayerRenderHide} asks this. */
+    public static boolean isHidden(Player player) {
+        return player != null && !HIDDEN.isEmpty() && HIDDEN.invoker().test(player);
+    }
+
     //? if >=1.21.11 {
     public static void applyFlightState(AvatarRenderState state) {
         var player = playerForState(state);

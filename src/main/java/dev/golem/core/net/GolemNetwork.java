@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 //? if fabric && >=1.20.5 {
@@ -230,6 +231,10 @@ public final class GolemNetwork {
         for (ServerPlayer player : PlayerLookup.tracking(level, pos)) ServerPlayNetworking.send(player, payload);
     }
 
+    public static <P extends GolemPayload> void sendToTracking(Entity entity, GolemCodec<P> codec, P payload) {
+        for (ServerPlayer player : PlayerLookup.tracking(entity)) ServerPlayNetworking.send(player, payload);
+    }
+
     public static <P extends GolemPayload> void sendToServer(GolemCodec<P> codec, P payload) {
         GolemClientNetwork.sendToServer(codec, payload);
     }
@@ -284,6 +289,10 @@ public final class GolemNetwork {
 
     public static <P extends GolemPayload> void sendToTracking(ServerLevel level, BlockPos pos, GolemCodec<P> codec, P payload) {
         for (ServerPlayer player : PlayerLookup.tracking(level, pos)) sendToPlayer(player, codec, payload);
+    }
+
+    public static <P extends GolemPayload> void sendToTracking(Entity entity, GolemCodec<P> codec, P payload) {
+        for (ServerPlayer player : PlayerLookup.tracking(entity)) sendToPlayer(player, codec, payload);
     }
 
     public static <P extends GolemPayload> void sendToServer(GolemCodec<P> codec, P payload) {
@@ -405,6 +414,10 @@ public final class GolemNetwork {
         CHANNEL.send(PacketDistributor.TRACKING_CHUNK.with(() -> level.getChunkAt(pos)), payload);
     }
 
+    public static <P extends GolemPayload> void sendToTracking(Entity entity, GolemCodec<P> codec, P payload) {
+        CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> entity), payload);
+    }
+
     public static <P extends GolemPayload> void sendToServer(GolemCodec<P> codec, P payload) {
         CHANNEL.sendToServer(payload);
     }
@@ -492,6 +505,12 @@ public final class GolemNetwork {
                 new net.minecraft.world.level.ChunkPos(pos.getX() >> 4, pos.getZ() >> 4), false)) {
             sendToPlayer(player, codec, payload);
         }
+    }
+
+    // Everyone tracking the entity's chunk, a superset of its trackers: a client without the entity drops the
+    // payload, and gains the values when it starts tracking. NeoForge exposes no per-entity tracker list.
+    public static <P extends GolemPayload> void sendToTracking(Entity entity, GolemCodec<P> codec, P payload) {
+        if (entity.level() instanceof ServerLevel level) sendToTracking(level, entity.blockPosition(), codec, payload);
     }
 
     // Delegated rather than inlined: this class is loaded on dedicated servers, and Minecraft.getInstance()

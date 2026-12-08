@@ -2,7 +2,8 @@ package dev.golem.core.gametest;
 
 //? if <1.21.11 {
 
-/*import net.minecraft.gametest.framework.GameTestGenerator;
+/*import dev.golem.core.platform.ModEntries;
+import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.TestFunction;
 
 import java.util.Collection;
@@ -24,6 +25,10 @@ public final class GolemTestGenerator {
 
     @GameTestGenerator
     public static Collection<TestFunction> generate() {
+        // Fabric calls this from its own main entrypoint, which may run before Golem Core's has declared any suite.
+        //? if fabric {
+        /^ModEntries.ensureDeclared();
+        ^///?}
         return GameTests.pending();
     }
 }

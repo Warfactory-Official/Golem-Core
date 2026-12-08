@@ -151,6 +151,19 @@ public final class GameTestHelpers {
         from.copyPersistentDataTo(to);
     }
 
+    /** Saves {@code source} as a world save would and loads the result into {@code target}, its id and UUID included. */
+    public static void copyPersistentData(Entity source, Entity target) {
+        //? if >=1.21.11 {
+        var out = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
+                net.minecraft.util.ProblemReporter.DISCARDING, source.level().registryAccess());
+        source.saveWithoutId(out);
+        target.load(net.minecraft.world.level.storage.TagValueInput.create(
+                net.minecraft.util.ProblemReporter.DISCARDING, target.level().registryAccess(), out.buildResult()));
+        //?} else {
+        /*target.load(source.saveWithoutId(new net.minecraft.nbt.CompoundTag()));
+        *///?}
+    }
+
     /** Creates an owned server-player fixture with a real listener and an in-memory outbound connection. */
     /**
      * How many of these packets are Golem play payloads on the named channel.

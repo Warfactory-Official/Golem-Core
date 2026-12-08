@@ -6,6 +6,18 @@ Each release has a `## <version>` section; the release workflow uploads only the
 ## 1.0.8
 
 ### Added
+- `BlockFields`: block entity fields declared once (`fields().add(key, codec, initial).saved().synced()`), saved with
+  the block entity and sent to tracking players at the end of the tick they change and in the chunk's update tag.
+  Call `BlockFields.install()` while the mod constructs.
+- `EntityFields`: fields declared once (`EntityFields.declare(ns, name, codec, initial).saved().synced()`) and kept on
+  every entity, vanilla ones and players included: saved with it, and sent to players tracking it, in full when they
+  start tracking and to a player in full after joining, respawning or changing dimension. Call
+  `EntityFields.install()` while the mod constructs.
+- `FieldValue`: one block entity or entity field's value, to get, set and listen to.
+- `GolemNetwork.sendToTracking(Entity, ...)` and `GameTestHelpers.copyPersistentData(Entity, Entity)`.
+- `Menus.typeWithTag` and `openWithTag`: a menu opened with a `CompoundTag` of opening data on every loader.
+- `Tags.parse`: one SNBT value across 1.21.5's `TagParser` rewrite.
+- `Hud.isHidden`: whether F1 hid the HUD, across 26.2's move of the flag.
 - `UseInput.takeWhile(guard, click)` and `ScrollInput.takeWhile(guard, scroll)`: the use key and the mouse wheel taken
   from vanilla while a guard holds (no item use, no hotbar change), as `AttackInput` does for attack. Fabric's wheel
   goes through `MixinMouseInput`.
@@ -48,12 +60,16 @@ Each release has a `## <version>` section; the release workflow uploads only the
   report what each viewer computes for the open screen.
 
 ### Fixed
+- Fabric 1.20.1 GameTests no longer depend on mod start order: Fabric could ask `GolemTestGenerator` for tests before
+  any suite was declared, and the test server then refused to start ("No test batches were given").
 - GUI scenes (`GuiScenes`) from 1.21.11 are clipped to the clip in force, as 1.21.1 and 1.20.1 already were: a scene
   in a scrolled panel no longer draws outside it.
 - Forge 1.20.1: client-bound payloads were dropped unless the mod set the client context itself; Golem Core now
   installs it at client start-up.
 - `HarnessQueryRegistry.registerWidgets`: screens whose controls are not vanilla widgets can list them in the
   `screen` query, so `clickWidget` finds them.
+- `Harvests.playerDestroy` replaces `afterBreak`: a tool that breaks blocks itself runs the block's own
+  `playerDestroy`, so blocks that drop in `playerWillDestroy` (CC: Tweaked computers and turtles) no longer drop twice.
 
 ## 1.0.7
 

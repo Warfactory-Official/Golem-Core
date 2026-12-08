@@ -126,6 +126,7 @@ tasks.processResources {
         "glider_client_mixins" to ", \"MixinGliderClientStart\"",
         // SlotSync: from 26.1 the client echoes server slot pushes from the creative screen.
         "creative_echo_mixins" to "",
+        "frame_start_mixins" to "",
         "offscreen_gui_mixins" to "",
         "world_effect_mixins" to "",
         // Dev-only, listed in the harness mixin config that releaseJar strips.

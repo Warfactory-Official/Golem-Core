@@ -1,6 +1,8 @@
 package dev.golem.core.data;
 
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 
 /**
  * Defaulted reads straight off a {@code CompoundTag}.
@@ -134,6 +136,26 @@ public final class Tags {
         //?} else {
         /*return list.getCompound(index);
         *///?}
+    }
+
+    /**
+     * One SNBT value (a number, string, list or compound), as the {@code /data} command reads it. Throws
+     * {@link IllegalArgumentException} with the parser's message when the text is not one whole value.
+     */
+    public static Tag parse(String snbt) {
+        try {
+            //? if >=1.21.11 {
+            return net.minecraft.nbt.TagParser.create(net.minecraft.nbt.NbtOps.INSTANCE).parseFully(snbt);
+            //?} else {
+            /*com.mojang.brigadier.StringReader reader = new com.mojang.brigadier.StringReader(snbt);
+            Tag value = new net.minecraft.nbt.TagParser(reader).readValue();
+            reader.skipWhitespace();
+            if (reader.canRead()) throw net.minecraft.nbt.TagParser.ERROR_TRAILING_DATA.createWithContext(reader);
+            return value;
+            *///?}
+        } catch (CommandSyntaxException e) {
+            throw new IllegalArgumentException(e.getMessage(), e);
+        }
     }
 
     /** Whether the tag holds {@code name} at all, across the key-lookup rename. */

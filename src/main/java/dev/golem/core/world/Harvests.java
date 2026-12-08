@@ -4,7 +4,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -69,24 +68,18 @@ public final class Harvests {
     }
 
     /**
-     * What a player's break does after the drops: the block's {@code spawnAfterBreak} and the experience a vanilla break
-     * pops (ore XP; silk touch and other enchantments applied as each version does).
+     * The block's own harvest with {@code tool}: its {@code playerDestroy} (stats, drops, {@code spawnAfterBreak}) and the
+     * experience a player's break pops. Blocks that drop in {@code playerWillDestroy} skip their drops here.
      */
-    public static void afterBreak(ServerLevel level, BlockPos pos, BlockState state, @Nullable BlockEntity blockEntity,
-                                  @Nullable Entity breaker, ItemStack tool) {
-        //? if neoforge {
-        state.spawnAfterBreak(level, pos, tool, false);
-        int xp = net.minecraft.world.item.enchantment.EnchantmentHelper.processBlockExperience(level, tool,
-                state.getExpDrop(level, pos, blockEntity, breaker, tool));
-        if (xp > 0) state.getBlock().popExperience(level, pos, xp);
-        //?} elif forge {
-        /*state.spawnAfterBreak(level, pos, tool, false);
-        int fortune = tool.getEnchantmentLevel(net.minecraft.world.item.enchantment.Enchantments.BLOCK_FORTUNE);
+    public static void playerDestroy(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state,
+                                     @Nullable BlockEntity blockEntity, ItemStack tool) {
+        state.getBlock().playerDestroy(level, player, pos, state, blockEntity, tool);
+        // NeoForge pops the experience in its drop hook and Fabric in spawnAfterBreak; Forge leaves it to the game mode.
+        //? if forge {
+        /*int fortune = tool.getEnchantmentLevel(net.minecraft.world.item.enchantment.Enchantments.BLOCK_FORTUNE);
         int silk = tool.getEnchantmentLevel(net.minecraft.world.item.enchantment.Enchantments.SILK_TOUCH);
         int xp = state.getExpDrop(level, level.random, pos, fortune, silk);
         if (xp > 0) state.getBlock().popExperience(level, pos, xp);
-        *///?} else {
-        /*state.spawnAfterBreak(level, pos, tool, true);
         *///?}
     }
 

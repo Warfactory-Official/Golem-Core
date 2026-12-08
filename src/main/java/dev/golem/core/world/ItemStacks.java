@@ -5,6 +5,7 @@ import dev.golem.core.data.GolemComponent;
 import dev.golem.core.data.Tags;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -314,6 +315,15 @@ public final class ItemStacks {
         //?} else {
         /*return !stack.hasTag() || !stack.getTag().contains(key);
         *///?}
+    }
+
+    /** Puts {@code stack} into the player's inventory and drops what does not fit, on the server. */
+    public static void giveOrDrop(Player player, ItemStack stack) {
+        //? if >=26.3 {
+        /*player.getInventory().placeItemBackInInventory(stack, net.minecraft.util.Prediction.SERVER_ONLY);
+        *///?} else {
+        player.getInventory().placeItemBackInInventory(stack);
+        //?}
     }
 
     /** Copies a stack while replacing its count. */
