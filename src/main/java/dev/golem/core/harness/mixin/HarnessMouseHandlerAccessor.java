@@ -26,4 +26,12 @@ public interface HarnessMouseHandlerAccessor {
 
     @Invoker("onScroll")
     void golem$onScroll(long window, double xOffset, double yOffset);
+
+    //? if >=26.4 {
+    /*@org.spongepowered.asm.mixin.gen.Accessor("xpos")
+    double golem$xpos();
+
+    @org.spongepowered.asm.mixin.gen.Accessor("ypos")
+    double golem$ypos();
+    *///?}
 }

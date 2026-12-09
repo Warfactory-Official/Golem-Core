@@ -21,11 +21,9 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.RenderShape;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
-import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.level.pathfinder.PathComputationType;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -90,12 +88,14 @@ public class FluidBlock extends LiquidBlock {
         //?} else {
         /*p = p.noCollission();
         *///?}
-        //? if >=26.3 {
-        /*p = p.strength(100.0F).noOcclusion().noLootTable().liquid().pushReaction(PushReaction.POPPED).sound(SoundType.EMPTY)
-                .randomTicks();
+        //? if >=26.4 {
+        /*p = p.strength(100.0F).noOcclusion().noLootTable().liquid().pushReaction(PushReaction.POPPED).noSound().randomTicks();
+        *///?} elif >=26.3 {
+        /*p = p.strength(100.0F).noOcclusion().noLootTable().liquid().pushReaction(PushReaction.POPPED)
+                .sound(net.minecraft.world.level.block.SoundType.EMPTY).randomTicks();
         *///?} else {
-        p = p.strength(100.0F).noOcclusion().noLootTable().liquid().pushReaction(PushReaction.DESTROY).sound(SoundType.EMPTY)
-                .randomTicks();
+        p = p.strength(100.0F).noOcclusion().noLootTable().liquid().pushReaction(PushReaction.DESTROY)
+                .sound(net.minecraft.world.level.block.SoundType.EMPTY).randomTicks();
         //?}
         WorldFluids.Spec spec = fluid.spec();
         if (spec.luminosity() > 0) p = p.lightLevel(state -> light(spec, state.getValue(LEVEL)));
@@ -133,7 +133,7 @@ public class FluidBlock extends LiquidBlock {
         if (cached == null) {
             int remaining = quantaOf(state);
             cached = remaining >= quanta ? fluid.source().defaultFluidState()
-                    : fluid.flowing().getFlowing(Math.max(1, Math.min(7, Math.round(remaining * 8.0F / quanta))), false);
+                    : fluid.flowingState(Math.max(1, Math.min(7, Math.round(remaining * 8.0F / quanta))));
             states[level] = cached;
         }
         return cached;
@@ -156,7 +156,7 @@ public class FluidBlock extends LiquidBlock {
 
     @Override
     public boolean skipRendering(BlockState state, BlockState neighbourState, Direction direction) {
-        return neighbourState.getFluidState().getType().isSame(fluid.source());
+        return fluid.is(neighbourState.getFluidState());
     }
 
     /** {@code Block}'s answer for a block without collision; {@code LiquidBlock} opens every non-lava liquid. */
@@ -191,7 +191,7 @@ public class FluidBlock extends LiquidBlock {
     /** Vanilla lava meeting a water fluid without the water tag; true when this block became stone under lava. */
     private boolean meetLava(Level level, BlockPos pos) {
         if (fluid.spec().physics() != WorldFluids.Physics.WATER) return false;
-        if (level.getFluidState(pos.above()).getType().isSame(Fluids.LAVA)) {
+        if (FluidForms.isVanillaLava(level.getFluidState(pos.above()))) {
             level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
             level.levelEvent(LevelEvent.LAVA_FIZZ, pos, 0);
             return true;
@@ -199,7 +199,7 @@ public class FluidBlock extends LiquidBlock {
         for (Direction dir : LAVA_SIDES) {
             BlockPos at = pos.relative(dir);
             FluidState lava = level.getFluidState(at);
-            if (!lava.getType().isSame(Fluids.LAVA) || !(level.getBlockState(at).getBlock() instanceof LiquidBlock)) continue;
+            if (!FluidForms.isVanillaLava(lava) || !(level.getBlockState(at).getBlock() instanceof LiquidBlock)) continue;
             level.setBlockAndUpdate(at, (lava.isSource() ? Blocks.OBSIDIAN : Blocks.COBBLESTONE).defaultBlockState());
             level.levelEvent(LevelEvent.LAVA_FIZZ, at, 0);
         }

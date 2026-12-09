@@ -24,7 +24,9 @@ public final class SpawnEggs {
     /** Creates the egg item; call from an item registration factory, never earlier. */
     public static Item create(Supplier<? extends EntityType<? extends Mob>> type, int primary, int secondary,
                               Item.Properties properties) {
-        //? if >=1.21.11 {
+        //? if >=26.4 {
+        /*return new net.minecraft.world.item.SpawnEggItem(properties.spawns(type.get()));
+        *///?} elif >=1.21.11 {
         return new net.minecraft.world.item.SpawnEggItem(properties.spawnEgg(type.get()));
         //?} elif neoforge {
         /*return new net.neoforged.neoforge.common.DeferredSpawnEggItem(type, primary, secondary, properties);
@@ -38,7 +40,9 @@ public final class SpawnEggs {
     /** The entity type an egg stack spawns (null when it is not a spawn egg). */
     public static net.minecraft.world.entity.EntityType<?> typeOf(net.minecraft.world.item.ItemStack stack) {
         if (!(stack.getItem() instanceof net.minecraft.world.item.SpawnEggItem egg)) return null;
-        //? if >=26.1 {
+        //? if >=26.4 {
+        /*return net.minecraft.world.item.component.TypedEntityData.getType(stack);
+        *///?} elif >=26.1 {
         return net.minecraft.world.item.SpawnEggItem.getType(stack);
         //?} elif >=1.20.5 {
         /*return egg.getType(stack);

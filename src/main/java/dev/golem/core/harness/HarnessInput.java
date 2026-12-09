@@ -182,7 +182,10 @@ final class HarnessInput {
         *///?} else {
         int scancode = org.lwjgl.glfw.GLFW.glfwGetKeyScancode(key);
         //?}
-        //? if >=1.21.11 {
+        //? if >=26.4 {
+        /*((HarnessKeyboardHandlerAccessor) minecraft.keyboardHandler).golem$keyPress(window, action,
+                new net.minecraft.client.input.KeyEvent(key, scancode, mods, false));
+        *///?} elif >=1.21.11 {
         ((HarnessKeyboardHandlerAccessor) minecraft.keyboardHandler).golem$keyPress(window, action,
                 new net.minecraft.client.input.KeyEvent(key, scancode, mods));
         //?} else {
@@ -221,11 +224,11 @@ final class HarnessInput {
         double py = guiY * minecraft.getWindow().getScreenHeight() / (double) minecraft.getWindow().getGuiScaledHeight();
         //? if >=26.3 {
         /*((HarnessMouseHandlerAccessor) minecraft.mouseHandler).golem$onMove(window, px, py,
-                px - minecraft.mouseHandler.xpos(), py - minecraft.mouseHandler.ypos());
+                px - rawX(minecraft), py - rawY(minecraft));
         *///?} else {
         ((HarnessMouseHandlerAccessor) minecraft.mouseHandler).golem$onMove(window, px, py);
         //?}
-        return new double[] {px, py, minecraft.mouseHandler.xpos(), minecraft.mouseHandler.ypos()};
+        return new double[] {px, py, rawX(minecraft), rawY(minecraft)};
     }
 
     static void scroll(Minecraft minecraft, double dx, double dy) {
@@ -235,8 +238,25 @@ final class HarnessInput {
 
     /** Current cursor position in GUI-scaled coordinates. */
     static double[] cursorGui(Minecraft minecraft) {
-        double x = minecraft.mouseHandler.xpos() * minecraft.getWindow().getGuiScaledWidth() / (double) minecraft.getWindow().getScreenWidth();
-        double y = minecraft.mouseHandler.ypos() * minecraft.getWindow().getGuiScaledHeight() / (double) minecraft.getWindow().getScreenHeight();
+        double x = rawX(minecraft) * minecraft.getWindow().getGuiScaledWidth() / (double) minecraft.getWindow().getScreenWidth();
+        double y = rawY(minecraft) * minecraft.getWindow().getGuiScaledHeight() / (double) minecraft.getWindow().getScreenHeight();
         return new double[] {x, y};
+    }
+
+    /** Cursor position in window pixels. */
+    static double rawX(Minecraft minecraft) {
+        //? if >=26.4 {
+        /*return ((HarnessMouseHandlerAccessor) minecraft.mouseHandler).golem$xpos();
+        *///?} else {
+        return minecraft.mouseHandler.xpos();
+        //?}
+    }
+
+    static double rawY(Minecraft minecraft) {
+        //? if >=26.4 {
+        /*return ((HarnessMouseHandlerAccessor) minecraft.mouseHandler).golem$ypos();
+        *///?} else {
+        return minecraft.mouseHandler.ypos();
+        //?}
     }
 }

@@ -15,30 +15,39 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Placeable world fluids: a mod's liquid that flows, has a bucket and renders like water. The behaviour is Forge
- * 1.7.10's {@code BlockFluidClassic} / {@code BlockFluidFinite}; the vanilla parts (a {@code FlowingFluid}
- * source and flowing pair, fluid states, heights, the renderer, buckets) are what every node draws and carries.
+ * 1.7.10's {@code BlockFluidClassic} / {@code BlockFluidFinite}; the vanilla parts (a {@code FlowingFluid}, its
+ * fluid states, heights, the renderer, buckets) are what every node draws and carries.
  *
  * <ul>
- *   <li>{@link #declare} registers {@code <ns>:<name>} (source) and {@code <ns>:flowing_<name>}, and on NeoForge
- *       and Forge the loader {@code FluidType}. The block is the mod's own {@link FluidBlock} subclass, the
- *       bucket a vanilla {@link BucketItem} from {@link #bucket}.</li>
+ *   <li>Before 26.4 {@link #declare} registers {@code <ns>:<name>} (source) and {@code <ns>:flowing_<name>}, and on
+ *       NeoForge and Forge the loader {@code FluidType}. From 26.4 it registers one fluid and makes
+ *       {@code flowing_<name>} an alias of it; the physics come from its {@code Fluid.Properties} and the loader's
+ *       fluid hooks. The block is the mod's own {@link FluidBlock} subclass, the bucket a vanilla
+ *       {@link BucketItem} from {@link #bucket}.</li>
  *   <li>Spreading, decay and displacement are the 1.7 algorithms, in {@link FluidBlock}: a classic fluid reaches
  *       {@code quanta - 1} blocks on flat ground, never creates sources, and a finite fluid conserves its
  *       volume. Ticks are block ticks every {@link Spec#tickDelay} game ticks, as 1.7 scheduled them.</li>
  *   <li>{@link Physics} says how entities move inside it (1.7's {@code Material.water} / {@code Material.lava}).
- *       NeoForge and Forge move entities by {@code FluidType}, Fabric 26.1+ by a {@code FluidBehavior} on
- *       {@code golemcore:water_like}; older Fabric only by the vanilla tags (see {@link #physicsTags}). Test for
+ *       NeoForge and Forge move entities by {@code FluidType} (26.4 by the fluid), Fabric 26.1 to 26.3 by a
+ *       {@code FluidBehavior} on {@code golemcore:water_like}, 26.4 by the fluid's travel hook; older Fabric only
+ *       by the vanilla tags (see {@link #physicsTags}). Test for
  *       1.7's water with {@link #isWater}. {@code NONE} is 1.7's custom liquid material: no swimming, no current,
  *       the entity falls and walks through as through air.</li>
  * </ul>
@@ -48,6 +57,14 @@ import org.jspecify.annotations.Nullable;
  * {@link #installClient} from client init.
  */
 public final class WorldFluids {
+
+    //? if neoforge && >=1.21.11 && <26.1 {
+    /*/^* Moves {@code entity} by the first world fluid it is in that moves entities itself, as 26.1 NeoForge does. ^/
+    public static boolean travel(LivingEntity entity, net.minecraft.world.phys.Vec3 input, double gravity) {
+        return entity.isInFluidType((type, height) -> type instanceof WorldFluidType world
+                && FluidMotion.move(world.handle.spec.physics(), entity, input, gravity, height));
+    }
+    *///?}
 
     /** Enables the loader's milk fluid and milk-bucket handler; call during construction before fluid registration. */
     public static void enableMilk() {
@@ -185,7 +202,7 @@ public final class WorldFluids {
         public Physics physics() { return physics; }
     }
 
-    /** A declared fluid: its two vanilla fluids, its block and bucket (as the mod registered them). */
+    /** A declared fluid: its vanilla fluids, its block and bucket (as the mod registered them). */
     public static final class Handle {
         final String namespace;
         final Spec spec;
@@ -193,7 +210,7 @@ public final class WorldFluids {
         final RegistryObject<WorldFluid> flowing;
         final Supplier<? extends Block> block;
         final @Nullable Supplier<? extends Item> bucket;
-        //? if neoforge {
+        //? if neoforge && <26.4 {
         RegistryObject<net.neoforged.neoforge.fluids.FluidType> type;
         //?} elif forge {
         /*RegistryObject<net.minecraftforge.fluids.FluidType> type;
@@ -213,14 +230,29 @@ public final class WorldFluids {
         public String namespace() { return namespace; }
         public Spec spec() { return spec; }
         public WorldFluid source() { return source.get(); }
+        /** The flowing fluid; the source itself from 26.4. */
         public WorldFluid flowing() { return flowing.get(); }
         public FluidBlock block() { return (FluidBlock) block.get(); }
         public @Nullable Item bucketItem() { return bucket == null ? null : bucket.get(); }
+
+        /** Whether {@code state} is this fluid, still or flowing. */
+        public boolean is(FluidState state) {
+            return state.getType() instanceof WorldFluid fluid && fluid.handle == this;
+        }
+
+        /** The flowing state holding {@code amount} eighths of a block. */
+        FluidState flowingState(int amount) {
+            //? if >=26.4 {
+            /*return source().getFlowing(amount);
+            *///?} else {
+            return flowing().getFlowing(amount, false);
+            //?}
+        }
     }
 
     private static final List<Handle> DECLARED = new ArrayList<>();
     private static final Map<String, DeferredRegister<Fluid>> FLUIDS = new HashMap<>();
-    //? if neoforge {
+    //? if neoforge && <26.4 {
     private static final Map<String, DeferredRegister<net.neoforged.neoforge.fluids.FluidType>> TYPES = new HashMap<>();
     //?} elif forge {
     /*private static final Map<String, DeferredRegister<net.minecraftforge.fluids.FluidType>> TYPES = new HashMap<>();
@@ -237,11 +269,17 @@ public final class WorldFluids {
         DeferredRegister<Fluid> fluids = FLUIDS.computeIfAbsent(namespace,
                 ns -> DeferredRegister.create(() -> Registries.FLUID, ns));
         Handle[] self = new Handle[1];
+        //? if >=26.4 {
+        /*RegistryObject<WorldFluid> source = fluids.register(spec.name, () -> new WorldFluid.Source(self[0]));
+        fluids.alias("flowing_" + spec.name, spec.name);
+        Handle handle = new Handle(namespace, spec, block, bucket, source, source);
+        *///?} else {
         RegistryObject<WorldFluid> source = fluids.register(spec.name, () -> new WorldFluid.Source(self[0]));
         RegistryObject<WorldFluid> flowing = fluids.register("flowing_" + spec.name, () -> new WorldFluid.Flowing(self[0]));
         Handle handle = new Handle(namespace, spec, block, bucket, source, flowing);
+        //?}
         self[0] = handle;
-        //? if neoforge {
+        //? if neoforge && <26.4 {
         handle.type = TYPES.computeIfAbsent(namespace, ns -> DeferredRegister.create(
                 () -> net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.FLUID_TYPES, ns))
                 .register(spec.name, () -> new WorldFluidType(handle));
@@ -263,14 +301,40 @@ public final class WorldFluids {
             false;
             //?}
 
+    /** Whether the tags 26.4 moves entities by are declared: {@code swimmable}, {@code entity_floatable}, {@code golemcore:lava_like}. */
+    public static final boolean ENTITY_TAGS =
+            //? if >=26.4 {
+            /*true;
+            *///?} else {
+            false;
+            //?}
+
+    /** Whether a water-physics fluid joins {@code neoforge:dismounts_entities}, by which NeoForge 26.4 unseats riders. */
+    public static final boolean DISMOUNT_TAG =
+            //? if neoforge && >=26.4 {
+            /*true;
+            *///?} else {
+            false;
+            //?}
+
     /** The fluid tags of {@code physics}. Other mods take {@code minecraft:water} for real water, so it is only a fallback. */
     public static void physicsTags(Handle handle, Physics physics) {
-        for (String fluid : List.of(handle.namespace + ":" + handle.spec.name, handle.namespace + ":flowing_" + handle.spec.name)) {
+        // From 26.4 flowing_<name> is an alias: naming it too would list the fluid twice.
+        //? if >=26.4 {
+        /*List<String> ids = List.of(handle.namespace + ":" + handle.spec.name);
+        *///?} else {
+        List<String> ids = List.of(handle.namespace + ":" + handle.spec.name, handle.namespace + ":flowing_" + handle.spec.name);
+        //?}
+        for (String fluid : ids) {
             if (physics == Physics.WATER) {
                 Tags.member("fluid", "golemcore", "water_like", fluid);
                 if (VANILLA_WATER_TAG) Tags.member("fluid", "minecraft", "water", fluid);
+                if (ENTITY_TAGS) Tags.member("fluid", "minecraft", "swimmable", fluid);
+                if (ENTITY_TAGS) Tags.member("fluid", "minecraft", "entity_floatable", fluid);
+                if (DISMOUNT_TAG) Tags.member("fluid", "neoforge", "dismounts_entities", fluid);
             } else if (physics == Physics.LAVA) {
                 Tags.member("fluid", "minecraft", "lava", fluid);
+                if (ENTITY_TAGS) Tags.member("fluid", "golemcore", "lava_like", fluid);
             }
         }
     }
@@ -280,9 +344,14 @@ public final class WorldFluids {
         return state.is(FluidTags.WATER) || state.getType() instanceof WorldFluid fluid && fluid.handle.spec.physics == Physics.WATER;
     }
 
-    /** Fabric 26.1+: entities move through {@code golemcore:water_like} as through water. */
+    /** A no-physics world fluid, which entities treat as air. */
+    public static boolean isAirToEntities(FluidState state) {
+        return state.getType() instanceof WorldFluid fluid && fluid.handle.spec.physics == Physics.NONE;
+    }
+
+    /** Fabric 26.1 to 26.3: entities move through {@code golemcore:water_like} as through water. 26.4 asks the fluid. */
     public static void installEntityPhysics() {
-        //? if fabric && >=26.1 {
+        //? if fabric && >=26.1 && <26.4 {
         /*net.fabricmc.fabric.api.registry.fluid.EntityFluidInteractionRegistry.register(
                 net.minecraft.tags.TagKey.create(Registries.FLUID, dev.golem.core.Ids.of("golemcore", "water_like")),
                 net.fabricmc.fabric.api.registry.fluid.FluidBehavior.WATER_LIKE);
@@ -295,9 +364,28 @@ public final class WorldFluids {
         //? if forge {
         /*return new BucketItem(fluid::source, properties);
         *///?} else {
+        //? if >=26.4 {
+        /*if (fluid.spec.physics == Physics.LAVA) return new LavaBucket(fluid.source(), properties);
+        *///?}
         return new BucketItem(fluid.source(), properties);
         //?}
     }
+
+    //? if >=26.4 {
+    /*private static final class LavaBucket extends BucketItem {
+        // 26.4 picks the lava empty sound by identity, not by #minecraft:lava.
+
+        LavaBucket(Fluid fluid, Item.Properties properties) {
+            super(fluid, properties);
+        }
+
+        @Override
+        protected void playEmptySound(@Nullable LivingEntity user, LevelAccessor level, BlockPos pos) {
+            level.playSound(user, pos, SoundEvents.BUCKET_EMPTY_LAVA, SoundSource.BLOCKS, 1.0F, 1.0F);
+            level.gameEvent(user, GameEvent.FLUID_PLACE, pos);
+        }
+    }
+    *///?}
 
     static synchronized List<Handle> declared() {
         return List.copyOf(DECLARED);

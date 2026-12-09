@@ -2,6 +2,7 @@ package dev.golem.core.world;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -20,7 +21,7 @@ public final class CompatEnchantments {
         int protection = EnchantmentHelper.getEnchantmentLevel(
                 level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
                         .getOrThrow(Enchantments.BLAST_PROTECTION), entity);
-        return knockback * net.minecraft.util.Mth.clamp(1D - protection * 0.15D, 0D, 1D);
+        return knockback * Mth.clamp(1D - protection * 0.15D, 0D, 1D);
         //?} else {
         /*return net.minecraft.world.item.enchantment.ProtectionEnchantment
                 .getExplosionKnockbackAfterDampener(entity, knockback);

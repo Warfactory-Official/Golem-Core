@@ -6,6 +6,14 @@ Each release has a `## <version>` section; the release workflow uploads only the
 ## 1.0.8
 
 ### Added
+- Minecraft 26.4 on Fabric and NeoForge (26.4.0.0-beta). A world fluid is one fluid there; its old
+  `flowing_<name>` id is a registry alias of it.
+  Entities meet world fluids there as on 26.3: no-physics fluids are air, lava-physics fluids count as lava, and
+  water-physics fluids float mobs.
+- `FluidForms`: vanilla water and lava in either form, water sources and a fluid's bucket, spelled once for every node.
+- `TextureHandles`: a texture's view and sampler by id, and textures that show a render target.
+- `GuiPipelines.of`: the pipeline a GUI draw takes on each node.
+- `Biomes.at`: the biome stored at a block of a chunk.
 - `BlockFields`: block entity fields declared once (`fields().add(key, codec, initial).saved().synced()`), saved with
   the block entity and sent to tracking players at the end of the tick they change and in the chunk's update tag.
   Call `BlockFields.install()` while the mod constructs.
@@ -14,6 +22,17 @@ Each release has a `## <version>` section; the release workflow uploads only the
   start tracking and to a player in full after joining, respawning or changing dimension. Call
   `EntityFields.install()` while the mod constructs.
 - `FieldValue`: one block entity or entity field's value, to get, set and listen to.
+- `GuiShapes.line` and `arc`, with `worldLine` and `worldArc` for world panels: anti-aliased lines with butt or round
+  ends, and arcs of a ring or disc, from the rounded-rectangle shaders.
+- `GuiShapes.batch`: rounded rectangles, lines, arcs, fills, gradients and text recorded in turn and drawn at `end()` as
+  one GUI element from 1.21.11 (vanilla's GUI state tests one bounds instead of one per shape) and one draw call before.
+  Fills and text come out pixel for pixel as vanilla's `fill`, `fillGradient` and `drawString` on every node: the same
+  corners, vanilla's own text layout and glyph bitmaps, its lightmap factor before 26.2 and its depth steps before
+  1.21.11. Text on a sheet no glyph render type named goes through vanilla. `Batch.texture` is `GuiDraw.blitUv`: before
+  1.21.11 it joins the batch, up to seven textures and font sheets a batch, drawn as vanilla's blit pixel for pixel;
+  from 1.21.11 it ends the batch and is vanilla's, and a batch holds one font sheet. 2000 a frame on 1.21.1: shapes and
+  fills from about 6 ms to 0.3 ms, text from 24 ms to 4 ms. `GuiShapes.batches()` counts them.
+- `TextQuads.visit`: text's vertices as vanilla writes them, with their sheet and, before 1.21.11, depth.
 - `GolemNetwork.sendToTracking(Entity, ...)` and `GameTestHelpers.copyPersistentData(Entity, Entity)`.
 - `Menus.typeWithTag` and `openWithTag`: a menu opened with a `CompoundTag` of opening data on every loader.
 - `Tags.parse`: one SNBT value across 1.21.5's `TagParser` rewrite.
@@ -60,6 +79,9 @@ Each release has a `## <version>` section; the release workflow uploads only the
   report what each viewer computes for the open screen.
 
 ### Fixed
+- NeoForge 1.21.11: an entity in a world fluid with lava or no physics moved twice per tick.
+- NeoForge: a rider whose eyes are under a water-physics world fluid now dismounts, as under vanilla water.
+- 1.21.11: GameTests registered with padding no longer share their ground with the tests beside them.
 - Fabric 1.20.1 GameTests no longer depend on mod start order: Fabric could ask `GolemTestGenerator` for tests before
   any suite was declared, and the test server then refused to start ("No test batches were given").
 - GUI scenes (`GuiScenes`) from 1.21.11 are clipped to the clip in force, as 1.21.1 and 1.20.1 already were: a scene

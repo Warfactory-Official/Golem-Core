@@ -4,9 +4,17 @@ import dev.golem.core.GolemCore;
 //? if neoforge {
 import dev.golem.core.platform.NeoForgeEntrypoint;
 //?}
-//? if neoforge && >=1.21.11 {
+//? if neoforge && >=1.21.11 && <26.4 {
 import net.neoforged.neoforge.client.event.RegisterSelectItemModelPropertyEvent;
 //?}
+//? if neoforge && >=26.4 {
+/*import net.minecraft.client.core.registries.ClientRegistries;
+import net.neoforged.neoforge.registries.RegisterEvent;
+*///?}
+//? if fabric && >=26.4 {
+/*import net.minecraft.client.core.registries.BuiltInClientRegistries;
+import net.minecraft.core.Registry;
+*///?}
 import dev.golem.core.Ids;
 import java.util.Collections;
 import java.util.HashSet;
@@ -119,8 +127,13 @@ public final class ItemModelProperties {
     //? if >=1.21.11 {
     private static void registerNative(String namespace, String name, Function<ItemStack, String> value) {
         var property = new SelectProperty(value);
-        //? if fabric {
+        //? if fabric && >=26.4 {
+        /*Registry.register(BuiltInClientRegistries.SELECT_ITEM_MODEL_PROPERTY_TYPE, Ids.of(namespace, name), property.type());
+        *///?} elif fabric {
         /*SelectItemModelProperties.ID_MAPPER.put(Ids.of(namespace, name), property.type());
+        *///?} elif neoforge && >=26.4 {
+        /*NeoForgeEntrypoint.modBus().addListener((RegisterEvent event) -> event.register(
+                ClientRegistries.SELECT_ITEM_MODEL_PROPERTY_TYPE, Ids.of(namespace, name), property::type));
         *///?} elif neoforge {
         NeoForgeEntrypoint.modBus().addListener(
                 (RegisterSelectItemModelPropertyEvent event) ->

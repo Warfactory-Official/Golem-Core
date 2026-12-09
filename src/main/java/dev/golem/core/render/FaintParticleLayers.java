@@ -35,29 +35,29 @@ final class FaintParticleLayers {
     private FaintParticleLayers() {}
 
     //? if >=1.21.11 {
-    private static final RenderPipeline TRANSLUCENT_PIPELINE = WorldPipelines.add(PipelineStates.depth(PipelineStates.blend(RenderPipeline.builder(RenderPipelines.PARTICLE_SNIPPET)
+    private static final RenderPipeline TRANSLUCENT_PIPELINE = WorldPipelines.add(PipelineStates.depth(PipelineStates.blend(RenderPipeline.builder(VanillaPipelines.PARTICLE_SNIPPET)
             .withLocation("pipeline/golem_particle_faint")
             .withFragmentShader(dev.golem.core.Ids.parse("golemcore:core/particle_faint")), BlendFunction.TRANSLUCENT),
             PipelineStates.Depth.LESS_OR_EQUAL, false)
-            .build(), RenderPipelines.TRANSLUCENT_PARTICLE);
-    private static final RenderPipeline ADDITIVE_PIPELINE = WorldPipelines.add(PipelineStates.depth(PipelineStates.blend(RenderPipeline.builder(RenderPipelines.PARTICLE_SNIPPET)
+            .build(), VanillaPipelines.TRANSLUCENT_PARTICLE);
+    private static final RenderPipeline ADDITIVE_PIPELINE = WorldPipelines.add(PipelineStates.depth(PipelineStates.blend(RenderPipeline.builder(VanillaPipelines.PARTICLE_SNIPPET)
             .withLocation("pipeline/golem_particle_faint_additive")
             .withFragmentShader(dev.golem.core.Ids.parse("golemcore:core/particle_faint")), BlendFunction.ADDITIVE),
             PipelineStates.Depth.LESS_OR_EQUAL, false)
-            .build(), RenderPipelines.TRANSLUCENT_PARTICLE);
+            .build(), VanillaPipelines.TRANSLUCENT_PARTICLE);
 
-    private static final RenderPipeline FOGLESS_ADDITIVE_PIPELINE = WorldPipelines.add(PipelineStates.depth(PipelineStates.blend(RenderPipeline.builder(RenderPipelines.PARTICLE_SNIPPET)
+    private static final RenderPipeline FOGLESS_ADDITIVE_PIPELINE = WorldPipelines.add(PipelineStates.depth(PipelineStates.blend(RenderPipeline.builder(VanillaPipelines.PARTICLE_SNIPPET)
             .withLocation("pipeline/golem_particle_fogless_additive")
             .withFragmentShader(dev.golem.core.Ids.parse("golemcore:core/particle_fogless")), BlendFunction.ADDITIVE),
             PipelineStates.Depth.LESS_OR_EQUAL, false)
-            .build(), RenderPipelines.TRANSLUCENT_PARTICLE);
+            .build(), VanillaPipelines.TRANSLUCENT_PARTICLE);
 
     static final SingleQuadParticle.Layer TRANSLUCENT =
-            new SingleQuadParticle.Layer(true, TextureAtlas.LOCATION_PARTICLES, TRANSLUCENT_PIPELINE);
+            CompatParticle.layer(TRANSLUCENT_PIPELINE);
     static final SingleQuadParticle.Layer ADDITIVE =
-            new SingleQuadParticle.Layer(true, TextureAtlas.LOCATION_PARTICLES, ADDITIVE_PIPELINE);
+            CompatParticle.layer(ADDITIVE_PIPELINE);
     static final SingleQuadParticle.Layer FOGLESS_ADDITIVE =
-            new SingleQuadParticle.Layer(true, TextureAtlas.LOCATION_PARTICLES, FOGLESS_ADDITIVE_PIPELINE);
+            CompatParticle.layer(FOGLESS_ADDITIVE_PIPELINE);
     //?} else {
     /*private static final String[] SHADERS = {"golemcore:particle_faint", "golemcore:particle_faint",
             "golemcore:particle_fogless"};

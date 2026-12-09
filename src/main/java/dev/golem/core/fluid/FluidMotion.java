@@ -8,10 +8,10 @@ import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * How a living entity moves inside a {@link WorldFluids} fluid where the loader moves it by fluid type
- * (NeoForge, Forge). Fabric needs none of this: there the fluid's tag picks its water or
- * lava movement, and an untagged fluid is air to the entity. These are vanilla's {@code travelInLava} and
- * {@code travelInAir}, so both loaders move an entity the same way.
+ * How a living entity moves inside a {@link WorldFluids} fluid where the loader asks the fluid (NeoForge, by its
+ * {@code FluidType} before 26.4; Forge). Fabric needs none of this: before 26.4 the fluid's tag picks its water or
+ * lava movement, and an untagged fluid is air to the entity; from 26.4 the fluid calls vanilla's own travel methods.
+ * These are vanilla's {@code travelInLava} and {@code travelInAir}, so both loaders move an entity the same way.
  */
 final class FluidMotion {
 

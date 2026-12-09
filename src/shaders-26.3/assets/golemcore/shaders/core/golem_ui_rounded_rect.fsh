@@ -9,6 +9,8 @@ layout(location = 2) flat in vec2 halfSize;
 layout(location = 3) flat in vec4 radii;
 layout(location = 4) flat in float strokeWidth;
 layout(location = 5) flat in float ring;
+layout(location = 6) flat in float shape;
+layout(location = 7) flat in vec4 sector;
 
 layout(location = 0) out vec4 fragColor;
 
@@ -20,8 +22,21 @@ float roundedBox(vec2 p, vec2 b, vec4 r) {
     return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - radius;
 }
 
+// Signed distance to the ring between radii r.x and r.y (r.y 0 fills to the centre), cut unless whole to the sector
+// around direction s.xy whose half angle has cosine s.z and sine s.w. Exact along the edges, sharp at the corners.
+float arc(vec2 p, vec2 r, vec4 s, bool whole) {
+    float len = length(p);
+    float d = r.y > 0.0 ? max(len - r.x, r.y - len) : len - r.x;
+    if (whole) {
+        return d;
+    }
+    vec2 q = vec2(dot(p, s.xy), abs(s.x * p.y - s.y * p.x));
+    float edge = s.z * q.y - s.w * q.x;
+    return max(d, dot(q, s.zw) >= 0.0 ? edge : sign(edge) * len);
+}
+
 void main() {
-    float d = roundedBox(local, halfSize, radii);
+    float d = shape > 0.5 ? arc(local, radii.xy, sector, shape > 1.5) : roundedBox(local, halfSize, radii);
     float w = max(fwidth(d), 1e-4);
     float outer = clamp(0.5 - d / w, 0.0, 1.0);
     float inner = strokeWidth > 0.0 ? clamp(0.5 - (d + strokeWidth) / w, 0.0, 1.0) : outer;

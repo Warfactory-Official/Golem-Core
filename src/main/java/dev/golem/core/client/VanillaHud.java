@@ -1,5 +1,7 @@
 package dev.golem.core.client;
 
+import dev.golem.core.gui.GuiPipelines;
+import dev.golem.core.render.VanillaPipelines;
 //? if fabric && >=1.21.11 {
 /*import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 *///?}
@@ -135,7 +137,7 @@ public final class VanillaHud {
             *///?}
             int x, int y, boolean bursting) {
         //? if >=1.21.11 {
-        graphics.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,
+        graphics.blitSprite(GuiPipelines.of(VanillaPipelines.GUI_TEXTURED),
                 net.minecraft.resources.Identifier.withDefaultNamespace(bursting ? "hud/air_bursting" : "hud/air"), x, y, 9, 9);
         //?} elif >=1.21 {
         /*graphics.blitSprite(net.minecraft.resources.ResourceLocation.withDefaultNamespace(

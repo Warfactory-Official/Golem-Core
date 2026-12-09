@@ -216,12 +216,20 @@ public final class RecipeTables {
         }
 
         /** Encodes one value to JSON, as a datapack file would hold it (without "type"). */
+        //? if >=26.4 {
+        /*public JsonElement toJson(T value, net.minecraft.core.HolderGetter.Provider registries) {
+        *///?} else {
         public JsonElement toJson(T value, HolderLookup.Provider registries) {
+        //?}
             return unwrap(codec().codec().encodeStart(RegistryOps.create(JsonOps.INSTANCE, registries), value), id());
         }
 
         /** Decodes one value from JSON. */
+        //? if >=26.4 {
+        /*public T fromJson(JsonElement json, net.minecraft.core.HolderGetter.Provider registries) {
+        *///?} else {
         public T fromJson(JsonElement json, HolderLookup.Provider registries) {
+        //?}
             return unwrap(codec().codec().parse(RegistryOps.create(JsonOps.INSTANCE, registries), json), id());
         }
 
@@ -572,7 +580,14 @@ public final class RecipeTables {
     private static <T> RecipeSerializer<?> serializerFor(Table<T> table) {
         //? if >=1.20.5 {
         MapCodec<TableRecipe<T>> codec = table.codec().xmap(value -> new TableRecipe<>(table, value), recipe -> recipe.value);
+        //?}
         // The row travels as its JSON text: one wire format for every table, decoded with the same codec as the file.
+        //? if >=26.4 {
+        /*StreamCodec<RegistryFriendlyByteBuf, TableRecipe<T>> stream = StreamCodec.of(
+                (buffer, recipe) -> buffer.writeUtf(table.toJson(recipe.value, buffer.registries()).toString(), 262144),
+                buffer -> new TableRecipe<>(table,
+                        table.fromJson(JsonParser.parseString(buffer.readUtf(262144)), buffer.registries())));
+        *///?} elif >=1.20.5 {
         StreamCodec<RegistryFriendlyByteBuf, TableRecipe<T>> stream = StreamCodec.of(
                 (buffer, recipe) -> buffer.writeUtf(table.toJson(recipe.value, buffer.registryAccess()).toString(), 262144),
                 buffer -> new TableRecipe<>(table,

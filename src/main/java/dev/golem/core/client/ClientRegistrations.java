@@ -18,12 +18,28 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+//? if fabric && >=26.4 {
+/*import net.minecraft.client.core.registries.BuiltInClientRegistries;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+*///?}
+//? if neoforge && >=26.4 {
+/*import dev.golem.core.platform.NeoForgeEntrypoint;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import net.minecraft.client.core.registries.ClientRegistries;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.registries.RegisterEvent;
+*///?}
 
 /**
  * Menu screens and block-entity / entity renderers, declared once from a mod's client start-up and bound at each
- * loader's own moment: NeoForge's {@code RegisterMenuScreensEvent} and {@code EntityRenderersEvent.RegisterRenderers},
- * Forge's client setup and {@code RegisterRenderers}, Fabric at once (its client entrypoints run after every registry
- * is filled). The declarations run inside that moment, so they may resolve registry objects ({@code .get()}).
+ * loader's own moment: NeoForge's {@code RegisterMenuScreensEvent} and {@code EntityRenderersEvent.RegisterRenderers}
+ * (on 26.4 the client registries' {@code RegisterEvent}, so declare from the mod constructor there), Forge's client
+ * setup and {@code RegisterRenderers}, Fabric at once (its client entrypoints run after every registry is filled).
+ * The declarations run inside that moment, so they may resolve registry objects ({@code .get()}).
  *
  * <pre>{@code
  * ClientRegistrations.screens(screens -> screens.register(MyMenus.FURNACE.get(), FurnaceScreen::new));
@@ -60,7 +76,16 @@ public final class ClientRegistrations {
 
     /** Declares screens; {@code declarations} runs at the loader's screen-registration moment. */
     public static void screens(Consumer<Screens> declarations) {
-        //? if fabric {
+        //? if fabric && >=26.4 {
+        /*// 26.4 keeps screens in a client registry, keyed by menu type.
+        declarations.accept(new Screens() {
+            @Override
+            public <M extends AbstractContainerMenu, U extends AbstractContainerScreen<M>> void register(
+                    MenuType<M> menu, MenuScreens.ScreenConstructor<M, U> factory) {
+                Registry.register(BuiltInClientRegistries.MENU_SCREEN, BuiltInRegistries.MENU.getKey(menu), factory);
+            }
+        });
+        *///?} elif fabric {
         /*declarations.accept(MenuScreens::register);
         *///?} else {
         SCREENS.add(declarations);
@@ -75,13 +100,22 @@ public final class ClientRegistrations {
             @Override
             public <T extends BlockEntity, S extends CompatRenderState> void blockEntity(
                     BlockEntityType<? extends T> type, CompatBERProvider<T, S> provider) {
+                //? if >=26.4 {
+                /^Registry.register(BuiltInClientRegistries.BLOCK_ENTITY_RENDERER, BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type),
+                        dev.golem.core.render.Renderers.toVanilla(provider));
+                ^///?} else {
                 net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry.register(type,
                         dev.golem.core.render.Renderers.toVanilla(provider));
+                //?}
             }
 
             @Override
             public <T extends Entity> void entity(EntityType<? extends T> type, EntityRendererProvider<T> provider) {
+                //? if >=26.4 {
+                /^Registry.register(BuiltInClientRegistries.ENTITY_RENDERER, BuiltInRegistries.ENTITY_TYPE.getKey(type), provider);
+                ^///?} else {
                 net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(type, provider);
+                //?}
             }
         });
         *///?} else {
@@ -102,7 +136,64 @@ public final class ClientRegistrations {
         //?}
     }
 
-    //? if neoforge {
+    //? if neoforge && >=26.4 {
+    /*private static Map<Identifier, BlockEntityRendererProvider<?, ?>> blockEntityRenderers;
+    private static Map<Identifier, EntityRendererProvider<?>> entityRenderers;
+
+    private static synchronized void hook() {
+        if (hooked) return;
+        hooked = true;
+        // 26.4 keeps screens, particle providers and renderers in client registries filled by RegisterEvent.
+        NeoForgeEntrypoint.modBus().addListener((RegisterEvent event) -> {
+            event.register(ClientRegistries.MENU_SCREEN, helper -> {
+                for (Consumer<Screens> declarations : SCREENS) declarations.accept(new Screens() {
+                    @Override
+                    public <M extends AbstractContainerMenu, U extends AbstractContainerScreen<M>> void register(
+                            MenuType<M> menu, MenuScreens.ScreenConstructor<M, U> factory) {
+                        helper.register(BuiltInRegistries.MENU.getKey(menu), factory);
+                    }
+                });
+            });
+            event.register(ClientRegistries.PARTICLE_PROVIDER, helper -> {
+                for (var declarations : PARTICLES) declarations.accept(new ParticleFactories() {
+                    @Override
+                    public <T extends ParticleOptions> void register(
+                            ParticleType<T> type, ParticleProvider<T> provider) {
+                        helper.register(BuiltInRegistries.PARTICLE_TYPE.getKey(type), provider);
+                    }
+                });
+            });
+            event.register(ClientRegistries.BLOCK_ENTITY_RENDERER,
+                    helper -> collectRenderers().forEach(helper::register));
+            event.register(ClientRegistries.ENTITY_RENDERER, helper -> {
+                collectRenderers();
+                entityRenderers.forEach(helper::register);
+            });
+        });
+    }
+
+    /^* Runs the renderer declarations once for both registries; a type declared twice keeps its last renderer. ^/
+    private static Map<Identifier, BlockEntityRendererProvider<?, ?>> collectRenderers() {
+        if (blockEntityRenderers != null) return blockEntityRenderers;
+        blockEntityRenderers = new LinkedHashMap<>();
+        entityRenderers = new LinkedHashMap<>();
+        Renderers sink = new Renderers() {
+            @Override
+            public <T extends BlockEntity, S extends CompatRenderState> void blockEntity(
+                    BlockEntityType<? extends T> type, CompatBERProvider<T, S> provider) {
+                blockEntityRenderers.put(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type),
+                        dev.golem.core.render.Renderers.toVanilla(provider));
+            }
+
+            @Override
+            public <T extends Entity> void entity(EntityType<? extends T> type, EntityRendererProvider<T> provider) {
+                entityRenderers.put(BuiltInRegistries.ENTITY_TYPE.getKey(type), provider);
+            }
+        };
+        for (Consumer<Renderers> declarations : RENDERERS) declarations.accept(sink);
+        return blockEntityRenderers;
+    }
+    *///?} elif neoforge {
     private static synchronized void hook() {
         if (hooked) return;
         hooked = true;

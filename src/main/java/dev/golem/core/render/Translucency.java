@@ -169,7 +169,7 @@ final class Translucency {
         return View.DEPTH.register();
     }
 
-    private static final class View extends net.minecraft.client.renderer.texture.AbstractTexture {
+    private static final class View {
         private static final View UNDER = new View("translucency_under");
         private static final View COVER = new View("translucency_cover");
         private static final View DEPTH = new View("translucency_depth");
@@ -180,25 +180,19 @@ final class Translucency {
         }
 
         private net.minecraft.resources.Identifier register() {
-            Minecraft.getInstance().getTextureManager().register(id, this);
+            TextureHandles.register(id, this::view, () -> RenderSystem.getSamplerCache()
+                    .getClampToEdge(com.mojang.blaze3d.textures.FilterMode.NEAREST));
             return id;
         }
 
-        @Override
-        public com.mojang.blaze3d.textures.GpuTextureView getTextureView() {
+        private com.mojang.blaze3d.textures.GpuTextureView view() {
             if (this == DEPTH) {
                 RenderTarget depth = WorldEffects.worldDepth();
                 if (depth != null) return depth.getDepthTextureView();
             } else if (active) {
                 return (this == UNDER ? under : cover).getColorTextureView();
             }
-            return Minecraft.getInstance().getTextureManager().getTexture(HeatDistortionRenderType.sceneTexture())
-                    .getTextureView();
-        }
-
-        @Override
-        public com.mojang.blaze3d.textures.GpuSampler getSampler() {
-            return RenderSystem.getSamplerCache().getClampToEdge(com.mojang.blaze3d.textures.FilterMode.NEAREST);
+            return TextureHandles.view(HeatDistortionRenderType.sceneTexture());
         }
     }
 

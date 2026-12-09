@@ -131,8 +131,7 @@ public final class CompatRenderTypes {
     //? if >=1.21.11 {
     private static final java.util.function.Function<Identifier, RenderType> ENTITY_TRANSLUCENT_CULL =
             net.minecraft.util.Util.memoize(texture -> RenderType.create("golem_entity_translucent_cull",
-                    net.minecraft.client.renderer.rendertype.RenderSetup
-                            .builder(VanillaPipelines.ENTITY_TRANSLUCENT_CULL)
+                    net.minecraft.client.renderer.rendertype.RenderSetup.builder(VanillaPipelines.ENTITY_TRANSLUCENT_CULL)
                             .withTexture("Sampler0", texture)
                             .useLightmap()
                             .useOverlay()

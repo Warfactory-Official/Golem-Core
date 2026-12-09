@@ -114,9 +114,15 @@ public class CompatSwordItem extends
     //? if >=1.21.11 {
     private static Item.Properties modernSword(Item.Properties properties, ToolTier tier, float attackDamage,
                                                float attackSpeed, double movement, boolean wearsOnHit) {
+        //? if >=26.4 {
+        /*net.minecraft.core.HolderGetter<net.minecraft.world.level.block.Block> blocks =
+                ((net.minecraft.core.WritableRegistry<net.minecraft.world.level.block.Block>)
+                        net.minecraft.core.registries.BuiltInRegistries.BLOCK).createRegistrationLookup();
+        *///?} else {
         net.minecraft.core.HolderGetter<net.minecraft.world.level.block.Block> blocks =
                 net.minecraft.core.registries.BuiltInRegistries.acquireBootstrapRegistrationLookup(
                         net.minecraft.core.registries.BuiltInRegistries.BLOCK);
+        //?}
         properties.stacksTo(1)
                 .component(net.minecraft.core.component.DataComponents.TOOL,
                         new net.minecraft.world.item.component.Tool(List.of(

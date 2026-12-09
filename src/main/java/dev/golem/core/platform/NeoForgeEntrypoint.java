@@ -52,11 +52,24 @@ public class NeoForgeEntrypoint {
                 event.enqueueWork(ModEntries::runRegistered));
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     private static void fillRegistry(net.neoforged.neoforge.registries.RegisterEvent event) {
-        dev.golem.core.registry.DeferredRegister.flushRegistry(event.getRegistryKey(), (registryKey, entryKey, value) ->
+        dev.golem.core.registry.DeferredRegister.flushRegistry(event.getRegistryKey(),
+                new dev.golem.core.registry.RegistrationSink() {
+            @Override
+            @SuppressWarnings({"unchecked", "rawtypes"})
+            public void accept(net.minecraft.resources.ResourceKey<? extends net.minecraft.core.Registry<?>> registryKey,
+                    net.minecraft.resources.ResourceKey<?> entryKey, java.util.function.Supplier<?> value) {
                 event.register((net.minecraft.resources.ResourceKey) registryKey, dev.golem.core.Ids.keyId(entryKey),
-                        (java.util.function.Supplier) value));
+                        (java.util.function.Supplier) value);
+            }
+
+            //? if >=26.4 {
+            /*@Override
+            public void alias(net.minecraft.resources.ResourceKey<?> from, net.minecraft.resources.ResourceKey<?> to) {
+                event.getRegistry().addAlias(dev.golem.core.Ids.keyId(from), dev.golem.core.Ids.keyId(to));
+            }
+            *///?}
+        });
     }
 
     /** Applies queued {@link ComponentPatches} when the loader builds item components. */

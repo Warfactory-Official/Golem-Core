@@ -26,7 +26,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinWeatherRender {
 
     // 1.21.11 passes the buffer source first; Fabric API has no DimensionRenderingRegistry there either.
-    //? if >=26.3 {
+    //? if >=26.4 {
+    /*@Inject(method = "prepare", at = @At("HEAD"))
+    private void golem$prepareWeather(Vec3 camera, WeatherRenderState state, CallbackInfo ci) {
+        PrecipitationRendering.prepareFrame(camera);
+    }
+
+    @Inject(method = "render(Lnet/minecraft/client/renderer/state/level/WeatherRenderState;Lcom/mojang/blaze3d/systems/RenderPass;"
+            + "Lnet/minecraft/client/renderer/oit/OitStage;)V", at = @At("HEAD"), cancellable = true)
+    private void golem$weather(WeatherRenderState state, com.mojang.blaze3d.systems.RenderPass pass,
+                               net.minecraft.client.renderer.oit.@org.jspecify.annotations.Nullable OitStage stage, CallbackInfo ci) {
+        if (PrecipitationRendering.drawPending(pass, stage)) ci.cancel();
+    }
+    *///?} elif >=26.3 {
     /*@Inject(method = "prepare", at = @At("HEAD"))
     private void golem$prepareWeather(Vec3 camera, WeatherRenderState state, CallbackInfo ci) {
         PrecipitationRendering.prepareFrame(camera);

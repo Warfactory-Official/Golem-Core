@@ -60,11 +60,20 @@ public abstract class CompatParticle extends
     //? if >=1.21.11 {
     // PARTICLE_SNIPPET keeps the vanilla particle atlas bindings while this replaces only blend/depth.
     // The loader hooks register this pipeline alongside their normal particle pipeline registration.
-    public static final RenderPipeline ADDITIVE_PIPELINE = WorldPipelines.add(PipelineStates.depth(PipelineStates.blend(RenderPipeline.builder(RenderPipelines.PARTICLE_SNIPPET)
+    public static final RenderPipeline ADDITIVE_PIPELINE = WorldPipelines.add(PipelineStates.depth(PipelineStates.blend(RenderPipeline.builder(VanillaPipelines.PARTICLE_SNIPPET)
             .withLocation("pipeline/golem_particle_additive"), BlendFunction.ADDITIVE),
-            PipelineStates.Depth.LESS_OR_EQUAL, false).build(), RenderPipelines.TRANSLUCENT_PARTICLE);
-    private static final net.minecraft.client.particle.SingleQuadParticle.Layer ADDITIVE_LAYER =
-            new net.minecraft.client.particle.SingleQuadParticle.Layer(true, TextureAtlas.LOCATION_PARTICLES, ADDITIVE_PIPELINE);
+            PipelineStates.Depth.LESS_OR_EQUAL, false).build(), VanillaPipelines.TRANSLUCENT_PARTICLE);
+    private static final net.minecraft.client.particle.SingleQuadParticle.Layer ADDITIVE_LAYER = layer(ADDITIVE_PIPELINE);
+
+    /** A translucent particle-atlas layer drawn by {@code pipeline}, which has no OIT stages (26.4 asks per stage). */
+    static net.minecraft.client.particle.SingleQuadParticle.Layer layer(RenderPipeline pipeline) {
+        //? if >=26.4 {
+        /*return new net.minecraft.client.particle.SingleQuadParticle.Layer(true, TextureAtlas.LOCATION_PARTICLES,
+                stage -> stage == null ? pipeline : null);
+        *///?} else {
+        return new net.minecraft.client.particle.SingleQuadParticle.Layer(true, TextureAtlas.LOCATION_PARTICLES, pipeline);
+        //?}
+    }
     //?}
     //? if <1.21.11 {
     /*private static final net.minecraft.client.particle.ParticleRenderType ADDITIVE_LAYER =

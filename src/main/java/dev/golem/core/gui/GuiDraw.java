@@ -1,5 +1,6 @@
 package dev.golem.core.gui;
 
+import dev.golem.core.render.VanillaPipelines;
 import dev.golem.core.render.PipelineStates;
 import net.minecraft.client.gui.Font;
 import net.minecraft.util.FormattedCharSequence;
@@ -27,7 +28,7 @@ public final class GuiDraw {
 
     //? if >=1.21.11 {
     private static final com.mojang.blaze3d.pipeline.RenderPipeline GUI_ADDITIVE =
-            PipelineStates.blend(com.mojang.blaze3d.pipeline.RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+            PipelineStates.blend(com.mojang.blaze3d.pipeline.RenderPipeline.builder(VanillaPipelines.GUI_TEXTURED_SNIPPET)
                     .withLocation(dev.golem.core.Ids.of("golemcore", "pipeline/gui_additive")),
                     BlendFunction.LIGHTNING).build();
     //?}
@@ -46,7 +47,7 @@ public final class GuiDraw {
             *///?}
             int x, int y, float u, float v, int width, int height, int textureWidth, int textureHeight) {
         //? if >=1.21.11 {
-        graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, width, height, textureWidth, textureHeight);
+        graphics.blit(GuiPipelines.of(VanillaPipelines.GUI_TEXTURED), texture, x, y, u, v, width, height, textureWidth, textureHeight);
         //?} else {
         /*graphics.blit(texture, x, y, u, v, width, height, textureWidth, textureHeight);
         *///?}
@@ -88,7 +89,7 @@ public final class GuiDraw {
         int sourceWidth = Math.max(1, Math.round((u1 - u0) * textureWidth));
         int sourceHeight = Math.max(1, Math.round((v1 - v0) * textureHeight));
         //? if >=1.21.11 {
-        graphics.blit(additive ? GUI_ADDITIVE : RenderPipelines.GUI_TEXTURED, texture, x, y, u0 * textureWidth, v0 * textureHeight,
+        graphics.blit(GuiPipelines.of(additive ? GUI_ADDITIVE : VanillaPipelines.GUI_TEXTURED), texture, x, y, u0 * textureWidth, v0 * textureHeight,
                 width, height, sourceWidth, sourceHeight, textureWidth, textureHeight, color);
         //?} else {
         /*com.mojang.blaze3d.systems.RenderSystem.enableBlend();
@@ -171,7 +172,7 @@ public final class GuiDraw {
             *///?}
             int x, int y, float u, float v, int width, int height, int textureWidth, int textureHeight) {
         //? if >=1.21.11 {
-        graphics.blit(RenderPipelines.CROSSHAIR, texture, x, y, u, v, width, height, textureWidth, textureHeight);
+        graphics.blit(GuiPipelines.of(VanillaPipelines.CROSSHAIR), texture, x, y, u, v, width, height, textureWidth, textureHeight);
         //?} else {
         /*com.mojang.blaze3d.systems.RenderSystem.enableBlend();
         com.mojang.blaze3d.systems.RenderSystem.blendFuncSeparate(
@@ -229,7 +230,7 @@ public final class GuiDraw {
             int x, int y, float u, float v, int width, int height, int textureWidth, int textureHeight,
             int color) {
         //? if >=1.21.11 {
-        graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, width, height, textureWidth, textureHeight, color);
+        graphics.blit(GuiPipelines.of(VanillaPipelines.GUI_TEXTURED), texture, x, y, u, v, width, height, textureWidth, textureHeight, color);
         //?} else {
         /*float a = ((color >> 24) & 0xFF) / 255F;
         float r = ((color >> 16) & 0xFF) / 255F;

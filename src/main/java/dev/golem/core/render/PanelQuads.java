@@ -32,13 +32,13 @@ public final class PanelQuads {
     public static final int FULL_BRIGHT = 0xF000F0;
 
     //? if >=26.2 {
-    /*private static final RenderPipeline GLYPHS = glyphPipeline("golem_panel_text", false, RenderPipelines.TEXT);
+    /*private static final RenderPipeline GLYPHS = glyphPipeline("golem_panel_text", false, VanillaPipelines.TEXT);
     private static final RenderPipeline INTENSITY_GLYPHS = glyphPipeline("golem_panel_text_grayscale", true,
-            RenderPipelines.TEXT_GRAYSCALE);
+            VanillaPipelines.TEXT_GRAYSCALE);
 
     /^* 26.2 draws all text with one program, grayscale sheets by a define, from the world text snippet. ^/
     private static RenderPipeline glyphPipeline(String name, boolean grayscale, RenderPipeline drawnLike) {
-        RenderPipeline.Builder builder = RenderPipeline.builder(RenderPipelines.WORLD_TEXT_SNIPPET)
+        RenderPipeline.Builder builder = RenderPipeline.builder(VanillaPipelines.WORLD_TEXT_SNIPPET)
                 .withLocation("pipeline/" + name).withVertexShader("core/text").withFragmentShader("core/text");
         if (grayscale) builder.withShaderDefine("IS_GRAYSCALE");
         return WorldPipelines.add(PipelineStates.depth(PipelineStates.blend(builder, BlendFunction.TRANSLUCENT),

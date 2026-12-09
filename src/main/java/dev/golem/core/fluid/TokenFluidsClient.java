@@ -14,7 +14,20 @@ final class TokenFluidsClient {
     private static final int UNTINTED = 0xFFFFFFFF;
 
     static void install() {
-        //? if neoforge && >=26.1 {
+        //? if neoforge && >=26.4 {
+        /*dev.golem.core.platform.NeoForgeEntrypoint.modBus().addListener(
+                (net.neoforged.neoforge.client.event.RegisterFluidModelsEvent event) -> {
+                    for (TokenFluids.Registered registered : TokenFluids.registered()) {
+                        TokenFluids.Spec spec = registered.spec();
+                        net.minecraft.client.resources.model.sprite.Material material =
+                                new net.minecraft.client.resources.model.sprite.Material(Ids.parse(spec.sprite()));
+                        net.neoforged.neoforge.client.fluid.FluidTintSource tint =
+                                spec.tint() == UNTINTED ? null : state -> spec.tint();
+                        event.register(registered.fluid().get(), new net.minecraft.client.renderer.block.FluidModel.Unbaked(
+                                material, material, null, tint));
+                    }
+                });
+        *///?} elif neoforge && >=26.1 {
         dev.golem.core.platform.NeoForgeEntrypoint.modBus().addListener(
                 (net.neoforged.neoforge.client.event.RegisterFluidModelsEvent event) -> {
                     for (TokenFluids.Registered registered : TokenFluids.registered()) {

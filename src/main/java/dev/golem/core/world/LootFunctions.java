@@ -70,5 +70,10 @@ public final class LootFunctions {
             return kind.type;
         }
         *///?}
+
+        //? if >=26.4 {
+        /*@Override
+        public void validate(net.minecraft.world.level.storage.loot.ValidationContext context) {}
+        *///?}
     }
 }

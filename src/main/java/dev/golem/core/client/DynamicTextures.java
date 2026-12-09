@@ -6,7 +6,14 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
+//? if >=26.4 {
+/*import com.mojang.blaze3d.systems.RenderSystem;
+import dev.golem.core.render.TextureHandles;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
+*///?} else {
 import net.minecraft.client.renderer.texture.DynamicTexture;
+//?}
 
 //? if >=1.21.11 {
 import net.minecraft.resources.Identifier;
@@ -23,7 +30,14 @@ import net.minecraft.resources.Identifier;
 public final class DynamicTextures {
 
     /** The textures {@link #update} rewrites in place, by id. */
+    //? if >=26.4 {
+    /*private static final Map<Object, Uploaded> UPDATED = new HashMap<>();
+
+    /^* 26.4 keeps no pixels with a texture: the image is kept here for {@link #update}. ^/
+    private record Uploaded(NativeImage image, TextureResources resources) {}
+    *///?} else {
     private static final Map<Object, DynamicTexture> UPDATED = new HashMap<>();
+    //?}
 
     private DynamicTextures() {}
 
@@ -37,6 +51,15 @@ public final class DynamicTextures {
             int width, int height, int[] argb) {
         NativeImage image = new NativeImage(width, height, false);
         write(image, width, height, argb);
+        //? if >=26.4 {
+        /*TextureResources resources = TextureResources.from2dImage(id::toString, image, TextureHandles.defaultSampler());
+        Minecraft.getInstance().getTextureManager().registerProvider(id, new ExternalTextureProvider(resources));
+        Uploaded old = UPDATED.put(id, new Uploaded(image, resources));
+        if (old != null) {
+            old.image().close();
+            old.resources().close();
+        }
+        *///?} else {
         //? if >=1.21.11 {
         DynamicTexture texture = new DynamicTexture(id::toString, image);
         //?} else {
@@ -44,6 +67,7 @@ public final class DynamicTextures {
         *///?}
         Minecraft.getInstance().getTextureManager().register(id, texture);
         UPDATED.put(id, texture);
+        //?}
     }
 
     /**
@@ -57,14 +81,23 @@ public final class DynamicTextures {
             /*ResourceLocation id,
             *///?}
             int width, int height, int[] argb) {
+        //? if >=26.4 {
+        /*Uploaded texture = UPDATED.get(id);
+        NativeImage image = texture == null ? null : texture.image();
+        *///?} else {
         DynamicTexture texture = UPDATED.get(id);
         NativeImage image = texture == null ? null : texture.getPixels();
+        //?}
         if (image == null || image.getWidth() != width || image.getHeight() != height) {
             register(id, width, height, argb);
             return;
         }
         write(image, width, height, argb);
+        //? if >=26.4 {
+        /*image.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), texture.resources().texture());
+        *///?} else {
         texture.upload();
+        //?}
     }
 
     private static void write(NativeImage image, int width, int height, int[] argb) {

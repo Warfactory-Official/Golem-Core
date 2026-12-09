@@ -21,12 +21,30 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * of fluids as registry entries, and a mod whose fluids live in its own data model registers one of these per
  * fluid so they have something to speak of. Registered through {@link TokenFluids}.
  *
- * <p>On NeoForge and Forge a fluid also needs its loader {@code FluidType} (name, temperature, density,
- * rendering), which {@link TokenFluids} registers beside it.
+ * <p>On Forge and on NeoForge before 26.4 a fluid also needs its loader {@code FluidType} (name, temperature,
+ * density, rendering), which {@link TokenFluids} registers beside it. From 26.4 the name is on the fluid itself.
  */
 public class TokenFluid extends Fluid {
 
-    //? if neoforge {
+    //? if neoforge && >=26.4 {
+    /*private final TokenFluids.Spec spec;
+
+    TokenFluid(TokenFluids.Spec spec) {
+        super(Fluid.Properties.of().drag(0.91F).fallDistanceMultiplier(1.0F).descriptionId(spec.descriptionId())
+                .canPushEntity(false).canDrown(false).pathType(null).adjacentPathType(null));
+        this.spec = spec;
+    }
+
+    @Override
+    public net.minecraft.network.chat.Component getDescription() {
+        return net.minecraft.network.chat.Component.translatableWithFallback(spec.descriptionId(), spec.fallbackName());
+    }
+
+    @Override
+    public net.minecraft.network.chat.Component getDescription(net.neoforged.neoforge.fluids.FluidStack stack) {
+        return getDescription();
+    }
+    *///?} elif neoforge {
     private final Supplier<? extends net.neoforged.neoforge.fluids.FluidType> type;
 
     TokenFluid(Supplier<? extends net.neoforged.neoforge.fluids.FluidType> type) {
@@ -48,10 +66,25 @@ public class TokenFluid extends Fluid {
     public net.minecraftforge.fluids.FluidType getFluidType() {
         return type.get();
     }
+    *///?} elif fabric && >=26.4 {
+    /*TokenFluid() {
+        super(Fluid.Properties.of().drag(0.91F).fallDistanceMultiplier(1.0F));
+    }
     *///?} else {
     /*TokenFluid() {}
     *///?}
 
+    //? if >=26.4 {
+    /*@Override
+    protected boolean canBeReplacedWith(FluidState state, BlockGetter level, BlockPos pos, FluidState other, Direction direction) {
+        return true;
+    }
+
+    @Override
+    public boolean isFalling(FluidState state) {
+        return false;
+    }
+    *///?} else {
     @Override
     public Item getBucket() {
         return Items.AIR;
@@ -61,6 +94,7 @@ public class TokenFluid extends Fluid {
     protected boolean canBeReplacedWith(FluidState state, BlockGetter level, BlockPos pos, Fluid other, Direction direction) {
         return true;
     }
+    //?}
 
     @Override
     protected Vec3 getFlow(BlockGetter level, BlockPos pos, FluidState state) {

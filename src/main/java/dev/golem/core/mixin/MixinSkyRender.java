@@ -9,7 +9,12 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-//? if >=26.3 {
+//? if >=26.4 {
+/*import com.mojang.blaze3d.systems.RenderPass;
+import net.minecraft.client.renderer.state.level.SkyRenderState;
+import net.minecraft.world.level.dimension.DimensionType;
+import org.joml.Vector4f;
+*///?} elif >=26.3 {
 /*import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderPass;
@@ -35,12 +40,32 @@ import org.spongepowered.asm.mixin.Shadow;
  * after-sky draw alone, but one hook keeps both loaders' draw order identical; (3) widening cannot add a call.
  * Three injects: HEAD of {@code renderSunMoonAndStars} (cancels only when a registered skybox replaces the celestial
  * bodies this frame), its RETURN, and RETURN of {@code renderDarkDisc}. 26.3 has one inject at HEAD of {@code render}
- * instead. With no skybox registered they do nothing.
+ * instead. 26.4 records at RETURN of {@code prepare} and replays at HEAD of {@code renderSunMoonAndStars} and RETURN of
+ * {@code render}. With no skybox registered they do nothing.
  */
 @Mixin(SkyRenderer.class)
 public abstract class MixinSkyRender {
 
-    //? if >=26.3 {
+    //? if >=26.4 {
+    /*/^* 26.4's caller opens the sky's pass, where nothing may be uploaded, so the skyboxes are recorded before it. ^/
+    @Inject(method = "prepare", at = @At("RETURN"))
+    private void golem$prepare(SkyRenderState state, CallbackInfo ci) {
+        if (state.skybox == DimensionType.Skybox.OVERWORLD) {
+            Skyboxes.record(state.sunAngle / (float) (Math.PI * 2.0), state.moonPhase.index());
+        }
+    }
+
+    @Inject(method = "renderSunMoonAndStars", at = @At("HEAD"), cancellable = true)
+    private void golem$celestial(RenderPass pass, PoseStack poseStack, float sunAngle, float moonAngle, float starAngle,
+                                 MoonPhase moonPhase, float rainBrightness, float starBrightness, CallbackInfo ci) {
+        if (Skyboxes.replayCelestial(pass)) ci.cancel();
+    }
+
+    @Inject(method = "render", at = @At("RETURN"))
+    private void golem$afterSky(SkyRenderState state, RenderPass pass, Vector4f fogColor, CallbackInfo ci) {
+        if (state.skybox == DimensionType.Skybox.OVERWORLD) Skyboxes.replayAfterSky(pass);
+    }
+    *///?} elif >=26.3 {
     /*@Shadow
     @Final
     private RenderTarget renderTarget;

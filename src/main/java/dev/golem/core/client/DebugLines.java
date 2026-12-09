@@ -35,11 +35,32 @@ public final class DebugLines {
 
     /**
      * Adds a source of debug-screen lines. Safe to call on any node; where the loader has no hook this
-     * records the source and nothing reads it.
+     * records the source and nothing reads it. On 26.4 NeoForge call it from the mod constructor: the entry
+     * registry freezes after its {@code RegisterEvent}.
      */
     public static synchronized void register(String namespace, String path, Source source) {
         ENTRIES.add(new Entry(namespace, path, source));
-        //? if neoforge && >=1.21.11 {
+        //? if neoforge && >=26.4 {
+        /*if (hooked) return;
+        hooked = true;
+        var bus = dev.golem.core.platform.NeoForgeEntrypoint.modBus();
+        bus.addListener((net.neoforged.neoforge.registries.RegisterEvent event) ->
+                event.register(net.minecraft.client.core.registries.ClientRegistries.DEBUG_SCREEN_ENTRY, helper -> {
+                    for (Entry entry : snapshot())
+                        helper.register(dev.golem.core.Ids.of(entry.namespace(), entry.path()),
+                                (displayer, level, clientChunk, serverChunk) -> entry.source().lines(line ->
+                                        displayer.addToGroup(
+                                                net.minecraft.client.gui.components.debug.DebugGroups.MISC, line)));
+                }));
+        bus.addListener((net.neoforged.neoforge.client.event.AppendDebugScreenProfilesEvent event) -> {
+            for (Entry entry : snapshot())
+                event.includeInProfile(net.minecraft.resources.ResourceKey.create(
+                                net.minecraft.client.core.registries.ClientRegistries.DEBUG_SCREEN_ENTRY,
+                                dev.golem.core.Ids.of(entry.namespace(), entry.path())),
+                        net.minecraft.client.gui.components.debug.DebugScreenProfile.DEFAULT,
+                        net.minecraft.client.gui.components.debug.DebugScreenEntryStatus.IN_OVERLAY);
+        });
+        *///?} elif neoforge && >=1.21.11 {
         if (hooked) return;
         hooked = true;
         dev.golem.core.platform.NeoForgeEntrypoint.modBus().addListener(

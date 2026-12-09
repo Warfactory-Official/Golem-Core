@@ -59,13 +59,14 @@ public final class Biomes {
     /**
      * Applies a batch of column replacements through vanilla's biome fill path.
      *
-     * <p>Biome storage is four-by-four-by-four, while the legacy feature requested block columns. The
-     * input is therefore resolved in block coordinates but applied to the corresponding quart column.
-     * Existing cells are snapshotted first so the resolver never reads a container while rewriting it.
+     * <p>A change replaces the whole quart column (four by four blocks) containing its block position.
+     * Before 26.4 the existing quart cells are snapshotted first, so the resolver never reads a container
+     * while rewriting it.
      */
     public static boolean apply(ChunkAccess chunk, List<Change> changes) {
         if (changes.isEmpty()) return false;
 
+        //? if <26.4 {
         LevelChunkSection[] sections = chunk.getSections();
         Map<Cell, Holder<Biome>> original = new HashMap<>(sections.length * 64);
         int minSectionY = minSectionY(chunk);
@@ -84,35 +85,50 @@ public final class Biomes {
                 }
             }
         }
+        //?}
 
         Map<Column, Holder<Biome>> replacements = new HashMap<>();
         for (Change change : changes) {
             Column column = new Column(change.blockX() >> 2, change.blockZ() >> 2);
             Holder<Biome> current = replacements.get(column);
-            if (current == null) current = chunk.getNoiseBiome(column.x(), 0, column.z());
+            if (current == null) current = at(chunk, change.blockX(), 0, change.blockZ());
             if (!change.preserve().test(current) && !sameBiome(current, change.target())) {
                 replacements.put(column, change.target());
             }
         }
         if (replacements.isEmpty()) return false;
 
-        //? if >=26.3 {
-        /*chunk.fillBiomesFromNoise((x, y, z) -> {
+        // 26.4 stores a biome per block and swaps a section's container only after filling it.
+        //? if >=26.4 {
+        /*chunk.fillBiomes((x, y, z) -> {
+            Holder<Biome> replacement = replacements.get(new Column(x >> 2, z >> 2));
+            return replacement != null ? replacement : chunk.getBiome(x, y, z);
+        });
+        *///?} elif >=26.3 {
+        /*chunk.fillBiomesFromNoise((x, y, z) -> resolve(chunk, original, replacements, x, y, z));
         *///?} else {
-        chunk.fillBiomesFromNoise((x, y, z, sampler) -> {
-        //?}
-            Holder<Biome> current = original.get(new Cell(x, y, z));
-            if (current == null) {
-                throw new IllegalStateException("Biome resolver escaped chunk " + chunk.getPos());
-            }
-            return replacements.getOrDefault(new Column(x, z), current);
-        //? if >=26.3 {
-        /*});
-        *///?} else {
-        }, null);
+        chunk.fillBiomesFromNoise((x, y, z, sampler) -> resolve(chunk, original, replacements, x, y, z), null);
         //?}
         return true;
     }
+
+    /** The stored biome at a block position: its quart cell before 26.4, the block itself on 26.4. */
+    public static Holder<Biome> at(ChunkAccess chunk, int blockX, int blockY, int blockZ) {
+        //? if >=26.4 {
+        /*return chunk.getBiome(blockX, blockY, blockZ);
+        *///?} else {
+        return chunk.getNoiseBiome(blockX >> 2, blockY >> 2, blockZ >> 2);
+        //?}
+    }
+
+    //? if <26.4 {
+    private static Holder<Biome> resolve(ChunkAccess chunk, Map<Cell, Holder<Biome>> original,
+                                         Map<Column, Holder<Biome>> replacements, int x, int y, int z) {
+        Holder<Biome> current = original.get(new Cell(x, y, z));
+        if (current == null) throw new IllegalStateException("Biome resolver escaped chunk " + chunk.getPos());
+        return replacements.getOrDefault(new Column(x, z), current);
+    }
+    //?}
 
     /** Sends changed biome containers to players tracking the chunk. Must run on the server thread. */
     public static void resend(ServerLevel level, ChunkAccess chunk) {

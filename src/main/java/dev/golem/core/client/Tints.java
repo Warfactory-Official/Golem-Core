@@ -3,7 +3,7 @@ package dev.golem.core.client;
 //? if neoforge {
 import dev.golem.core.platform.NeoForgeEntrypoint;
 //?}
-//? if neoforge && >=1.21.11 {
+//? if neoforge && >=1.21.11 && <26.4 {
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 //?}
 
@@ -23,6 +23,14 @@ import net.minecraft.client.color.item.ItemTintSources;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.LivingEntity;
 //?}
+//? if fabric && >=26.4 {
+/*import net.minecraft.client.core.registries.BuiltInClientRegistries;
+import net.minecraft.core.Registry;
+*///?}
+//? if neoforge && >=26.4 {
+/*import net.minecraft.client.core.registries.ClientRegistries;
+import net.neoforged.neoforge.registries.RegisterEvent;
+*///?}
 
 //? if <1.21.11 {
 /*import com.google.gson.JsonArray;
@@ -168,8 +176,13 @@ public final class Tints {
         }
         //? if >=1.21.11 {
         var source = new CallbackTint(color);
-        //? if fabric {
+        //? if fabric && >=26.4 {
+        /*Registry.register(BuiltInClientRegistries.ITEM_TINT_SOURCE_TYPE, Ids.of(namespace, name), source.type());
+        *///?} elif fabric {
         /*ItemTintSources.ID_MAPPER.put(Ids.of(namespace, name), source.type());
+        *///?} elif neoforge && >=26.4 {
+        /*NeoForgeEntrypoint.modBus().addListener((RegisterEvent event) ->
+                event.register(ClientRegistries.ITEM_TINT_SOURCE_TYPE, Ids.of(namespace, name), source::type));
         *///?} elif neoforge {
         NeoForgeEntrypoint.modBus().addListener(
                 (RegisterColorHandlersEvent.ItemTintSources event) ->

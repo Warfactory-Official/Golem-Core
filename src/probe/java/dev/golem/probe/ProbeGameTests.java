@@ -21,6 +21,24 @@ public final class ProbeGameTests {
     public static final GameTests.Function FUEL_FAST_FURNACES =
             TESTS.function("fuel_halved_in_fast_furnaces", 40, () -> ProbeGameTests::fuelHalvedInFastFurnaces);
 
+    // World fluids; bodies in ProbeFluidGameTests
+    public static final GameTests.Function FLUID_CLASSIC_FLOW =
+            TESTS.function("world_fluid_classic_flow", 400, 16, () -> ProbeFluidGameTests::classicFlow);
+    public static final GameTests.Function FLUID_BUCKET_ROUNDTRIP =
+            TESTS.function("world_fluid_bucket_roundtrip", 20, 8, () -> ProbeFluidGameTests::bucketRoundtrip);
+    public static final GameTests.Function FLUID_FLOWING_ALIAS =
+            TESTS.function("world_fluid_flowing_alias", 20, () -> ProbeFluidGameTests::flowingAlias);
+    public static final GameTests.Function FLUID_ENTITY_PHYSICS =
+            TESTS.function("world_fluid_entity_physics", 160, 16, () -> ProbeFluidGameTests::entityPhysics);
+    public static final GameTests.Function FLUID_EXPLOSION_RESISTANCE =
+            TESTS.function("world_fluid_explosion_resistance", 20, () -> ProbeFluidGameTests::explosionResistance);
+    public static final GameTests.Function FLUID_TAGS =
+            TESTS.function("world_fluid_tags", 20, () -> ProbeFluidGameTests::tags);
+    //? if >=26.4 {
+    /*public static final GameTests.Function FLUID_ENTITY_LIQUID =
+            TESTS.function("world_fluid_entity_liquid", 120, 16, () -> ProbeFluidGameTests::entityLiquid);
+    *///?}
+
     public static void init() {}
 
     /** A {@code Fuels} fuel burns half as long in a smoker or blast furnace, as vanilla's own fuels do. */

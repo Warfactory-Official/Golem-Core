@@ -296,6 +296,14 @@ public final class GameTests {
         return filter == null || filter.isBlank() || function.id().matches(filter);
     }
 
+    /** 1.21.11 has no TestData padding and packs plots 6 blocks apart: a padded test gets a batch of its own. */
+    private static String environment(Function function) {
+        //? if >=1.21.11 && <26.1 {
+        /*if (function.padding > 0) return function.environment + "_padded_" + function.name;
+        *///?}
+        return function.environment;
+    }
+
     //? if neoforge {
     /**
      * Registers a declared body as a runnable test. Call from NeoForge's {@code RegisterGameTestsEvent}.
@@ -308,7 +316,7 @@ public final class GameTests {
             // Per event: one environment per namespace within THIS registry load. See ENVIRONMENTS.
             Holder<TestEnvironmentDefinition<?>> environment = ENVIRONMENTS
                     .computeIfAbsent(event, e -> new HashMap<>())
-                    .computeIfAbsent(function.environment,
+                    .computeIfAbsent(environment(function),
                             id -> event.registerEnvironment(Ids.parse(id),
                                     new TestEnvironmentDefinition.Functions(Optional.empty(), Optional.empty())));
 
@@ -414,7 +422,7 @@ public final class GameTests {
         Map<String, Holder<TestEnvironmentDefinition<?>>> environments = new HashMap<>();
         for (Function function : FUNCTIONS) {
             if (!selected(function)) continue;
-            Holder<TestEnvironmentDefinition<?>> environment = environments.computeIfAbsent(function.environment,
+            Holder<TestEnvironmentDefinition<?>> environment = environments.computeIfAbsent(environment(function),
                     id -> Registry.registerForHolder(environmentRegistry,
                             Ids.parse(id),
                             new TestEnvironmentDefinition.Functions(Optional.empty(), Optional.empty())));

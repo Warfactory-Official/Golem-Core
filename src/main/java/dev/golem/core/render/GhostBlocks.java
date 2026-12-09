@@ -70,12 +70,12 @@ public final class GhostBlocks {
     private GhostBlocks() {}
 
     //? if >=1.21.11 {
-    private static final RenderPipeline PIPELINE = WorldPipelines.add(PipelineStates.blend(RenderPipeline.builder(RenderPipelines.ENTITY_EMISSIVE_SNIPPET)
+    private static final RenderPipeline PIPELINE = WorldPipelines.add(PipelineStates.blend(RenderPipeline.builder(VanillaPipelines.ENTITY_EMISSIVE_SNIPPET)
             .withLocation("pipeline/golem_ghost_block")
             .withShaderDefine("ALPHA_CUTOUT", 0.1F)
             .withShaderDefine("NO_CARDINAL_LIGHTING")
             .withSampler("Sampler1"), BlendFunction.TRANSLUCENT)
-            .build(), RenderPipelines.ENTITY_TRANSLUCENT_EMISSIVE);
+            .build(), VanillaPipelines.ENTITY_TRANSLUCENT_EMISSIVE);
 
     private static final RenderType TYPE = RenderType.create("golem_ghost_block",
             RenderSetup.builder(PIPELINE)

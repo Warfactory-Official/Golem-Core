@@ -1,3 +1,8 @@
+import net.fabricmc.loom.LoomGradleExtension
+import net.fabricmc.loom.configuration.providers.minecraft.library.LibraryProcessor
+import net.fabricmc.loom.configuration.providers.minecraft.library.LibraryProcessorManager
+import net.fabricmc.loom.configuration.providers.minecraft.library.processors.LWJGL3UpgradeLibraryProcessor
+
 plugins {
     id("java-library")
     id("maven-publish")
@@ -193,6 +198,20 @@ dependencies {
     }
 }
 
+// Loom 1.16's LWJGL 3 upgrade check cannot parse 26.4's "3.4.3-mojang" and fails setup; 26.4 ships a current
+// LWJGL, so the step has nothing to do there. Loom 1.19 parses it but needs Gradle on Java 25.
+if (stonecutter.eval(mcVersion, ">=26.4")) {
+    (loom as LoomGradleExtension).libraryProcessors.set(LibraryProcessorManager.DEFAULT_LIBRARY_PROCESSORS.map { factory ->
+        LibraryProcessorManager.LibraryProcessorFactory { platform, context ->
+            val processor = factory.apply(platform, context)
+            if (processor !is LWJGL3UpgradeLibraryProcessor) processor
+            else object : LibraryProcessor(platform, context) {
+                override fun getApplicationResult() = ApplicationResult.DONT_APPLY
+            }
+        }
+    })
+}
+
 loom {
     accessWidenerPath = accessWidenerFile
     if (probe != null) mods {
@@ -237,6 +256,10 @@ if (probe != null) {
         inputs.properties(probeProps)
         filesMatching("fabric.mod.json") { expand(probeProps) }
         exclude("META-INF/neoforge.mods.toml")
+        // 26.3 already reads entity_floatable; below 26.4 Core declares neither tag, so the probe must not either.
+        if (!stonecutter.eval(mcVersion, ">=26.4")) exclude("data/minecraft/tags/fluid/entity_floatable.json", "data/golemcore/tags/fluid/lava_like.json")
+        // Only NeoForge 26.4 unseats riders by this tag.
+        exclude("data/neoforge/tags/fluid/dismounts_entities.json")
         dependsOn(tasks.named("stonecutterGenerate"))
     }
     tasks.named<JavaCompile>("compileProbeJava") {
@@ -266,7 +289,8 @@ tasks.processResources {
         // Respawns: 1.20.1 picks the point in PlayerList.respawn, 1.21+ in ServerPlayer (MixinRespawnSelection).
         "legacy_respawn_mixins" to if (stonecutter.eval(mcVersion, "<1.21")) ", \"MixinPlayerListRespawns\"" else "",
         // The 1.20.5 physics attributes, backported on 1.20.1 only (dev.golem.core.world.Physics).
-        "physics_mixins" to if (mcVersion.startsWith("1.20.")) ", \"MixinLegacyAttributeSupplier\", \"MixinLegacyLivingPhysics\", \"MixinLegacyFabricGravity\"" else "",
+        "physics_mixins" to if (mcVersion.startsWith("1.20.")) ", \"MixinLegacyAttributeSupplier\", \"MixinLegacyLivingPhysics\", \"MixinLegacyFabricGravity\""
+            else if (stonecutter.eval(mcVersion, ">=26.4")) ", \"MixinEntityFluidAir\", \"MixinEntityLavaLike\"" else "",
         // Chunks.loadEntityTicking before 26.1 (EntitySectionsAccess).
         "entity_load_mixins" to if (!modern) ", \"EntitySectionsAccess\"" else "",
         // dev.golem.core.gametest.TestChunks: a 26.1 test waits until its whole plot is entity-ticking.

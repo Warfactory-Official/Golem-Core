@@ -136,7 +136,7 @@ public final class FlatCutoutRenderType {
             , DefaultVertexFormat.ENTITY, VertexFormat.Mode.QUADS), BlendFunction.TRANSLUCENT),
             PipelineStates.Depth.LESS_OR_EQUAL, false)
             .withCull(false)
-            .build(), RenderPipelines.ENTITY_TRANSLUCENT);
+            .build(), VanillaPipelines.ENTITY_TRANSLUCENT);
 
     private static final Function<Identifier, RenderType> TRANSLUCENT_BY_TEXTURE = Util.memoize(texture ->
             RenderType.create("golem_flat_translucent", RenderSetup.builder(TRANSLUCENT_PIPELINE)

@@ -98,7 +98,9 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
             /*GuiGraphicsExtractor graphics,
             *///?}
             int mouseX, int mouseY) {
-        //? if >=26.1 {
+        //? if >=26.4 {
+        /*super.extractLabels(graphics);
+        *///?} elif >=26.1 {
         super.extractLabels(graphics, mouseX, mouseY);
         //?} else {
         /*super.renderLabels(graphics, mouseX, mouseY);
@@ -153,7 +155,21 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
         return topPos;
     }
 
-    //? if >=26.1 {
+    //? if >=26.4 {
+    /*/^* Slots are widgets on 26.4 and set their item tooltip while drawn, so this screen's own run first. ^/
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        this.prepareFrame(graphics.mouseX(), graphics.mouseY());
+        GuiDraw.beginOwnTooltips();
+        this.extractOwnTooltip(graphics, graphics.mouseX(), graphics.mouseY());
+        super.extractRenderState(graphics);
+    }
+
+    @Override
+    protected final void extractLabels(GuiGraphicsExtractor graphics) {
+        this.extractLabels(graphics, graphics.mouseX(), graphics.mouseY());
+    }
+    *///?} elif >=26.1 {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         this.prepareFrame(mouseX, mouseY);

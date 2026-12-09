@@ -63,6 +63,17 @@ public final class LootRequires implements LootItemCondition {
     }
     *///?}
 
+    // Read at each drop, so never constant.
+    //? if >=26.4 {
+    /*@Override
+    public Boolean constantValue(LootItemCondition.ConstantConditionEvaluationContext context) {
+        return null;
+    }
+
+    @Override
+    public void validate(net.minecraft.world.level.storage.loot.ValidationContext context) {}
+    *///?}
+
     //? if <1.20.5 {
     /*private static final class Json implements net.minecraft.world.level.storage.loot.Serializer<LootRequires> {
         @Override

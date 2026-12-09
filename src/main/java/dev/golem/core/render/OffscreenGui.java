@@ -10,7 +10,9 @@ import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+//? if <1.21.11 {
+/*import net.minecraft.client.renderer.texture.AbstractTexture;
+*///?}
 //? if >=1.21.11 {
 import dev.golem.core.mixin.GameRendererAccess;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
@@ -20,7 +22,7 @@ import net.minecraft.client.renderer.state.gui.GuiRenderState;
  * GUI drawing rendered into a texture instead of the screen, for a surface that is not a screen: a panel in the world
  * showing a canvas or a 3D scene. A request made during a frame is drawn at the start of the next one, by vanilla's
  * own GUI renderer from 1.21.11 (so picture-in-picture content such as {@link dev.golem.core.gui.GuiScenes} works) and
- * by a {@code GuiGraphics} bound to the texture before; the texture shows the last finished drawing. Its pixels are
+ * by a {@code GuiGraphicsExtractor} bound to the texture before; the texture shows the last finished drawing. Its pixels are
  * GUI pixels at the window's GUI scale. Client-only, render thread.
  */
 public final class OffscreenGui {
@@ -126,7 +128,12 @@ public final class OffscreenGui {
             //?} else {
             /*surface.target = new com.mojang.blaze3d.pipeline.TextureTarget(width, height, false, Minecraft.ON_OSX);
             *///?}
-            minecraft.getTextureManager().register(Ids.parse(surface.texture), new TargetTexture(surface.target));
+            //? if >=1.21.11 {
+            RenderTarget target = surface.target;
+            TextureHandles.register(Ids.parse(surface.texture), target::getColorTextureView, TextureHandles::defaultSampler);
+            //?} else {
+            /*minecraft.getTextureManager().register(Ids.parse(surface.texture), new TargetTexture(surface.target));
+            *///?}
         }
         //? if >=1.21.11 {
         RenderTarget target = surface.target;
@@ -248,32 +255,21 @@ public final class OffscreenGui {
     }
     *///?}
 
-    /** The target's colour texture under a texture id; the target owns it, so releasing the id frees nothing. */
+    //? if <1.21.11 {
+    /*/^* The target's colour texture under a texture id; the target owns it, so releasing the id frees nothing. ^/
     private static final class TargetTexture extends AbstractTexture {
 
         TargetTexture(RenderTarget target) {
-            //? if >=1.21.11 {
-            this.texture = target.getColorTexture();
-            this.textureView = target.getColorTextureView();
-            //?} else {
-            /*this.id = target.getColorTextureId();
-            *///?}
+            this.id = target.getColorTextureId();
         }
 
-        //? if >=1.21.11 {
         @Override
-        public void close() {
-            texture = null;
-            textureView = null;
-        }
-        //?} else {
-        /*@Override
         public void load(net.minecraft.server.packs.resources.ResourceManager manager) {}
 
         @Override
         public void releaseId() {
             id = -1;
         }
-        *///?}
     }
+    *///?}
 }

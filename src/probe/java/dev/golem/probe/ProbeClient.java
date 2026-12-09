@@ -1,6 +1,7 @@
 package dev.golem.probe;
 
 import dev.golem.core.client.Precipitation;
+import dev.golem.core.fluid.WorldFluids;
 import dev.golem.core.render.Sky;
 import dev.golem.core.render.Skyboxes;
 import net.minecraft.client.Minecraft;
@@ -20,6 +21,7 @@ public final class ProbeClient {
     private static final float FULL_LIGHT = 15 << 4 | 15 << 20;
 
     public static void init() {
+        WorldFluids.installClient();
         Skyboxes.register(new Skyboxes.Skybox() {
             @Override
             public boolean replacesCelestial(ClientLevel level) {

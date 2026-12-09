@@ -25,7 +25,6 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 //?} else {
 /*import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.shaders.Uniform;
@@ -194,6 +193,35 @@ final class SkyShaders {
         pass(() -> "Golem sky shader " + namespace + ":" + name, pipeline, mesh, textures, samplers, block(local, params));
     }
 
+    //? if >=26.4 {
+    /*/^* One sky draw recorded for vanilla's sky pass: everything that writes to the GPU happens here, before it opens. ^/
+    static void record(Sky.Recording recording, String namespace, String name, int samplers, Sky.Blend blend, boolean cull,
+                       boolean premultiplied, String[] textures, Matrix4f local, float[] params, float[] v, int quads) {
+        RenderPipeline pipeline = pipeline(namespace, name, samplers, blend, cull, false, premultiplied);
+        GpuBufferSlice transforms = RenderSystem.getDynamicUniforms().writeTransform(RenderSystem.getModelViewMatrix(),
+                new org.joml.Vector4f(1.0F, 1.0F, 1.0F, 1.0F), new org.joml.Vector3f(), new Matrix4f());
+        GpuBufferSlice parameters = block(local, params);
+        GpuSampler sampler = RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST);
+        GpuTextureView[] views = new GpuTextureView[samplers];
+        for (int i = 0; i < samplers; i++) views[i] = TextureHandles.view(dev.golem.core.Ids.parse(textures[i]));
+        var builder = recording.add(DefaultVertexFormat.POSITION_TEX, VertexFormat.Mode.QUADS, (info, pass) -> {
+            Passes.pipeline(pass, pipeline);
+            RenderSystem.bindDefaultUniforms(pass);
+            pass.setUniform("DynamicTransforms", transforms);
+            pass.setUniform("GolemSkyShader", parameters);
+            Passes.vertices(pass, info.vertexBuffer());
+            for (int i = 0; i < samplers; i++) Passes.texture(pass, "Sampler" + i, views[i], sampler);
+            pass.setIndexBuffer(info.indexBuffer(), info.indexType());
+            pass.drawIndexed(info.indexCount(), 1, info.firstIndex(), info.baseVertex(), 0);
+        });
+        for (int i = 0; i < quads * 4; i++) {
+            int o = i * 5;
+            builder.addVertex(v[o], v[o + 1], v[o + 2]).setUv(v[o + 3], v[o + 4]);
+        }
+        count(DRAWS, namespace, name);
+    }
+    *///?}
+
     /**
      * Draws {@code mesh} (closed here) with {@code pipeline} into the current output target - vanilla's main target, or
      * the override a picture-in-picture renderer set - with the frame's default uniforms, an identity-coloured
@@ -216,14 +244,12 @@ final class SkyShaders {
             // the command encoder, which blaze3d refuses while a render pass is open.
             GpuTextureView[] views = new GpuTextureView[samplers];
             for (int i = 0; i < samplers; i++) {
-                AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(dev.golem.core.Ids.parse(textures[i]));
-                views[i] = texture.getTextureView();
+                views[i] = TextureHandles.view(dev.golem.core.Ids.parse(textures[i]));
             }
             try (RenderPass pass = Passes.open(
                     label, color, depth)) {
                 Passes.pipeline(pass, pipeline);
-                com.mojang.blaze3d.systems.ScissorState scissor = RenderSystem.getScissorStateForRenderTypeDraws();
-                if (scissor.enabled()) pass.enableScissor(scissor.x(), scissor.y(), scissor.width(), scissor.height());
+                Passes.renderTypeScissor(pass);
                 RenderSystem.bindDefaultUniforms(pass);
                 pass.setUniform("DynamicTransforms", transforms);
                 if (parameters != null) pass.setUniform("GolemSkyShader", parameters);

@@ -19,4 +19,9 @@ import net.minecraft.resources.ResourceKey;
 public interface RegistrationSink {
 
     void accept(ResourceKey<? extends Registry<?>> registryKey, ResourceKey<?> entryKey, Supplier<?> value);
+
+    /** Makes {@code from} resolve to {@code to}: ids that saves and data may still name. */
+    default void alias(ResourceKey<?> from, ResourceKey<?> to) {
+        throw new UnsupportedOperationException("registry aliases are not supported on this node");
+    }
 }

@@ -161,7 +161,21 @@ public final class Jars {
             fluidRenderer = new net.minecraft.client.renderer.block.FluidRenderer(models);
             fluidModels = models;
         }
+        //? if >=26.4 {
+        /*fluidRenderer.tesselate(jar, pos, (layer, x, y, z, quad, tint, brightness, light) -> {
+            int color = net.minecraft.util.ARGB.scaleRGB(tint, brightness);
+            for (int i = 0; i < 4; i++) {
+                org.joml.Vector3fc corner = quad.position(i);
+                long uv = quad.packedUV(i);
+                posed.addVertex(x + corner.x(), y + corner.y(), z + corner.z(), color,
+                        net.minecraft.client.model.geom.builders.UVPair.unpackU(uv),
+                        net.minecraft.client.model.geom.builders.UVPair.unpackV(uv),
+                        net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, light, 0F, 1F, 0F);
+            }
+        }, state, state.getFluidState());
+        *///?} else {
         fluidRenderer.tesselate(jar, pos, layer -> posed, state, state.getFluidState());
+        //?}
         //?} else {
         /*Minecraft.getInstance().getBlockRenderer().renderLiquid(pos, jar, posed, state, state.getFluidState());
         *///?}

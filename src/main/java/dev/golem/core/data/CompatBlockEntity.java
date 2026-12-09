@@ -101,7 +101,12 @@ public abstract class CompatBlockEntity extends BlockEntity {
         return false;
     }
 
-    //? if >=1.21.1 {
+    //? if >=26.4 {
+    /*@Override
+    public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) {
+        return withSyncedFields(syncFullTagOnChunkLoad() ? saveCustomOnly(registries) : super.getUpdateTag(registries));
+    }
+    *///?} elif >=1.21.1 {
     @Override
     public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderLookup.Provider registries) {
         return withSyncedFields(syncFullTagOnChunkLoad() ? saveCustomOnly(registries) : super.getUpdateTag(registries));

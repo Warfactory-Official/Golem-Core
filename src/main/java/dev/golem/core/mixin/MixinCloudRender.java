@@ -40,22 +40,6 @@ public abstract class MixinCloudRender {
         if (!CloudRendering.isLayerRenderer(this)) CloudRendering.drawFrame(status, pass);
     }
 
-    @Inject(method = "renderOit", at = @At("HEAD"), cancellable = true)
-    private void golem$replaceOit(CloudStatus status, net.minecraft.client.renderer.oit.OitStage stage,
-                                  com.mojang.blaze3d.textures.GpuTextureView depth,
-                                  net.minecraft.client.renderer.oit.OitRenderPassProvider.Parameters params, CallbackInfo ci) {
-        if (CloudRendering.isLayerRenderer(this) || !CloudRendering.replacing()) return;
-        CloudRendering.drawFrameOit(status, stage, depth, params);
-        ci.cancel();
-    }
-
-    @Inject(method = "renderOit", at = @At("RETURN"))
-    private void golem$addOit(CloudStatus status, net.minecraft.client.renderer.oit.OitStage stage,
-                              com.mojang.blaze3d.textures.GpuTextureView depth,
-                              net.minecraft.client.renderer.oit.OitRenderPassProvider.Parameters params, CallbackInfo ci) {
-        if (!CloudRendering.isLayerRenderer(this)) CloudRendering.drawFrameOit(status, stage, depth, params);
-    }
-
     @Inject(method = "endFrame", at = @At("HEAD"))
     private void golem$endFrame(CallbackInfo ci) {
         if (!CloudRendering.isLayerRenderer(this)) CloudRendering.endFrame();
@@ -87,6 +71,25 @@ public abstract class MixinCloudRender {
         CloudRendering.renderAdditions(color, status, bottomY, range, camera, gameTime, partialTicks);
     }
     //?}
+
+    // 26.4 has no renderOit: under OIT, render fills the clouds target and vanilla blits it per stage.
+    //? if >=26.3 && <26.4 {
+    /*@Inject(method = "renderOit", at = @At("HEAD"), cancellable = true)
+    private void golem$replaceOit(CloudStatus status, net.minecraft.client.renderer.oit.OitStage stage,
+                                  com.mojang.blaze3d.textures.GpuTextureView depth,
+                                  net.minecraft.client.renderer.oit.OitRenderPassProvider.Parameters params, CallbackInfo ci) {
+        if (CloudRendering.isLayerRenderer(this) || !CloudRendering.replacing()) return;
+        CloudRendering.drawFrameOit(status, stage, depth, params);
+        ci.cancel();
+    }
+
+    @Inject(method = "renderOit", at = @At("RETURN"))
+    private void golem$addOit(CloudStatus status, net.minecraft.client.renderer.oit.OitStage stage,
+                              com.mojang.blaze3d.textures.GpuTextureView depth,
+                              net.minecraft.client.renderer.oit.OitRenderPassProvider.Parameters params, CallbackInfo ci) {
+        if (!CloudRendering.isLayerRenderer(this)) CloudRendering.drawFrameOit(status, stage, depth, params);
+    }
+    *///?}
 
 }
 //?} else {

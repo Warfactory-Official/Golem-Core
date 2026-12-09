@@ -155,7 +155,7 @@ public final class PipelineStates {
                                                boolean writeColor, boolean writeAlpha) {
         //? if >=26.1 {
         int mask = (writeColor ? ColorTargetState.WRITE_COLOR : 0) | (writeAlpha ? ColorTargetState.WRITE_ALPHA : 0);
-        //? if >=26.2 {
+        //? if >=26.2 && <26.4 {
         /*return builder.withColorTargetState(new ColorTargetState(Optional.ofNullable(blend), GpuFormat.RGBA8_UNORM, mask));
         *///?} else {
         return builder.withColorTargetState(new ColorTargetState(Optional.ofNullable(blend), mask));

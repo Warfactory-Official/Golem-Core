@@ -65,7 +65,7 @@ public final class PlasmaGlowRenderType {
             // Depth test as normal, depth WRITE off.
             PipelineStates.Depth.LESS_OR_EQUAL, false)
             .withCull(false)
-            .build(), RenderPipelines.ENTITY_TRANSLUCENT_EMISSIVE);
+            .build(), VanillaPipelines.ENTITY_TRANSLUCENT_EMISSIVE);
 
     private static final Function<Identifier, RenderType> BY_TEXTURE = Util.memoize(texture ->
             RenderType.create("golem_plasma_glow",
@@ -82,7 +82,7 @@ public final class PlasmaGlowRenderType {
             .withSampler("Sampler0"), BlendFunction.LIGHTNING)
             , DefaultVertexFormat.ENTITY, VertexFormat.Mode.QUADS))
             .withCull(false)
-            .build(), RenderPipelines.ENTITY_TRANSLUCENT_EMISSIVE);
+            .build(), VanillaPipelines.ENTITY_TRANSLUCENT_EMISSIVE);
 
     private static final Function<Identifier, RenderType> SEE_THROUGH = Util.memoize(texture ->
             RenderType.create("golem_plasma_glow_see_through",

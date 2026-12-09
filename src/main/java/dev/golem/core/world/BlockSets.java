@@ -3,10 +3,13 @@ package dev.golem.core.world;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.BlockSetType;
+
+//? if <26.4 {
+import net.minecraft.world.level.block.SoundType;
+//?}
 
 /**
  * Vanilla's door and trapdoor blocks, and the {@link BlockSetType} they take, spelled once.
@@ -23,8 +26,19 @@ public final class BlockSets {
 
     /**
      * A hand-openable block set with the given sound type and door/trapdoor sounds. The pressure-plate
-     * and button sounds are vanilla's metal ones, since no HBM plate or button is built on it.
+     * and button sounds are vanilla's metal ones, since no HBM plate or button is built on it. From 26.4
+     * the sound type is a sound-set key and the set has no name or registry, so {@code name} goes unused.
      */
+    //? if >=26.4 {
+    /*public static BlockSetType type(String name, net.minecraft.resources.ResourceKey<net.minecraft.world.level.block.sounds.BlockSoundSet> soundType,
+                                    SoundEvent doorClose, SoundEvent doorOpen,
+                                    SoundEvent trapdoorClose, SoundEvent trapdoorOpen) {
+        return new BlockSetType(true, true, true, BlockSetType.PressurePlateSensitivity.EVERYTHING,
+                soundType, doorClose, doorOpen, trapdoorClose, trapdoorOpen,
+                SoundEvents.METAL_PRESSURE_PLATE_CLICK_OFF, SoundEvents.METAL_PRESSURE_PLATE_CLICK_ON,
+                SoundEvents.STONE_BUTTON_CLICK_OFF, SoundEvents.STONE_BUTTON_CLICK_ON);
+    }
+    *///?} else {
     public static BlockSetType type(String name, SoundType soundType,
                                     SoundEvent doorClose, SoundEvent doorOpen,
                                     SoundEvent trapdoorClose, SoundEvent trapdoorOpen) {
@@ -41,6 +55,7 @@ public final class BlockSets {
                 SoundEvents.STONE_BUTTON_CLICK_OFF, SoundEvents.STONE_BUTTON_CLICK_ON));
         *///?}
     }
+    //?}
 
     /** A plain vanilla two-block door of the given set. */
     public static DoorBlock door(BlockSetType type, BlockBehaviour.Properties properties) {

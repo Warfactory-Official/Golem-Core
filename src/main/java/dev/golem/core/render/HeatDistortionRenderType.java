@@ -12,10 +12,8 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
-import com.mojang.blaze3d.textures.GpuSampler;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.Minecraft;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
@@ -240,13 +238,13 @@ public final class HeatDistortionRenderType {
     }
 
     /** An identifier-backed texture whose view is a detached copy of the current main target. */
-    private static final class SceneTexture extends AbstractTexture {
+    private static final class SceneTexture {
         private static final Identifier ID = dev.golem.core.Ids.of("golemcore", "main_render_target");
-        private static final SceneTexture INSTANCE = new SceneTexture();
         private static RenderTarget copy;
 
         private static void ensureRegistered() {
-            Minecraft.getInstance().getTextureManager().register(ID, INSTANCE);
+            TextureHandles.register(ID, SceneTexture::view,
+                    () -> RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
         }
 
         private static void reset() {
@@ -271,16 +269,10 @@ public final class HeatDistortionRenderType {
                     main.getColorTexture(), copy.getColorTexture(), 0, 0, 0, 0, 0, main.width, main.height);
         }
 
-        @Override
-        public com.mojang.blaze3d.textures.GpuTextureView getTextureView() {
+        private static com.mojang.blaze3d.textures.GpuTextureView view() {
             RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
             ensureCopy(main);
             return copy == null ? null : copy.getColorTextureView();
-        }
-
-        @Override
-        public GpuSampler getSampler() {
-            return RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
         }
     }
     //?} else {

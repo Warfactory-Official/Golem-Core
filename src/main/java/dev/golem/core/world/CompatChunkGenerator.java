@@ -96,6 +96,18 @@ public abstract class CompatChunkGenerator extends ChunkGenerator {
         return minimumY();
     }
 
+    //? if >=26.4 {
+    /*/^* The surface height of a column; vanilla's {@code getFirstFreeHeight}, which structures read, returns it. ^/
+    public abstract int getBaseHeight(int x, int z, Heightmap.Types type, net.minecraft.world.level.LevelHeightAccessor level,
+                                      RandomState randomState);
+
+    @Override
+    public int getFirstFreeHeight(int x, int z, Heightmap.Types type, net.minecraft.world.level.LevelHeightAccessor level,
+                                  RandomState randomState) {
+        return getBaseHeight(x, z, type, level, randomState);
+    }
+    *///?}
+
     /** The CARVERS step; nothing by default. */
     protected void carve(WorldGenRegion region, ChunkAccess chunk) {}
 
@@ -127,7 +139,21 @@ public abstract class CompatChunkGenerator extends ChunkGenerator {
         chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.WORLD_SURFACE_WG).update(pos.getX() & 15, pos.getY(), pos.getZ() & 15, state);
     }
 
-    //? if >=26.3 {
+    //? if >=26.4 {
+    /*/^* 26.3 merged noise, surface and carvers into one terrain step; this runs them in their old order. ^/
+    @Override
+    public final CompletableFuture<ChunkAccess> buildTerrain(ChunkAccess chunk, Blender blender, RandomState randomState,
+                                                             StructureManager structureManager,
+                                                             @org.jspecify.annotations.Nullable WorldGenRegion region,
+                                                             java.util.Set<net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome>> possibleBiomes) {
+        fill(chunk);
+        if (region != null) {
+            surface(region, chunk);
+            carve(region, chunk);
+        }
+        return CompletableFuture.completedFuture(chunk);
+    }
+    *///?} elif >=26.3 {
     /*/^* 26.3 merged noise, surface and carvers into one terrain step; this runs them in their old order. ^/
     @Override
     public final CompletableFuture<ChunkAccess> buildTerrain(ChunkAccess chunk, Blender blender, RandomState randomState,
@@ -186,7 +212,11 @@ public abstract class CompatChunkGenerator extends ChunkGenerator {
     @Override
     public void spawnOriginalMobs(WorldGenRegion region) {}
 
-    //? if >=26.3 {
+    //? if >=26.4 {
+    /*@Override
+    public void addDebugScreenInfo(java.util.function.BiConsumer<String, String> facts, RandomState randomState, BlockPos pos,
+                                   net.minecraft.world.level.levelgen.densityfunction.SamplerContext samplerContext) {}
+    *///?} elif >=26.3 {
     /*@Override
     public void addDebugScreenInfo(List<String> lines, RandomState randomState, BlockPos pos,
                                    net.minecraft.world.level.levelgen.densityfunction.SamplerContext samplerContext) {}

@@ -44,7 +44,28 @@ public final class PrecipitationRendering {
         *///?}
         if (hooked) return;
         hooked = true;
-        //? if neoforge && >=1.21.11 {
+        //? if neoforge && >=26.4 {
+        /*dev.golem.core.platform.NeoForgeEntrypoint.modBus().addListener(
+                (net.neoforged.neoforge.registries.RegisterEvent event) -> event.register(
+                        net.neoforged.neoforge.client.registries.NeoForgeClientRegistries.Keys.CUSTOM_WEATHER_EFFECT_RENDERER,
+                        dev.golem.core.Ids.of(NAMESPACE, PATH),
+                        () -> new net.neoforged.neoforge.client.CustomWeatherEffectRenderer() {
+                            @Override
+                            public void prepare(net.minecraft.client.renderer.state.level.LevelRenderState state,
+                                                net.minecraft.client.renderer.state.level.WeatherRenderState weather, Vec3 camera) {
+                                prepareFrame(camera);
+                            }
+
+                            @Override
+                            public boolean renderSnowAndRain(net.minecraft.client.renderer.state.level.LevelRenderState state,
+                                                             net.minecraft.client.renderer.state.level.WeatherRenderState weather,
+                                                             Vec3 camera,
+                                                             net.minecraft.client.renderer.oit.@org.jspecify.annotations.Nullable OitStage stage,
+                                                             com.mojang.blaze3d.systems.RenderPass pass) {
+                                return drawPending(pass, stage);
+                            }
+                        }));
+        *///?} elif neoforge && >=1.21.11 {
         dev.golem.core.platform.NeoForgeEntrypoint.modBus().addListener(
                 (net.neoforged.neoforge.client.event.RegisterCustomEnvironmentEffectRendererEvent event) ->
                         event.registerWeatherEffectRenderer(dev.golem.core.Ids.of(NAMESPACE, PATH),
@@ -96,7 +117,7 @@ public final class PrecipitationRendering {
     private static com.mojang.blaze3d.pipeline.RenderPipeline pipeline(boolean depthWrite) {
         return PIPELINES.computeIfAbsent(depthWrite, write -> {
             com.mojang.blaze3d.pipeline.RenderPipeline.Builder builder = PipelineStates.blend(com.mojang.blaze3d.pipeline.RenderPipeline
-                    .builder(net.minecraft.client.renderer.RenderPipelines.PARTICLE_SNIPPET), BlendFunction.TRANSLUCENT)
+                    .builder(VanillaPipelines.PARTICLE_SNIPPET), BlendFunction.TRANSLUCENT)
                     // vanilla's WEATHER_SNIPPET (not visible on every loader): translucent blend, both faces
                     .withCull(false)
                     .withLocation(dev.golem.core.Ids.of("golemcore", write ? "pipeline/weather_tint_depth_write"
@@ -176,9 +197,8 @@ public final class PrecipitationRendering {
         com.mojang.blaze3d.buffers.GpuBufferSlice transforms = com.mojang.blaze3d.systems.RenderSystem.getDynamicUniforms()
                 .writeTransform(com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix(), new org.joml.Vector4f(1.0F, 1.0F, 1.0F, 1.0F),
                         new org.joml.Vector3f(), new org.joml.Matrix4f());
-        net.minecraft.client.renderer.texture.TextureManager textures = Minecraft.getInstance().getTextureManager();
         java.util.List<com.mojang.blaze3d.textures.GpuTextureView> views = new java.util.ArrayList<>();
-        for (Precipitation.Batch batch : frame.batches()) views.add(textures.getTexture(dev.golem.core.Ids.parse(batch.texture())).getTextureView());
+        for (Precipitation.Batch batch : frame.batches()) views.add(TextureHandles.view(dev.golem.core.Ids.parse(batch.texture())));
         final var vertices = vertexBuffer;
         final var indices = indexBuffer;
         final var type = indexType;
@@ -210,8 +230,52 @@ public final class PrecipitationRendering {
     public static void prepareFrame(Vec3 camera) {
         pending = prepare(camera);
     }
+    *///?}
+    //? if >=26.4 {
+    /*private static final java.util.Map<net.minecraft.client.renderer.oit.OitStage, com.mojang.blaze3d.pipeline.RenderPipeline> OIT =
+            new java.util.EnumMap<>(net.minecraft.client.renderer.oit.OitStage.class);
 
-    public static boolean drawPending(com.mojang.blaze3d.systems.RenderPass pass) {
+    /^* Draws into vanilla's weather pass: once with a null stage, else once per OIT subpass. ^/
+    public static boolean drawPending(com.mojang.blaze3d.systems.RenderPass pass,
+                                      net.minecraft.client.renderer.oit.@org.jspecify.annotations.Nullable OitStage stage) {
+        Prepared prepared = pending;
+        if (prepared == null) return false;
+        if (prepared != EMPTY) {
+            prepared.drawWith().accept(pass, stage == null ? prepared.pipeline() : oitPipeline(stage));
+            if (stage == null || stage == net.minecraft.client.renderer.oit.OitStage.ACCUMULATE) {
+                Precipitation.countDrawn(prepared.quads());
+            }
+        }
+        return true;
+    }
+
+    /^* Vanilla's weather particle pipeline for {@code stage} (RenderPipelines.particle), with Core's fragment shader. ^/
+    private static com.mojang.blaze3d.pipeline.RenderPipeline oitPipeline(net.minecraft.client.renderer.oit.OitStage stage) {
+        return OIT.computeIfAbsent(stage, s -> {
+            com.mojang.blaze3d.pipeline.RenderPipeline.Builder builder = com.mojang.blaze3d.pipeline.RenderPipeline
+                    .builder(VanillaPipelines.MATRICES_FOG)
+                    .withVertexShader("core/particle")
+                    .withFragmentShader(dev.golem.core.Ids.of("golemcore", "core/weather_tint"))
+                    .withSampler("Sampler0")
+                    .withVertexBinding(0, com.mojang.blaze3d.vertex.DefaultVertexFormat.PARTICLE)
+                    .withPrimitiveTopology(VertexFormat.Mode.QUADS)
+                    .withCull(net.minecraft.client.renderer.pipeline.variant.ParticleRenderPipelineVariant.WEATHER.cull())
+                    .withSnippet(switch (s) {
+                        case DEPTH_BOUNDS -> net.minecraft.client.renderer.RenderPipelines.OIT_DEPTH_BOUNDS_SNIPPET;
+                        case TRANSMITTANCE -> net.minecraft.client.renderer.RenderPipelines.OIT_TRANSMITTANCE_SNIPPET;
+                        case ACCUMULATE -> net.minecraft.client.renderer.RenderPipelines.OIT_ACCUMULATE_SNIPPET;
+                    });
+            // Only the accumulate stage samples the light map; the alpha-only stages' shaders declare no Sampler2.
+            if (s == net.minecraft.client.renderer.oit.OitStage.ACCUMULATE) {
+                builder.withSampler("Sampler2");
+            }
+            builder.withLocation(dev.golem.core.Ids.of("golemcore",
+                    "pipeline/oit_" + s.name().toLowerCase(java.util.Locale.ROOT) + "_weather_tint"));
+            return WorldPipelines.add(builder.build());
+        });
+    }
+    *///?} elif >=26.3 {
+    /*public static boolean drawPending(com.mojang.blaze3d.systems.RenderPass pass) {
         Prepared prepared = pending;
         if (prepared == null) return false;
         if (prepared != EMPTY) {

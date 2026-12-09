@@ -14,7 +14,7 @@ import net.minecraft.world.phys.Vec3;
  *
  * <ul>
  *   <li>26.1 (both loaders): a {@code FluidModel}, whose layer follows its materials' transparency, so a
- *       translucent fluid's materials are forced translucent.</li>
+ *       translucent fluid's materials are forced translucent. From 26.4 it is registered for the one fluid.</li>
  *   <li>NeoForge 1.21.1 and Forge 1.20.1: the fluid type's client extension, and the fluid's render layer.</li>
  *   <li>Fabric below 26.1: Fabric API's fluid render handler and block render layer map.</li>
  * </ul>
@@ -26,7 +26,18 @@ final class WorldFluidsClient {
     private static final int UNTINTED = 0xFFFFFFFF;
 
     static void install() {
-        //? if neoforge && >=26.1 {
+        //? if neoforge && >=26.4 {
+        /*dev.golem.core.platform.NeoForgeEntrypoint.modBus().addListener(
+                (net.neoforged.neoforge.client.event.RegisterFluidModelsEvent event) -> {
+                    for (WorldFluids.Handle handle : WorldFluids.declared()) {
+                        WorldFluids.Spec spec = handle.spec();
+                        net.neoforged.neoforge.client.fluid.FluidTintSource tint = spec.tint() == UNTINTED ? null : state -> spec.tint();
+                        event.register(handle.source(), new net.minecraft.client.renderer.block.FluidModel.Unbaked(
+                                material(spec.stillSprite(), spec.translucent()), material(spec.flowingSprite(), spec.translucent()),
+                                null, tint));
+                    }
+                });
+        *///?} elif neoforge && >=26.1 {
         dev.golem.core.platform.NeoForgeEntrypoint.modBus().addListener(
                 (net.neoforged.neoforge.client.event.RegisterFluidModelsEvent event) -> {
                     for (WorldFluids.Handle handle : WorldFluids.declared()) {
@@ -49,6 +60,15 @@ final class WorldFluidsClient {
         *///?} elif forge {
         /*dev.golem.core.platform.ForgeEntrypoint.modBus().addListener(
                 (net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) -> event.enqueueWork(WorldFluidsClient::layers));
+        *///?} elif fabric && >=26.4 {
+        /*for (WorldFluids.Handle handle : WorldFluids.declared()) {
+            WorldFluids.Spec spec = handle.spec();
+            net.minecraft.client.color.block.BlockTintSource tint = spec.tint() == UNTINTED ? null : state -> spec.tint();
+            net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.register(handle.source(),
+                    new net.minecraft.client.renderer.block.FluidModel.Unbaked(
+                            material(spec.stillSprite(), spec.translucent()), material(spec.flowingSprite(), spec.translucent()),
+                            null, tint));
+        }
         *///?} elif fabric && >=26.1 {
         /*for (WorldFluids.Handle handle : WorldFluids.declared()) {
             WorldFluids.Spec spec = handle.spec();

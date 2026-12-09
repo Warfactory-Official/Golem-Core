@@ -357,7 +357,11 @@ public final class ComponentIngredient {
 
     /** A display-only ordinary ingredient; the constraints remain enforced by {@link #test}. */
     public Ingredient displayIngredient() {
+        //? if >=26.4 {
+        /*if (isEmpty()) return Ingredient.of(new net.minecraft.world.level.ItemLike[0]);
+        *///?} else {
         if (isEmpty()) return Ingredient.of();
+        //?}
         if (items.size() == 1 && items.get(0).startsWith("#") && fluid.isEmpty()) {
             // A lone tag stays a lazily bound tag, so it displays correctly even before tags are loaded.
             TagKey<Item> tag = TagKey.create(

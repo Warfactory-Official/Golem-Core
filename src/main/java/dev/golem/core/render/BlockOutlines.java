@@ -104,8 +104,12 @@ public final class BlockOutlines {
                                     VoxelShape shape, boolean highContrast) {
         //? if >=1.21.11 {
         if (highContrast) {
-            draw(pose, buffers, net.minecraft.client.renderer.rendertype.RenderTypes.secondaryBlockOutline(),
-                    level, pos, camera, shape, 0xFF000000, 7F);
+            //? if >=26.4 {
+            /*RenderType backing = net.minecraft.client.renderer.rendertype.RenderTypes.lines();
+            *///?} else {
+            RenderType backing = net.minecraft.client.renderer.rendertype.RenderTypes.secondaryBlockOutline();
+            //?}
+            draw(pose, buffers, backing, level, pos, camera, shape, 0xFF000000, 7F);
         }
         //? if >=26.1 {
         float width = Minecraft.getInstance().gameRenderer.getGameRenderState().windowRenderState.appropriateLineWidth;

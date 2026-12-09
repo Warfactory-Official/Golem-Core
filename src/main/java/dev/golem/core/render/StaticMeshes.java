@@ -7,9 +7,9 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.golem.core.GolemCore;
 import dev.golem.core.client.ClientResourceReloads;
+import dev.golem.core.client.ShaderPacks;
 import dev.golem.core.gemrender.GemShaders;
 import dev.golem.core.harness.HarnessQueryRegistry;
-import dev.golem.core.platform.Platform;
 import dev.golem.core.render.gem.Geometry;
 import dev.golem.core.render.gem.Surface;
 import java.io.IOException;
@@ -43,7 +43,7 @@ import org.jspecify.annotations.Nullable;
  * <p>It falls back to the immediate path, per draw, whenever it cannot be equivalent: a surface other than an
  * alpha-tested entity surface, a geometry whose colour, light or overlay does not pass straight through, a buffer
  * that is not a plain {@code BufferBuilder} or Embeddium's writer for one (the glowing outline wraps it), a
- * shader-pack pipeline (Iris, Oculus), after any failure (one warning, then off for the session), and while switched off with
+ * shader pack in use (Iris, Oculus), after any failure (one warning, then off for the session), and while switched off with
  * {@code -Dgolem.staticMeshes=false} or the harness query {@code golem_static_meshes mode=off}. It has nothing to do
  * with Flywheel and works the same whether the instancing engine is on, off or absent.
  *
@@ -64,7 +64,6 @@ public final class StaticMeshes {
     private static boolean initialised;
     private static boolean enabled = !"false".equalsIgnoreCase(System.getProperty("golem.staticMeshes", "true"));
     private static boolean failed;
-    private static @Nullable Boolean shaderPack;
     private static final Map<Geometry, Mesh> MESHES = new IdentityHashMap<>();
     private static final Set<Geometry> REJECTED = Collections.newSetFromMap(new IdentityHashMap<>());
     private static long draws;
@@ -93,8 +92,7 @@ public final class StaticMeshes {
     /** Whether resident drawing is in use now; while it is not, {@link #submit} is exactly the immediate submission. */
     public static boolean active() {
         if (!enabled || failed) return false;
-        if (shaderPack == null) shaderPack = Platform.isModLoaded("iris") || Platform.isModLoaded("oculus");
-        return !shaderPack;
+        return !ShaderPacks.inUse();
     }
 
     private static boolean supports(Surface surface) {
@@ -514,7 +512,7 @@ public final class StaticMeshes {
 
         private static com.mojang.blaze3d.pipeline.RenderPipeline.Builder builder(String location) {
             return PipelineStates.depth(PipelineStates.vertices(com.mojang.blaze3d.pipeline.RenderPipeline
-                    .builder(net.minecraft.client.renderer.RenderPipelines.MATRICES_FOG_LIGHT_DIR_SNIPPET)
+                    .builder(VanillaPipelines.MATRICES_FOG_LIGHT_DIR_SNIPPET)
                     .withLocation(dev.golem.core.Ids.of("golemcore", location))
                     .withVertexShader(dev.golem.core.Ids.of("golemcore", "core/static_mesh"))
                     .withFragmentShader("core/entity")
@@ -580,21 +578,19 @@ public final class StaticMeshes {
             com.mojang.blaze3d.buffers.GpuBuffer indexBuffer = indices.getBuffer(indexCount);
             com.mojang.blaze3d.textures.GpuTextureView colorTexture = Passes.outputColor();
             com.mojang.blaze3d.textures.GpuTextureView depthTexture = Passes.outputDepth();
-            net.minecraft.client.renderer.texture.AbstractTexture texture =
-                    minecraft.getTextureManager().getTexture(dev.golem.core.Ids.parse(surface.texture()));
+            net.minecraft.resources.Identifier texture = dev.golem.core.Ids.parse(surface.texture());
             com.mojang.blaze3d.textures.GpuSampler linear = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache()
                     .getClampToEdge(com.mojang.blaze3d.textures.FilterMode.LINEAR);
             try (com.mojang.blaze3d.systems.RenderPass pass = Passes.open(() -> "Golem static mesh", colorTexture, depthTexture)) {
                 Passes.pipeline(pass, pipeline);
-                com.mojang.blaze3d.systems.ScissorState scissor = com.mojang.blaze3d.systems.RenderSystem.getScissorStateForRenderTypeDraws();
-                if (scissor.enabled()) pass.enableScissor(scissor.x(), scissor.y(), scissor.width(), scissor.height());
+                Passes.renderTypeScissor(pass);
                 com.mojang.blaze3d.systems.RenderSystem.bindDefaultUniforms(pass);
                 pass.setUniform("DynamicTransforms", transforms);
                 pass.setUniform("StaticMesh", part);
                 Passes.vertices(pass, mesh.buffer);
                 Passes.texture(pass, "Sampler1", minecraft.gameRenderer.overlayTexture().getTextureView(), linear);
                 Passes.texture(pass, "Sampler2", minecraft.gameRenderer.lightmap(), linear);
-                Passes.texture(pass, "Sampler0", texture.getTextureView(), texture.getSampler());
+                Passes.texture(pass, "Sampler0", TextureHandles.view(texture), TextureHandles.sampler(texture));
                 pass.setIndexBuffer(indexBuffer, indices.type());
                 Passes.drawIndexed(pass, 0, indexCount);
             }

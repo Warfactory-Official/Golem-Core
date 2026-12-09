@@ -14,13 +14,22 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+//? if >=26.4 {
+/*import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.GpuFormat;
+import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import java.nio.ByteBuffer;
+*///?} elif >=1.21.11 {
+import net.minecraft.client.renderer.texture.DynamicTexture;
+//?}
 //? if >=1.21.11 {
 //? if >=26.3 {
 /*import com.mojang.authlib.services.ProfileResult;
 *///?} else {
 import com.mojang.authlib.yggdrasil.ProfileResult;
 //?}
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 //?} elif >=1.21 {
 /*import com.mojang.authlib.yggdrasil.ProfileResult;
@@ -135,7 +144,11 @@ public final class ProfileSkins {
         //? if >=1.21.11 {
         minecraft.getSkinManager().get(profile).thenAcceptAsync(skin -> {
             if (skin.isEmpty()) fail(id, "the skin did not load");
+            //? if >=26.4 {
+            /*else readBack(id, skin.get().body().texturePath());
+            *///?} else {
             else STATE.put(id, new Registered(skin.get().body().texturePath()));
+            //?}
         }, minecraft);
         //?} elif >=1.21 {
         /*minecraft.getSkinManager().getOrLoad(profile).thenAccept(skin -> afterUpload(minecraft, id, skin.texture()));
@@ -168,15 +181,50 @@ public final class ProfileSkins {
                 fail(id, "vanilla's texture has no pixels");
                 return null;
             }
-            var texture = Ids.of(GolemCore.MOD_ID, "profile_skins/" + id);
-            DynamicTextures.register(texture, SIZE, SIZE, pixels);
-            Skin skin = new Skin(pixels, texture);
-            STATE.put(id, skin);
-            LOG.debug("Loaded the skin of {}", id);
-            return skin;
+            return finish(id, pixels);
         }
+        //? if >=26.4 {
+        /*if (state instanceof Read read) return finish(id, read.argb());
+        *///?}
         return state instanceof Skin skin ? skin : null;
     }
+
+    private static Skin finish(UUID id, int[] pixels) {
+        var texture = Ids.of(GolemCore.MOD_ID, "profile_skins/" + id);
+        DynamicTextures.register(texture, SIZE, SIZE, pixels);
+        Skin skin = new Skin(pixels, texture);
+        STATE.put(id, skin);
+        LOG.debug("Loaded the skin of {}", id);
+        return skin;
+    }
+
+    //? if >=26.4 {
+    /*/^* Pixels read back from vanilla's skin texture. ^/
+    private record Read(int[] argb) {}
+
+    /^* 26.4 keeps no CPU copy of a skin: copies the texture to a buffer and reads it once the GPU is done. ^/
+    private static void readBack(UUID id, Identifier vanilla) {
+        GpuTexture texture = Minecraft.getInstance().getTextureManager().getTexture(vanilla).textureView().texture();
+        if (texture.getWidth(0) != SIZE || texture.getHeight(0) != SIZE || texture.getFormat() != GpuFormat.RGBA8_UNORM) {
+            fail(id, "vanilla's texture is not a 64x64 RGBA image");
+            return;
+        }
+        GpuBuffer buffer = RenderSystem.getDevice().createBuffer(() -> "Golem skin readback", 9, SIZE * SIZE * 4L);
+        RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(texture, buffer, 0, 0);
+        RenderSystem.queueFencedTask(() -> {
+            int[] argb = new int[SIZE * SIZE];
+            try (GpuBufferSlice.MappedView view = buffer.map(true, false)) {
+                ByteBuffer data = view.data();
+                for (int i = 0; i < argb.length; i++) {
+                    int abgr = data.getInt(i * 4);
+                    argb[i] = abgr & 0xFF00FF00 | (abgr & 0xFF) << 16 | abgr >>> 16 & 0xFF;
+                }
+            }
+            buffer.close();
+            STATE.put(id, new Read(argb));
+        });
+    }
+    *///?}
 
     private static int @Nullable [] pixels(
             //? if >=1.21.11 {
@@ -185,8 +233,11 @@ public final class ProfileSkins {
             /*ResourceLocation vanilla
             *///?}
     ) {
-        int[] argb = new int[SIZE * SIZE];
-        //? if >=1.21.11 {
+        int @Nullable [] argb = new int[SIZE * SIZE];
+        //? if >=26.4 {
+        /*// 26.4 reads skins back asynchronously (readBack).
+        argb = null;
+        *///?} elif >=1.21.11 {
         if (!(Minecraft.getInstance().getTextureManager().getTexture(vanilla) instanceof DynamicTexture texture)) return null;
         NativeImage image = texture.getPixels();
         if (image == null || image.getWidth() != SIZE || image.getHeight() != SIZE) return null;

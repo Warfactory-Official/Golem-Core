@@ -20,7 +20,8 @@ import org.jspecify.annotations.Nullable;
  *   <li>NeoForge and Forge: a {@code FluidType} per fluid (description id, temperature, density, viscosity)
  *       registered beside it, and its client extension (still/flowing sprite, tint): 26.1 NeoForge through
  *       {@code RegisterFluidModelsEvent}, 1.21.1 through {@code RegisterClientExtensionsEvent}, 1.20.1 Forge
- *       through {@code FluidType.initializeClient}.</li>
+ *       through {@code FluidType.initializeClient}. NeoForge 26.4 has no {@code FluidType}: the description id
+ *       is a fluid property, and temperature, density and viscosity are not kept.</li>
  *   <li>Fabric: {@code FluidVariantAttributes} (name, temperature, viscosity, gaseousness) and a render
  *       handler ({@code FluidRenderHandlerRegistry} below 26.1, {@code FluidRenderingRegistry} on 26.1).</li>
  * </ul>
@@ -52,7 +53,7 @@ public final class TokenFluids {
      */
     public static Map<String, RegistryObject<Fluid>> register(String namespace, List<Spec> specs) {
         DeferredRegister<Fluid> fluids = DeferredRegister.create(() -> Registries.FLUID, namespace);
-        //? if neoforge {
+        //? if neoforge && <26.4 {
         DeferredRegister<net.neoforged.neoforge.fluids.FluidType> types = DeferredRegister.create(
                 () -> net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.FLUID_TYPES, namespace);
         //?} elif forge {
@@ -61,7 +62,9 @@ public final class TokenFluids {
         *///?}
         Map<String, RegistryObject<Fluid>> out = new LinkedHashMap<>();
         for (Spec spec : specs) {
-            //? if neoforge {
+            //? if neoforge && >=26.4 {
+            /*RegistryObject<Fluid> fluid = fluids.register(spec.path(), () -> new TokenFluid(spec));
+            *///?} elif neoforge {
             RegistryObject<net.neoforged.neoforge.fluids.FluidType> type =
                     types.register(spec.path(), () -> new TokenFluidType(spec));
             RegistryObject<Fluid> fluid = fluids.register(spec.path(), () -> new TokenFluid(type));
@@ -139,7 +142,7 @@ public final class TokenFluids {
     }
     *///?}
 
-    //? if neoforge {
+    //? if neoforge && <26.4 {
     /** The NeoForge half of a token fluid: name, physical properties; rendering is registered by the client. */
     static final class TokenFluidType extends net.neoforged.neoforge.fluids.FluidType {
 

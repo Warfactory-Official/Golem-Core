@@ -2,7 +2,8 @@ package dev.golem.core.mixin;
 
 //? if fabric && >=1.21.11 {
 
-/*import dev.golem.core.client.DebugLines;
+/*import com.llamalad7.mixinextras.sugar.Local;
+import dev.golem.core.client.DebugLines;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.DebugScreenOverlay;
@@ -10,6 +11,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+//? if >=26.4 {
+/^import net.minecraft.client.gui.components.debug.DebugGroups;
+import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
+^///?}
 
 /^*
  * Appends Golem's debug-screen lines on Fabric.
@@ -19,11 +24,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * and entity subscriptions, not screen entries. NeoForge fires an event for exactly this, so only this
  * loader needs bytecode.
  *
- * <p>The lines go in the left column, where vanilla keeps its chunk and entity render statistics.
+ * <p>The lines go in the left column, where vanilla keeps its chunk and entity render statistics. 26.4 has no
+ * line lists; there they join the untitled MISC group, where NeoForge's entries go too.
  ^/
 @Mixin(DebugScreenOverlay.class)
 public class MixinDebugScreenLines {
 
+    //? if >=26.4 {
+    /^@Inject(method = "extractRenderState", at = @At(value = "INVOKE",
+            target = "Ljava/util/Map;get(Ljava/lang/Object;)Ljava/lang/Object;"))
+    private void golemcore$appendLines(GuiGraphicsExtractor graphics, CallbackInfo info,
+                                       @Local DebugScreenDisplayer displayer) {
+        DebugLines.collectInto(line -> displayer.addToGroup(DebugGroups.MISC, line));
+    }
+    ^///?} else {
     //? if >=26.1 {
     @Inject(method = "extractLines", at = @At("TAIL"))
     //?} else {
@@ -39,5 +53,6 @@ public class MixinDebugScreenLines {
         if (!left) return;
         DebugLines.collectInto(lines::add);
     }
+    //?}
 }
 *///?}

@@ -78,7 +78,20 @@ public abstract class CompatScreen extends Screen {
     }
 
     //? if >=1.21.11 {
-    //? if >=26.1 {
+    //? if >=26.4 {
+    /*// 26.4 keeps the mouse and partial tick on the graphics object.
+    @Override
+    public void extractBackground(GuiGraphicsExtractor graphics) {
+        if (this.menuBackground()) super.extractBackground(graphics);
+        this.extractBackgroundCompat(graphics, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks());
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
+        this.extractForegroundCompat(graphics, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks());
+    }
+    *///?} elif >=26.1 {
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         if (this.menuBackground()) super.extractBackground(graphics, mouseX, mouseY, partialTick);

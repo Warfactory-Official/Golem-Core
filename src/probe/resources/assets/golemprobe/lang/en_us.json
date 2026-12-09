@@ -1,0 +1,10 @@
+{
+  "block.golemprobe.probe_air": "Probe Air",
+  "block.golemprobe.probe_lava": "Probe Lava",
+  "block.golemprobe.probe_water": "Probe Water",
+  "fluid.golemprobe.probe_air": "Probe Air",
+  "fluid.golemprobe.probe_lava": "Probe Lava",
+  "fluid.golemprobe.probe_water": "Probe Water",
+  "item.golemprobe.probe_lava_bucket": "Probe Lava Bucket",
+  "item.golemprobe.probe_water_bucket": "Probe Water Bucket"
+}

@@ -78,8 +78,8 @@ final class HarnessQueries {
         double[] cursor = HarnessInput.cursorGui(minecraft);
         json.addProperty("cursor_x", cursor[0]);
         json.addProperty("cursor_y", cursor[1]);
-        json.addProperty("cursor_raw_x", minecraft.mouseHandler.xpos());
-        json.addProperty("cursor_raw_y", minecraft.mouseHandler.ypos());
+        json.addProperty("cursor_raw_x", HarnessInput.rawX(minecraft));
+        json.addProperty("cursor_raw_y", HarnessInput.rawY(minecraft));
         return json;
     }
 
@@ -406,7 +406,12 @@ final class HarnessQueries {
             json.addProperty("top", access.golem$topPos());
             json.addProperty("image_width", access.golem$imageWidth());
             json.addProperty("image_height", access.golem$imageHeight());
+            //? if >=26.4 {
+            /*var hoveredWidget = access.golem$hoveredSlotWidget();
+            Slot hovered = hoveredWidget == null ? null : hoveredWidget.slot();
+            *///?} else {
             Slot hovered = access.golem$hoveredSlot();
+            //?}
             json.addProperty("hovered_slot", hovered == null ? null : hovered.index);
             json.add("carried", stack(menu.getCarried()));
             JsonArray slots = new JsonArray();
@@ -444,7 +449,11 @@ final class HarnessQueries {
                 w.addProperty("center_y", widget.getY() + widget.getHeight() / 2);
                 w.addProperty("message", widget.getMessage().getString());
                 w.addProperty("active", widget.active);
+                //? if >=26.4 {
+                /*w.addProperty("visible", widget.isVisible());
+                *///?} else {
                 w.addProperty("visible", widget.visible);
+                //?}
                 w.addProperty("focused", widget.isFocused());
                 w.addProperty("hovered", widget.isHovered());
                 if (widget instanceof EditBox box) w.addProperty("value", box.getValue());

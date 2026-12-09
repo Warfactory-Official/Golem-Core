@@ -136,7 +136,9 @@ public final class Fogs {
 
     /** Whether the client's camera sits in water (26.1 fluid-in-camera; earlier the camera entity's eye). */
     public static boolean cameraInWater() {
-        //? if >=1.21.11 {
+        //? if >=26.4 {
+        /*return Minecraft.getInstance().gameRenderer.getMainCamera().getFogType() == FogType.WATER;
+        *///?} elif >=1.21.11 {
         return Minecraft.getInstance().gameRenderer.getMainCamera().getFluidInCamera()
                 == FogType.WATER;
         //?} else {

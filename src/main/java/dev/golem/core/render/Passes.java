@@ -30,6 +30,9 @@ import java.util.OptionalInt;
 /*import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.renderer.StagedVertexBuffer;
 *///?}
+//? if >=26.4 {
+/*import net.minecraft.client.renderer.RenderPassLayouts;
+*///?}
 
 /**
  * Immediate draws: one spelling of vanilla's vertex upload, render pass and draw calls for every node. 26.3 has no
@@ -124,7 +127,11 @@ public final class Passes {
     *///?}
     /** A pass that loads both attachments as they are; {@code depth} may be null. */
     public static RenderPass open(Supplier<String> label, GpuTextureView color, @Nullable GpuTextureView depth) {
-        //? if >=26.2 {
+        //? if >=26.4 {
+        /*return RenderSystem.getDevice().createCommandEncoder().createRenderPass(label,
+                depth == null ? RenderPassLayouts.COLOR_ONLY : RenderPassLayouts.COLOR_DEPTH, color, Optional.empty(), depth,
+                OptionalDouble.empty());
+        *///?} elif >=26.2 {
         /*return RenderSystem.getDevice().createCommandEncoder().createRenderPass(label, color, Optional.empty(), depth,
                 OptionalDouble.empty());
         *///?} else {
@@ -134,10 +141,20 @@ public final class Passes {
     }
 
     public static void pipeline(RenderPass pass, RenderPipeline pipeline) {
-        //? if >=26.3 {
+        //? if >=26.4 {
+        /*pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline, pass.activeSubpass()));
+        *///?} elif >=26.3 {
         /*pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
         *///?} else {
         pass.setPipeline(pipeline);
+        //?}
+    }
+
+    /** Applies the scissor vanilla set for render-type draws; 26.4 keeps none. */
+    public static void renderTypeScissor(RenderPass pass) {
+        //? if <26.4 {
+        var scissor = RenderSystem.getScissorStateForRenderTypeDraws();
+        if (scissor.enabled()) pass.enableScissor(scissor.x(), scissor.y(), scissor.width(), scissor.height());
         //?}
     }
 

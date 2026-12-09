@@ -135,11 +135,19 @@ public final class Compat {
     public static void addPlayerInventory(java.util.function.Consumer<Slot> addSlot, Inventory inventory, int x, int y) {
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
+                //? if >=26.4 {
+                /*addSlot.accept(new Slot(inventory, col + row * 9 + 9, x + col * 18, y + row * 18, Slot.Section.INVENTORY));
+                *///?} else {
                 addSlot.accept(new Slot(inventory, col + row * 9 + 9, x + col * 18, y + row * 18));
+                //?}
             }
         }
         for (int col = 0; col < 9; col++) {
+            //? if >=26.4 {
+            /*addSlot.accept(new Slot(inventory, col, x + col * 18, y + 58, Slot.Section.HOTBAR));
+            *///?} else {
             addSlot.accept(new Slot(inventory, col, x + col * 18, y + 58));
+            //?}
         }
     }
 

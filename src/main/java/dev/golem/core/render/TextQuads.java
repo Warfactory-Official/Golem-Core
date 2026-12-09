@@ -14,13 +14,14 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 /*import net.minecraft.client.renderer.RenderType;
 *///?}
 import net.minecraft.util.FormattedCharSequence;
+import org.jspecify.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
  * Text as the quads vanilla would draw for it, one per glyph, shadow and underline, with the sheet each samples, for a
- * renderer that clips text quad by quad (a world panel). Vanilla lays it out on every node; {@code MixinGlyphRenderTypes}
- * records each glyph render type's sheet, which no node exposes. Render thread only.
+ * renderer that draws text quad by quad (a world panel, a GUI shape batch). Vanilla lays it out on every node;
+ * {@code MixinGlyphRenderTypes} records each glyph render type's sheet, which no node exposes. Render thread only.
  */
 public final class TextQuads {
 
@@ -29,6 +30,12 @@ public final class TextQuads {
      * sheet that keeps coverage in its red channel (unifont), drawn with vanilla's {@code text_intensity} program.
      */
     public record Quad(String texture, boolean intensity, float[] x, float[] y, float[] u, float[] v, int[] argb) {}
+
+    /** Takes text vertices four to a quad, each with its quad's sheet; {@code texture} is null for an unknown sheet. */
+    @FunctionalInterface
+    public interface Sink {
+        void vertex(@Nullable String texture, boolean intensity, float x, float y, float z, float u, float v, int argb);
+    }
 
     private record Sheet(String texture, boolean intensity) {}
 
@@ -52,7 +59,34 @@ public final class TextQuads {
 
     public static List<Quad> of(Font font, FormattedCharSequence text, float x, float y, int argb, boolean shadow) {
         List<Quad> out = new ArrayList<>();
-        //? if >=26.1 {
+        float[] xs = new float[4], ys = new float[4], us = new float[4], vs = new float[4];
+        int[] colors = new int[4];
+        int[] corner = {0};
+        visit(font, text, x, y, argb, shadow, false, (texture, intensity, px, py, pz, pu, pv, color) -> {
+            int c = corner[0]++;
+            xs[c] = px;
+            ys[c] = py;
+            us[c] = pu;
+            vs[c] = pv;
+            colors[c] = color;
+            if (corner[0] < 4) return;
+            corner[0] = 0;
+            if (texture == null) dropped++;
+            else out.add(new Quad(texture, intensity, xs.clone(), ys.clone(), us.clone(), vs.clone(), colors.clone()));
+        });
+        return out;
+    }
+
+    /**
+     * Lays {@code text} out with vanilla's font and hands each vertex to {@code sink} in text space, in vanilla's
+     * order. {@code flat} is the GUI's layout from 1.21.11, with no depth between a glyph and its shadow. Before
+     * 1.21.11 text keeps vanilla's depth steps: the shadow at 0, the text 0.03 above it, effects 0.01 above their pass.
+     */
+    public static void visit(Font font, FormattedCharSequence text, float x, float y, int argb, boolean shadow,
+                             boolean flat, Sink sink) {
+        Recorder recorder = new Recorder(sink);
+        Matrix4f identity = new Matrix4f();
+        //? if >=1.21.11 {
         font.prepareText(text, x, y, argb, shadow, false, 0).visit(new Font.GlyphVisitor() {
             @Override
             public void acceptGlyph(net.minecraft.client.gui.font.TextRenderable.Styled glyph) {
@@ -65,74 +99,68 @@ public final class TextQuads {
             }
 
             private void record(net.minecraft.client.gui.font.TextRenderable glyph) {
-                Recorder recorder = new Recorder(SHEETS.get(glyph.renderType(Font.DisplayMode.NORMAL)), out);
-                glyph.render(new Matrix4f(), recorder, 0xF000F0, false);
-                recorder.flush();
+                recorder.sheet(SHEETS.get(glyph.renderType(Font.DisplayMode.NORMAL)));
+                glyph.render(identity, recorder, 0xF000F0, flat);
             }
         });
         //?} else {
-        /*Recorder[] current = {null};
-        font.drawInBatch(text, x, y, argb, shadow, new Matrix4f(), type -> {
-            if (current[0] != null) current[0].flush();
-            current[0] = new Recorder(SHEETS.get(type), out);
-            return current[0];
+        /*font.drawInBatch(text, x, y, argb, shadow, identity, type -> {
+            recorder.sheet(SHEETS.get(type));
+            return recorder;
         }, Font.DisplayMode.NORMAL, 0, 0xF000F0);
-        if (current[0] != null) current[0].flush();
         *///?}
-        return out;
+        recorder.flush();
     }
 
-    /** Keeps every vertex written; {@link #flush} cuts them into quads of four. */
+    /** Passes a vertex on when the next starts, or at {@link #flush}: vanilla sets attributes after starting one. */
     private static final class Recorder implements VertexConsumer {
-        private final Sheet sheet;
-        private final List<Quad> out;
-        private final List<float[]> vertices = new ArrayList<>();
-        private float[] last;
+        private final Sink sink;
+        private @Nullable String texture;
+        private boolean intensity;
+        private boolean open;
+        private float x, y, z, u, v;
+        private int argb;
 
-        Recorder(Sheet sheet, List<Quad> out) {
-            this.sheet = sheet;
-            this.out = out;
+        Recorder(Sink sink) {
+            this.sink = sink;
         }
 
-        /** x, y, u, v, argb as float bits. */
-        private void start(float px, float py) {
-            last = new float[]{px, py, 0, 0, Float.intBitsToFloat(0xFFFFFFFF)};
-            vertices.add(last);
+        /** The sheet of the vertices that follow; the vertex in progress keeps its own. */
+        void sheet(@Nullable Sheet sheet) {
+            flush();
+            texture = sheet == null ? null : sheet.texture();
+            intensity = sheet != null && sheet.intensity();
+        }
+
+        private void start(float px, float py, float pz) {
+            flush();
+            open = true;
+            x = px;
+            y = py;
+            z = pz;
+            u = 0F;
+            v = 0F;
+            argb = 0xFFFFFFFF;
         }
 
         private void tint(int value) {
-            last[4] = Float.intBitsToFloat(value);
+            argb = value;
         }
 
         private void texCoord(float pu, float pv) {
-            last[2] = pu;
-            last[3] = pv;
+            u = pu;
+            v = pv;
         }
 
         void flush() {
-            for (int i = 0; i + 3 < vertices.size(); i += 4) {
-                if (sheet == null) {
-                    dropped++;
-                    continue;
-                }
-                float[] x = new float[4], y = new float[4], u = new float[4], v = new float[4];
-                int[] argb = new int[4];
-                for (int c = 0; c < 4; c++) {
-                    float[] vertex = vertices.get(i + c);
-                    x[c] = vertex[0];
-                    y[c] = vertex[1];
-                    u[c] = vertex[2];
-                    v[c] = vertex[3];
-                    argb[c] = Float.floatToRawIntBits(vertex[4]);
-                }
-                out.add(new Quad(sheet.texture(), sheet.intensity(), x, y, u, v, argb));
-            }
-            vertices.clear();
+            if (!open) return;
+            open = false;
+            sink.vertex(texture, intensity, x, y, z, u, v, argb);
         }
 
         //? if >=1.21 {
         @Override public VertexConsumer addVertex(float px, float py, float pz) {
-            start(px, py);
+            start(px, py, pz);
             return this;
         }
         @Override public VertexConsumer addVertex(PoseStack.Pose pose, float px, float py, float pz) {
@@ -163,7 +191,7 @@ public final class TextQuads {
         //?}
         //? if <1.21 {
         /*@Override public VertexConsumer vertex(double px, double py, double pz) {
-            start((float) px, (float) py);
+            start((float) px, (float) py, (float) pz);
             return this;
         }
         @Override public VertexConsumer vertex(Matrix4f matrix, float px, float py, float pz) {

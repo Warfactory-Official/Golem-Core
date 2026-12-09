@@ -90,7 +90,14 @@ public final class Sprites {
         return InterpolatedRemapSource.TYPE_NAMESPACE + ":" + InterpolatedRemapSource.TYPE_PATH;
     }
 
-    //? if neoforge && >=1.21.11 {
+    //? if neoforge && >=26.4 {
+    /*private static void registerRemapType() {
+        dev.golem.core.platform.NeoForgeEntrypoint.modBus().addListener(
+                (net.neoforged.neoforge.registries.RegisterEvent event) -> event.register(
+                        net.minecraft.client.core.registries.ClientRegistries.SPRITE_SOURCE_TYPE,
+                        Ids.parse(typeId()), () -> InterpolatedRemapSource.CODEC));
+    }
+    *///?} elif neoforge && >=1.21.11 {
     private static void registerRemapType() {
         dev.golem.core.platform.NeoForgeEntrypoint.modBus().addListener(
                 (net.neoforged.neoforge.client.event.RegisterSpriteSourcesEvent event) ->
@@ -106,7 +113,12 @@ public final class Sprites {
     }
     *///?}
 
-    //? if fabric && >=1.21.11 {
+    //? if fabric && >=26.4 {
+    /*private static void registerRemapType() {
+        net.minecraft.core.Registry.register(net.minecraft.client.core.registries.BuiltInClientRegistries.SPRITE_SOURCE_TYPE,
+                Ids.parse(typeId()), InterpolatedRemapSource.CODEC);
+    }
+    *///?} elif fabric && >=1.21.11 {
     /*private static void registerRemapType() {
         dev.golem.core.mixin.SpriteSourceTypesAccess.golem$idMapper()
                 .put(Ids.parse(typeId()), InterpolatedRemapSource.CODEC);

@@ -1,5 +1,6 @@
 package dev.golem.core.client;
 
+import dev.golem.core.fluid.FluidForms;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.material.Fluid;
@@ -38,7 +39,7 @@ public final class FluidSprites {
 
     /** ARGB, opaque unless the fluid's own tint says otherwise. */
     public static int tint(Fluid fluid) {
-        if (fluid.isSame(Fluids.WATER)) return WATER;
+        if (FluidForms.isVanillaWater(fluid)) return WATER;
         int color;
         //? if >=26.1 {
         //? if neoforge {
@@ -66,6 +67,8 @@ public final class FluidSprites {
         //? if fabric {
         /*return net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariantAttributes.getName(
                 net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant.of(fluid));
+        *///?} elif neoforge && >=26.4 {
+        /*return fluid.getDescription();
         *///?} else {
         return fluid.getFluidType().getDescription();
         //?}

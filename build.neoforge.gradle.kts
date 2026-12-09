@@ -240,7 +240,8 @@ tasks.processResources {
         "entity_tick_mixins" to "",
         // Respawns: 1.21+ picks the point in ServerPlayer (MixinRespawnSelection).
         "legacy_respawn_mixins" to "",
-        "physics_mixins" to "",
+        "physics_mixins" to if (mcVersion == "1.21.11") ", \"MixinLegacyFluidTravel\""
+            else if (stonecutter.eval(mcVersion, ">=26.4")) ", \"MixinEntityFluidAir\", \"MixinEntityLavaLike\"" else "",
         // Chunks.loadEntityTicking before 26.1 (EntitySectionsAccess).
         "entity_load_mixins" to if (!modern) ", \"EntitySectionsAccess\"" else "",
         // dev.golem.core.gametest.TestChunks: a 26.1 test waits until its whole plot is entity-ticking.
@@ -368,6 +369,10 @@ if (probe != null) {
         inputs.properties(probeProps)
         filesMatching("META-INF/neoforge.mods.toml") { expand(probeProps) }
         exclude("fabric.mod.json")
+        // 26.3 already reads entity_floatable; below 26.4 Core declares neither tag, so the probe must not either.
+        if (!stonecutter.eval(mcVersion, ">=26.4")) exclude("data/minecraft/tags/fluid/entity_floatable.json", "data/golemcore/tags/fluid/lava_like.json")
+        // Only NeoForge 26.4 unseats riders by this tag; older NeoForge asks the fluid type.
+        if (!stonecutter.eval(mcVersion, ">=26.4")) exclude("data/neoforge/tags/fluid/dismounts_entities.json")
         dependsOn(tasks.named("stonecutterGenerate"))
     }
     tasks.named<JavaCompile>("compileProbeJava") { dependsOn(tasks.named("stonecutterGenerate")) }

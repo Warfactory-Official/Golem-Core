@@ -27,10 +27,9 @@ public abstract class MixinFogRendererModifiers {
     *///?} else {
     @Inject(method = "setupFog", at = @At("RETURN"))
     //?}
-    private void golem$fogs(net.minecraft.client.Camera camera, int renderDistanceInChunks,
-                            net.minecraft.client.DeltaTracker deltaTracker, float darkenWorldAmount,
-                            net.minecraft.client.multiplayer.ClientLevel level,
-                            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.client.renderer.fog.FogData> cir) {
+    // The render distance is taken by type: from 26.4 setupFog also takes a boss-fog flag.
+    private void golem$fogs(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.client.renderer.fog.FogData> cir,
+                            @com.llamalad7.mixinextras.sugar.Local(argsOnly = true) int renderDistanceInChunks) {
         Entity entity = Minecraft.getInstance().getCameraEntity();
         if (!Fogs.active(entity)) return;
         net.minecraft.client.renderer.fog.FogData data = cir.getReturnValue();

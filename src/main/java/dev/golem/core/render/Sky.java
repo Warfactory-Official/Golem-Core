@@ -1,8 +1,11 @@
 package dev.golem.core.render;
 
 import dev.golem.core.Ids;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
@@ -21,6 +24,11 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
+//? if >=26.4 {
+/*import com.mojang.blaze3d.systems.RenderPass;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.StagedVertexBuffer;
+*///?}
 //?} else {
 /*import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -114,6 +122,18 @@ public final class Sky {
     private final float partialTick;
     private final float celestialAngle;
     private final int moonPhase;
+    //? if >=26.4 {
+    /*private final Recording recording;
+
+    Sky(ClientLevel level, PoseStack pose, float partialTick, float celestialAngle, int moonPhase, Recording recording) {
+        this.level = level;
+        this.pose = pose;
+        this.partialTick = partialTick;
+        this.celestialAngle = celestialAngle;
+        this.moonPhase = moonPhase;
+        this.recording = recording;
+    }
+    *///?} else {
 
     Sky(ClientLevel level, PoseStack pose, float partialTick, float celestialAngle, int moonPhase) {
         this.level = level;
@@ -122,6 +142,7 @@ public final class Sky {
         this.celestialAngle = celestialAngle;
         this.moonPhase = moonPhase;
     }
+    //?}
 
     public ClientLevel level() {
         return level;
@@ -369,8 +390,13 @@ public final class Sky {
             ids[i] = texture.namespace + ":" + texture.path;
         }
         float[] block = java.util.Arrays.copyOf(params, SHADER_PARAMS);
+        //? if >=26.4 {
+        /*SkyShaders.record(recording, shader.namespace, shader.name, shader.samplers, blend, cull, shader.premultipliedAlpha, ids,
+                new Matrix4f(pose.last().pose()), block, xyzuv, quads);
+        *///?} else {
         SkyShaders.draw(shader.namespace, shader.name, shader.samplers, blend, cull, shader.premultipliedAlpha, ids, new Matrix4f(pose.last().pose()),
                 block, xyzuv, quads);
+        //?}
     }
 
     /** How many {@link #shaderQuads} draws of {@code shader} this client has made (a positive signal for tests). */
@@ -399,7 +425,7 @@ public final class Sky {
         if (textured && mode == VertexFormat.Mode.POINTS) builder.withShaderDefine("TEXTURED");
         // No depth state: neither tested nor written, as vanilla's CELESTIAL and STARS pipelines.
         if (mode == VertexFormat.Mode.POINTS) return WorldPipelines.add(builder.build());
-        return WorldPipelines.add(builder.build(), textured ? RenderPipelines.CELESTIAL : RenderPipelines.SUNRISE_SUNSET);
+        return WorldPipelines.add(builder.build(), textured ? VanillaPipelines.CELESTIAL : VanillaPipelines.SUNRISE_SUNSET);
     }
 
     private static final RenderPipeline COLOR_ALPHA = pipeline("color_alpha", false, BLEND_ALPHA);
@@ -500,8 +526,13 @@ public final class Sky {
     private void drawVertices(RenderType type, VertexFormat.Mode mode, Texture texture, float r, float g, float b, float a,
                               float[] vertices, int stride, int count, float u0, float v0, float u1, float v1) {
         var matrix = pose.last().pose();
+        //? if >=26.4 {
+        /*var builder = recording.add(texture == null ? DefaultVertexFormat.POSITION_COLOR : DefaultVertexFormat.POSITION_TEX_COLOR,
+                mode, type.prepare()::drawFromBuffer);
+        *///?} else {
         var builder = CompatTesselator.begin(mode,
                 texture == null ? DefaultVertexFormat.POSITION_COLOR : DefaultVertexFormat.POSITION_TEX_COLOR);
+        //?}
         for (var i = 0; i < count; i++) {
             var offset = i * stride;
             var vertex = builder.addVertex(matrix, vertices[offset], vertices[offset + 1], vertices[offset + 2]);
@@ -510,12 +541,62 @@ public final class Sky {
             if (stride == 7) vertex.setColor(vertices[offset + 3], vertices[offset + 4], vertices[offset + 5], vertices[offset + 6]);
             else vertex.setColor(r, g, b, a);
         }
+        //? if <26.4 {
         var mesh = builder.build();
         if (mesh != null) Passes.draw(type, mesh);
+        //?}
     }
 
     void end() {
     }
+
+    //? if >=26.4 {
+    /*/^*
+     * One list of a frame's sky draws, built and uploaded before vanilla opens the sky's pass (no upload may happen while
+     * it is open) and replayed into it.
+     ^/
+    static final class Recording {
+        private static StagedVertexBuffer vertices;
+        private static boolean uploaded;
+        private final List<StagedVertexBuffer.Draw> meshes = new ArrayList<>();
+        private final List<BiConsumer<StagedVertexBuffer.ExecuteInfo, RenderPass>> replays = new ArrayList<>();
+
+        void clear() {
+            meshes.clear();
+            replays.clear();
+        }
+
+        /^* Frees the previous frame's vertices; call before the first {@link #add} of a frame. ^/
+        static void beginFrame() {
+            if (vertices == null) vertices = new StagedVertexBuffer(() -> "Golem sky", 262144);
+            vertices.endFrame();
+            uploaded = false;
+        }
+
+        VertexConsumer add(VertexFormat format, VertexFormat.Mode mode,
+                           BiConsumer<StagedVertexBuffer.ExecuteInfo, RenderPass> replay) {
+            StagedVertexBuffer.Draw mesh = vertices.appendDraw(format, mode);
+            meshes.add(mesh);
+            replays.add(replay);
+            return vertices.getVertexBuilder(mesh);
+        }
+
+        /^* Uploads the frame's vertices (and grows the shared index buffers) while no pass is open. ^/
+        static void upload() {
+            vertices.upload();
+            uploaded = true;
+        }
+
+        /^* Resolves each draw in the pass, as vanilla does: the shared index buffer may have grown since the upload. ^/
+        void replay(RenderPass pass) {
+            if (!uploaded) return;
+            for (int i = 0; i < meshes.size(); i++) {
+                StagedVertexBuffer.ExecuteInfo info = vertices.getExecuteInfo(meshes.get(i));
+                if (info != null) replays.get(i).accept(info, pass);
+            }
+        }
+    }
+    *///?}
     //?} else {
     /*private static final String TEX_SHADER = "golemcore:sky_tex_color_legacy";
     private static net.minecraft.client.renderer.ShaderInstance texShader;

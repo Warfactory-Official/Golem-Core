@@ -101,14 +101,13 @@ public final class ScreenDistortion {
         // 1.12 read the framebuffer it was writing to; sample a detached copy instead.
         RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(main.getColorTexture(),
                 scene.getColorTexture(), 0, 0, 0, 0, 0, main.width, main.height);
-        var noiseTexture = Minecraft.getInstance().getTextureManager().getTexture(noise);
         RenderTarget layer = LAYER.target();
         ScreenEffects.fullscreen("Screen distortion", COMPOSITE, main.getColorTextureView(), ScreenEffects.wallClockSeconds(),
                 pass -> {
                     Passes.texture(pass, "Sampler0", layer.getColorTextureView(), ScreenEffects.linearClamp());
                     // noise_2 as 1.12 sampled it: repeat, nearest minification (the *3 lookup minifies along a
                     // 720-pixel axis), linear magnification
-                    Passes.texture(pass, "Sampler1", noiseTexture.getTextureView(), NoiseTextures.sampler());
+                    Passes.texture(pass, "Sampler1", TextureHandles.view(noise), NoiseTextures.sampler());
                     // the main framebuffer texture is GL_NEAREST in 1.12
                     Passes.texture(pass, "Sampler2", scene.getColorTextureView(),
                             RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));

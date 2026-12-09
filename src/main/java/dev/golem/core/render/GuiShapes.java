@@ -3,12 +3,26 @@ package dev.golem.core.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.golem.core.Ids;
+import dev.golem.core.gui.GuiDraw;
+import dev.golem.core.gui.GuiPipelines;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
+import net.minecraft.client.gui.Font;
+import net.minecraft.util.FormattedCharSequence;
+import org.jspecify.annotations.Nullable;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
 //? if >=1.21.11 {
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
@@ -16,7 +30,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
-import org.joml.Matrix3x2f;
+import net.minecraft.resources.Identifier;
 //?} else {
 /*import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -28,32 +42,38 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
-import org.joml.Matrix4f;
 *///?}
 
 /**
- * Anti-aliased shapes for screens, drawn by a signed-distance fragment shader: a rectangle with a radius per corner,
- * a vertical fill gradient and an inside stroke. The quad carries its parameters in vanilla's entity vertex format
- * (local position in UV0, radii in UV1, stroke colour in UV2, stroke width in the normal), so from 1.21.11 many shapes
- * batch into one GUI draw and keep the GUI's paint order. 1.21.1 and 1.20.1 draw each shape at once.
- *
- * <p>{@link #world} writes the same shapes for a panel in the world, cropped to a clip rectangle: there the half size
- * travels in UV2 and the stroke is a second pass, so a cropped quad keeps the exact distance field.
+ * Anti-aliased rounded boxes, lines and arcs from a signed-distance shader, which also draws vanilla's fills and text
+ * hard-edged, so a {@link Batch} draws a run of all of them at once. Parameters ride in vanilla's entity vertex format.
+ * The {@code world} methods cut shapes to a clip rectangle for a panel in the world; a box's half size travels in UV2
+ * there and its stroke is a second pass, so a cut quad keeps the exact distance field.
  */
 public final class GuiShapes {
 
     /** Pixels added around the quad so the anti-aliased edge is not cut off. */
     private static final float MARGIN = 1F;
     private static final float MAX_STROKE = 16F;
-    private static final AtomicLong DRAWS = new AtomicLong();
+    private static final float TAU = (float) (Math.PI * 2);
+    /** Every corner radius at 255, which the shader clamps to half the shorter side: round line caps. */
+    private static final int ROUND = 0xFFFFFFFF;
+    /** Normal.z per kind. The normal is stored as a byte, so the shader reads them with thresholds between. */
+    private static final float BOX = 0F, ARC = 0.5F, WHOLE = 1F, SPRITE = -0.25F, PLAIN = -0.5F, GLYPH = -1F;
+    //? if >=1.21.11 {
+    /** Textures a batch samples: a GUI element has one, so another starts a new batch and blits stay vanilla's. */
+    private static final int SLOTS = 1;
+    private static final Map<String, Identifier> IDS = new HashMap<>();
+    //?} else {
+    /*/^* Sampler units a batch binds its textures to: 0, 1 and 3 to 7, as 2 is the lightmap. ^/
+    private static final int[] UNITS = {0, 1, 3, 4, 5, 6, 7};
+    private static final int SLOTS = UNITS.length;
+    *///?}
+    private static final AtomicLong DRAWS = new AtomicLong(), BATCHES = new AtomicLong();
 
     //? if >=1.21.11 {
-    private static final RenderPipeline PIPELINE = PipelineStates.depthOf(PipelineStates.vertices(
-            PipelineStates.blend(RenderPipeline.builder(RenderPipelines.MATRICES_PROJECTION_SNIPPET)
-                    .withLocation(Ids.of("golemcore", "pipeline/gui_rounded_rect"))
-                    .withVertexShader(Ids.parse("golemcore:core/golem_gui_rounded_rect"))
-                    .withFragmentShader(Ids.parse("golemcore:core/golem_gui_rounded_rect")), BlendFunction.TRANSLUCENT),
-            DefaultVertexFormat.ENTITY, VertexFormat.Mode.QUADS), RenderPipelines.GUI).withCull(false).build();
+    private static final RenderPipeline PIPELINE = guiPipeline("pipeline/gui_rounded_rect", false);
+    private static final RenderPipeline GLYPH_PIPELINE = guiPipeline("pipeline/gui_shapes_glyphs", true);
     private static final RenderPipeline WORLD_PIPELINE = WorldPipelines.add(PipelineStates.depth(PipelineStates.vertices(
             PipelineStates.blend(RenderPipeline.builder(RenderPipelines.MATRICES_PROJECTION_SNIPPET)
                     .withLocation(Ids.of("golemcore", "pipeline/ui_rounded_rect"))
@@ -72,70 +92,390 @@ public final class GuiShapes {
 
     private GuiShapes() {}
 
-    /**
-     * Fills {@code (x0, y0)}-{@code (x1, y1)} in GUI pixels under the current pose and clip. Radii run top-left,
-     * top-right, bottom-right, bottom-left (0 to 255, clamped to half the shorter side); the fill runs from {@code top}
-     * to {@code bottom} ARGB; the stroke, up to 16 pixels, lies inside the edge.
-     */
+    //? if >=1.21.11 {
+    /** {@code glyphs} adds the font sheet and, before 26.2, where GUI text stopped reading it, the lightmap. */
+    private static RenderPipeline guiPipeline(String location, boolean glyphs) {
+        RenderPipeline.Builder builder = RenderPipeline.builder(RenderPipelines.MATRICES_PROJECTION_SNIPPET)
+                .withLocation(Ids.of("golemcore", location))
+                .withVertexShader(Ids.parse("golemcore:core/golem_gui_rounded_rect"))
+                .withFragmentShader(Ids.parse("golemcore:core/golem_gui_rounded_rect"));
+        if (glyphs) {
+            builder.withShaderDefine("GLYPHS").withSampler("Sampler0");
+            //? if <26.2 {
+            builder.withShaderDefine("GLYPH_LIGHTMAP").withSampler("Sampler2");
+            //?}
+        }
+        return PipelineStates.depthOf(PipelineStates.vertices(PipelineStates.blend(builder, BlendFunction.TRANSLUCENT),
+                DefaultVertexFormat.ENTITY, VertexFormat.Mode.QUADS), VanillaPipelines.GUI).withCull(false).build();
+    }
+
+    /** The sheet as vanilla's GUI glyphs bind it: point-sampled, clamped, with the lightmap before 26.2. */
+    private static TextureSetup glyphTextures(String sheet) {
+        GpuTextureView view = TextureHandles.view(Ids.parse(sheet));
+        //? if >=26.2 {
+        /*return TextureSetup.singleTexture(view, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+        *///?} else {
+        return TextureSetup.singleTextureWithLightmap(view,
+                RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+        //?}
+    }
+    //?}
+
+    /** Records shapes for {@code graphics} to draw together; see {@link Batch}. */
+    public static Batch batch(GuiGraphicsExtractor graphics) {
+        return new Batch(graphics);
+    }
+
+    /** {@link Batch#roundedRect}, drawn at once. */
     public static void roundedRect(GuiGraphicsExtractor graphics, float x0, float y0, float x1, float y1, float[] radii,
                                    int top, int bottom, float strokeWidth, int strokeColor) {
-        if (x1 <= x0 || y1 <= y0) return;
-        if ((top >>> 24) == 0 && (bottom >>> 24) == 0 && ((strokeColor >>> 24) == 0 || strokeWidth <= 0F)) return;
-        DRAWS.incrementAndGet();
-        int packedRadii = radius(radii[0]) | radius(radii[1]) << 8 | radius(radii[2]) << 16 | radius(radii[3]) << 24;
-        // The normal is stored as a byte by truncation; half a step up makes that the nearest step.
-        float width = Math.max(0F, Math.min(MAX_STROKE, strokeWidth));
-        float normal = Math.min(1F, (Math.round(width / MAX_STROKE * 127F) + 0.5F) / 127F);
-        float height = y1 - y0;
-        Corner[] vertices = vertices((x1 - x0) / 2F, height / 2F, top, bottom);
-        //? if >=1.21.11 {
-        Matrix3x2f pose = new Matrix3x2f(graphics.pose());
-        //? if neoforge {
-        ScreenRectangle scissor = graphics.peekScissorStack();
-        //?} else {
-        /*ScreenRectangle scissor = graphics.scissorStack.peek();
-        *///?}
-        ScreenRectangle area = new ScreenRectangle((int) Math.floor(x0 - MARGIN), (int) Math.floor(y0 - MARGIN),
-                (int) Math.ceil(x1 - x0 + 2 * MARGIN) + 1, (int) Math.ceil(height + 2 * MARGIN) + 1).transformMaxBounds(pose);
-        ScreenRectangle bounds = scissor != null ? scissor.intersection(area) : area;
-        State state = new State(pose, (x0 + x1) / 2F, (y0 + y1) / 2F, vertices, packedRadii, strokeColor, normal, scissor, bounds);
-        //? if neoforge {
-        graphics.submitGuiElementRenderState(state);
-        //?} else {
-        /*//? if >=26.1 {
-        graphics.guiRenderState.addGuiElement(state);
-        //?} else {
-        /^graphics.guiRenderState.submitGuiElement(state);
-        ^///?}
-        *///?}
-        //?} else {
-        /*graphics.flush();
-        ShaderInstance shader = legacyShader();
-        RenderSystem.setShader(() -> shader);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.enableDepthTest();
-        Matrix4f pose = graphics.pose().last().pose();
-        float cx = (x0 + x1) / 2F, cy = (y0 + y1) / 2F;
-        //? if >=1.21 {
-        BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.ENTITY);
-        for (Corner c : vertices) {
-            builder.addVertex(pose, cx + c.dx(), cy + c.dy(), 0F).setColor(c.color()).setUv(c.dx(), c.dy())
-                    .setOverlay(packedRadii).setLight(strokeColor).setNormal(normal, c.margin(), 0F);
+        batch(graphics).roundedRect(x0, y0, x1, y1, radii, top, bottom, strokeWidth, strokeColor).end();
+    }
+
+    /** {@link Batch#line}, drawn at once. */
+    public static void line(GuiGraphicsExtractor graphics, float x0, float y0, float x1, float y1, float width,
+                            boolean round, int argb) {
+        batch(graphics).line(x0, y0, x1, y1, width, round, argb).end();
+    }
+
+    /** {@link Batch#arc}, drawn at once. */
+    public static void arc(GuiGraphicsExtractor graphics, float cx, float cy, float outer, float inner, float start,
+                           float sweep, int argb) {
+        batch(graphics).arc(cx, cy, outer, inner, start, sweep, argb).end();
+    }
+
+    /**
+     * Shapes drawn together at {@link #end}: one GUI element from 1.21.11, one draw call before. The pose may change
+     * between shapes; nothing else may draw and the clip must hold until {@link #end}. Render thread only.
+     */
+    public static final class Batch {
+
+        /** Per vertex: x, y, z, u, v and the normal as float bits, then colour, overlay and light. */
+        private static final int STRIDE = 11;
+        private static final int[] NONE = new int[0];
+
+        private final GuiGraphicsExtractor graphics;
+        private int[] data = NONE;
+        private int vertices;
+        private float minX, minY, maxX, maxY;
+        private float cx, cy, cos, sin, normal, shape;
+        private int overlay, light;
+        /** The textures this batch samples, by slot; which of them are glyph sheets. */
+        private final String[] slots = new String[SLOTS];
+        private final boolean[] sheets = new boolean[SLOTS];
+        private int slotCount;
+        private final Vector2f planar = new Vector2f();
+        private final Vector3f spatial = new Vector3f();
+        /** One text's vertices (x, y, z, u, v), colours and per-quad sheets, held until every sheet is known. */
+        private float[] glyphs = new float[5 * 64];
+        private int[] glyphColors = new int[64];
+        private String[] glyphSheets = new String[16];
+        private boolean[] glyphReds = new boolean[16];
+        private int glyphVertices;
+        private boolean unknownSheet;
+        private final TextQuads.Sink glyphSink = this::glyph;
+
+        private Batch(GuiGraphicsExtractor graphics) {
+            this.graphics = graphics;
         }
-        com.mojang.blaze3d.vertex.MeshData mesh = builder.build();
-        if (mesh != null) BufferUploader.drawWithShader(mesh);
-        //?} else {
-        /^BufferBuilder builder = Tesselator.getInstance().getBuilder();
-        builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.ENTITY);
-        for (Corner c : vertices) {
-            builder.vertex(pose, cx + c.dx(), cy + c.dy(), 0F).color(c.color()).uv(c.dx(), c.dy())
-                    .overlayCoords(packedRadii).uv2(strokeColor).normal(normal, c.margin(), 0F).endVertex();
+
+        /**
+         * Fills {@code (x0, y0)}-{@code (x1, y1)} in GUI pixels. Radii run top-left, top-right, bottom-right,
+         * bottom-left (0 to 255, clamped to half the shorter side); the fill runs from {@code top} to {@code bottom}
+         * ARGB; the stroke, up to 16 pixels, lies inside the edge.
+         */
+        public Batch roundedRect(float x0, float y0, float x1, float y1, float[] radii, int top, int bottom,
+                                 float strokeWidth, int strokeColor) {
+            if (x1 <= x0 || y1 <= y0) return this;
+            boolean fill = (top >>> 24) != 0 || (bottom >>> 24) != 0;
+            if (!fill && ((strokeColor >>> 24) == 0 || strokeWidth <= 0F)) return this;
+            shape((x0 + x1) / 2F, (y0 + y1) / 2F, 1F, 0F, packRadii(radii), strokeColor, strokeNormal(strokeWidth),
+                    BOX);
+            float hw = (x1 - x0) / 2F + MARGIN, hh = (y1 - y0) / 2F, outer = hh + MARGIN;
+            if (top == bottom) {
+                quad(hw, -outer, 1F, top, outer, 1F, top);
+            } else {
+                // The gradient runs exactly from y0 to y1, with a strip of each end colour over the margin.
+                quad(hw, -outer, 1F, top, -hh, 0F, top);
+                quad(hw, -hh, 0F, top, hh, 0F, bottom);
+                quad(hw, hh, 0F, bottom, outer, 1F, bottom);
+            }
+            return this;
         }
-        BufferUploader.drawWithShader(builder.end());
-        ^///?}
-        RenderSystem.disableBlend();
-        *///?}
+
+        /** An anti-aliased line in GUI pixels; round caps reach half the width past each end. */
+        public Batch line(float x0, float y0, float x1, float y1, float width, boolean round, int argb) {
+            Line line = Line.of(x0, y0, x1, y1, width, round);
+            if (line == null || (argb >>> 24) == 0) return this;
+            shape(line.cx(), line.cy(), line.cos(), line.sin(), round ? ROUND : 0, 0, 0F, BOX);
+            float across = line.across() + MARGIN;
+            quad(line.along() + MARGIN, -across, 1F, argb, across, 1F, argb);
+            return this;
+        }
+
+        /**
+         * The ring between radii {@code inner} (0 fills to the centre) and {@code outer}, up to 4095 GUI pixels, from
+         * {@code start} through {@code sweep} radians: 0 along +X, clockwise on screen, a full turn the whole ring.
+         */
+        public Batch arc(float cx, float cy, float outer, float inner, float start, float sweep, int argb) {
+            if ((argb >>> 24) == 0 || !(outer > 0F) || inner >= outer || sweep == 0F) return this;
+            shape(cx, cy, 1F, 0F, ring(outer, inner), angles(start, sweep), 0F, arcShape(sweep));
+            float extent = outer + MARGIN;
+            quad(extent, -extent, 1F, argb, extent, 1F, argb);
+            return this;
+        }
+
+        /** Vanilla's {@code fill}: hard edges, corners in vanilla's order, so it covers exactly vanilla's pixels. */
+        public Batch fill(int x0, int y0, int x1, int y1, int argb) {
+            if ((argb >>> 24) == 0) return this;
+            plain(Math.max(x0, x1), Math.max(y0, y1), Math.min(x0, x1), Math.min(y0, y1), argb, argb);
+            return this;
+        }
+
+        /** Vanilla's {@code fillGradient}: {@code top} along {@code y0}, {@code bottom} along {@code y1}. */
+        public Batch gradient(int x0, int y0, int x1, int y1, int top, int bottom) {
+            if ((top >>> 24) == 0 && (bottom >>> 24) == 0) return this;
+            plain(x0, y0, x1, y1, top, bottom);
+            return this;
+        }
+
+        /**
+         * Vanilla's {@code drawString}: vanilla's layout and glyph bitmaps, point-sampled, so the pixels are the same.
+         * A sheet takes a texture slot; a sheet no glyph render type named sends the text through vanilla.
+         */
+        public Batch text(Font font, FormattedCharSequence text, int x, int y, int argb, boolean shadow) {
+            glyphVertices = 0;
+            unknownSheet = false;
+            TextQuads.visit(font, text, x, y, GuiDraw.textColor(argb), shadow, true, glyphSink);
+            if (unknownSheet) {
+                end();
+                GuiDraw.text(graphics, font, text, x, y, argb, shadow);
+                return this;
+            }
+            if (glyphVertices > 0) DRAWS.incrementAndGet();
+            for (int quad = 0; quad < glyphVertices / 4; quad++) {
+                float slot = slotCode(slot(glyphSheets[quad], true));
+                for (int i = quad * 4; i < quad * 4 + 4; i++) {
+                    put(glyphs[i * 5], glyphs[i * 5 + 1], glyphs[i * 5 + 2], glyphs[i * 5 + 3], glyphs[i * 5 + 4],
+                            glyphColors[i], 0, PanelQuads.FULL_BRIGHT, slot, glyphReds[quad] ? 1F : 0F, GLYPH);
+                }
+            }
+            return this;
+        }
+
+        /** {@link GuiDraw#blitUv}: before 1.21.11 in the batch, as vanilla's blit draws it; from 1.21.11 vanilla's. */
+        public Batch texture(String texture, int x, int y, int width, int height, float u0, float v0, float u1,
+                             float v1, int textureWidth, int textureHeight, int color) {
+            //? if >=1.21.11 {
+            end();
+            GuiDraw.blitUv(graphics, IDS.computeIfAbsent(texture, Ids::parse), x, y, width, height, u0, v0, u1, v1,
+                    textureWidth, textureHeight, false, color);
+            //?} else {
+            /*int sourceWidth = Math.max(1, Math.round((u1 - u0) * textureWidth));
+            int sourceHeight = Math.max(1, Math.round((v1 - v0) * textureHeight));
+            float uOffset = u0 * textureWidth, vOffset = v0 * textureHeight;
+            float minU = (uOffset + 0.0F) / (float) textureWidth;
+            float maxU = (uOffset + (float) sourceWidth) / (float) textureWidth;
+            float minV = (vOffset + 0.0F) / (float) textureHeight;
+            float maxV = (vOffset + (float) sourceHeight) / (float) textureHeight;
+            float slot = slotCode(slot(texture, false));
+            DRAWS.incrementAndGet();
+            put(x, y, 0F, minU, minV, color, 0, 0, slot, 0F, SPRITE);
+            put(x, y + height, 0F, minU, maxV, color, 0, 0, slot, 0F, SPRITE);
+            put(x + width, y + height, 0F, maxU, maxV, color, 0, 0, slot, 0F, SPRITE);
+            put(x + width, y, 0F, maxU, minV, color, 0, 0, slot, 0F, SPRITE);
+            *///?}
+            return this;
+        }
+
+        /** The slot holding {@code texture}, ending the batch first when every slot holds another. */
+        private int slot(String texture, boolean sheet) {
+            for (int i = 0; i < slotCount; i++) {
+                if (slots[i].equals(texture)) return i;
+            }
+            if (slotCount == SLOTS) end();
+            slots[slotCount] = texture;
+            sheets[slotCount] = sheet;
+            return slotCount++;
+        }
+
+        private void glyph(@Nullable String texture, boolean intensity, float x, float y, float z, float u, float v,
+                           int argb) {
+            if (texture == null) {
+                unknownSheet = true;
+                return;
+            }
+            int i = glyphVertices++;
+            if (i * 5 + 5 > glyphs.length) {
+                glyphs = Arrays.copyOf(glyphs, glyphs.length * 2);
+                glyphColors = Arrays.copyOf(glyphColors, glyphColors.length * 2);
+                glyphSheets = Arrays.copyOf(glyphSheets, glyphSheets.length * 2);
+                glyphReds = Arrays.copyOf(glyphReds, glyphReds.length * 2);
+            }
+            glyphs[i * 5] = x;
+            glyphs[i * 5 + 1] = y;
+            glyphs[i * 5 + 2] = z;
+            glyphs[i * 5 + 3] = u;
+            glyphs[i * 5 + 4] = v;
+            glyphColors[i] = argb;
+            glyphSheets[i / 4] = texture;
+            glyphReds[i / 4] = intensity;
+        }
+
+        /** Draws what was recorded, in order, and empties the batch. */
+        public void end() {
+            if (vertices == 0) return;
+            BATCHES.incrementAndGet();
+            //? if >=1.21.11 {
+            //? if neoforge {
+            ScreenRectangle scissor = graphics.peekScissorStack();
+            //?} else {
+            /*ScreenRectangle scissor = graphics.scissorStack.peek();
+            *///?}
+            int left = (int) Math.floor(minX), top = (int) Math.floor(minY);
+            ScreenRectangle area = new ScreenRectangle(left, top, (int) Math.ceil(maxX) - left + 1,
+                    (int) Math.ceil(maxY) - top + 1);
+            // The state reads its vertices when the GUI draws, later in the frame, so it keeps a copy.
+            boolean plain = slotCount == 0;
+            State state = new State(Arrays.copyOf(data, vertices * STRIDE), vertices, plain ? PIPELINE : GLYPH_PIPELINE,
+                    plain ? TextureSetup.noTexture() : glyphTextures(slots[0]), scissor,
+                    scissor != null ? scissor.intersection(area) : area);
+            //? if neoforge {
+            graphics.submitGuiElementRenderState(state);
+            //?} else {
+            /*//? if >=26.1 {
+            graphics.guiRenderState.addGuiElement(state);
+            //?} else {
+            /^graphics.guiRenderState.submitGuiElement(state);
+            ^///?}
+            *///?}
+            //?} else {
+            /*graphics.flush();
+            ShaderInstance shader = legacyShader();
+            RenderSystem.setShader(() -> shader);
+            boolean glyphs = false;
+            for (int i = 0; i < slotCount; i++) {
+                // As vanilla's text render type binds a sheet: unblurred and unmipped. A blit keeps its filter.
+                if (sheets[i]) {
+                    Minecraft.getInstance().getTextureManager().getTexture(Ids.parse(slots[i])).setFilter(false, false);
+                }
+                RenderSystem.setShaderTexture(UNITS[i], Ids.parse(slots[i]));
+                glyphs |= sheets[i];
+            }
+            if (glyphs) Minecraft.getInstance().gameRenderer.lightTexture().turnOnLightLayer();
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.enableDepthTest();
+            //? if >=1.21 {
+            BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.ENTITY);
+            emit(builder, data, vertices);
+            BufferUploader.drawWithShader(builder.buildOrThrow());
+            //?} else {
+            /^BufferBuilder builder = Tesselator.getInstance().getBuilder();
+            builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.ENTITY);
+            emit(builder, data, vertices);
+            BufferUploader.drawWithShader(builder.end());
+            ^///?}
+            RenderSystem.disableBlend();
+            if (glyphs) Minecraft.getInstance().gameRenderer.lightTexture().turnOffLightLayer();
+            *///?}
+            vertices = 0;
+            slotCount = 0;
+        }
+
+        /** Starts a shape around {@code (cx, cy)}, turned by the angle with this cosine and sine. */
+        private void shape(float cx, float cy, float cos, float sin, int overlay, int light, float normal,
+                           float shape) {
+            DRAWS.incrementAndGet();
+            this.cx = cx;
+            this.cy = cy;
+            this.cos = cos;
+            this.sin = sin;
+            this.overlay = overlay;
+            this.light = light;
+            this.normal = normal;
+            this.shape = shape;
+        }
+
+        private void quad(float hw, float ya, float ma, int ca, float yb, float mb, int cb) {
+            corner(-hw, ya, ca, ma);
+            corner(-hw, yb, cb, mb);
+            corner(hw, yb, cb, mb);
+            corner(hw, ya, ca, ma);
+        }
+
+        private void plain(float xa, float ya, float xb, float yb, int ca, int cb) {
+            DRAWS.incrementAndGet();
+            put(xa, ya, 0F, 0F, 0F, ca, 0, 0, 0F, 0F, PLAIN);
+            put(xa, yb, 0F, 0F, 0F, cb, 0, 0, 0F, 0F, PLAIN);
+            put(xb, yb, 0F, 0F, 0F, cb, 0, 0, 0F, 0F, PLAIN);
+            put(xb, ya, 0F, 0F, 0F, ca, 0, 0, 0F, 0F, PLAIN);
+        }
+
+        /** Normal.y is 1 on the AA margin, which lets the shader recover a box's half size from any vertex. */
+        private void corner(float dx, float dy, int color, float margin) {
+            put(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos, 0F, dx, dy, color, overlay, light, normal, margin,
+                    shape);
+        }
+
+        /** One vertex in GUI space, through the pose with JOML as vanilla's own vertices go, so they round alike. */
+        private void put(float x, float y, float z, float u, float v, int color, int overlay, int light, float nx,
+                         float ny, float nz) {
+            //? if >=1.21.11 {
+            graphics.pose().transformPosition(x, y, planar);
+            float px = planar.x, py = planar.y, pz = 0F;
+            //?} else {
+            /*graphics.pose().last().pose().transformPosition(x, y, z, spatial);
+            float px = spatial.x, py = spatial.y, pz = spatial.z;
+            *///?}
+            if (vertices == 0) {
+                minX = maxX = px;
+                minY = maxY = py;
+            } else {
+                minX = Math.min(minX, px);
+                minY = Math.min(minY, py);
+                maxX = Math.max(maxX, px);
+                maxY = Math.max(maxY, py);
+            }
+            if ((vertices + 1) * STRIDE > data.length) {
+                data = Arrays.copyOf(data, Math.max(STRIDE * 64, data.length * 2));
+            }
+            int i = vertices++ * STRIDE;
+            data[i] = Float.floatToRawIntBits(px);
+            data[i + 1] = Float.floatToRawIntBits(py);
+            data[i + 2] = Float.floatToRawIntBits(pz);
+            data[i + 3] = Float.floatToRawIntBits(u);
+            data[i + 4] = Float.floatToRawIntBits(v);
+            data[i + 5] = Float.floatToRawIntBits(nx);
+            data[i + 6] = Float.floatToRawIntBits(ny);
+            data[i + 7] = Float.floatToRawIntBits(nz);
+            data[i + 8] = color;
+            data[i + 9] = overlay;
+            data[i + 10] = light;
+        }
+    }
+
+    /** A texture slot as Normal.x carries it: over 16, half a step up so the stored byte floors to the slot. */
+    private static float slotCode(int slot) {
+        return (slot + 0.5F) / 16F;
+    }
+
+    /** Writes a batch's vertices, whose positions have been through the pose already. */
+    private static void emit(VertexConsumer consumer, int[] data, int vertices) {
+        for (int i = 0; i < vertices * Batch.STRIDE; i += Batch.STRIDE) {
+            float x = Float.intBitsToFloat(data[i]), y = Float.intBitsToFloat(data[i + 1]);
+            float z = Float.intBitsToFloat(data[i + 2]);
+            float u = Float.intBitsToFloat(data[i + 3]), v = Float.intBitsToFloat(data[i + 4]);
+            float nx = Float.intBitsToFloat(data[i + 5]), ny = Float.intBitsToFloat(data[i + 6]);
+            float nz = Float.intBitsToFloat(data[i + 7]);
+            //? if >=1.21 {
+            consumer.addVertex(x, y, z).setColor(data[i + 8]).setUv(u, v).setOverlay(data[i + 9]).setLight(data[i + 10])
+                    .setNormal(nx, ny, nz);
+            //?} else {
+            /*consumer.vertex(x, y, z).color(data[i + 8]).uv(u, v).overlayCoords(data[i + 9]).uv2(data[i + 10])
+                    .normal(nx, ny, nz).endVertex();
+            *///?}
+        }
     }
 
     /**
@@ -163,10 +503,10 @@ public final class GuiShapes {
         boolean stroke = (strokeColor >>> 24) != 0 && width > 0F;
         if (!fill && !stroke) return;
         DRAWS.incrementAndGet();
-        int packedRadii = radius(radii[0]) | radius(radii[1]) << 8 | radius(radii[2]) << 16 | radius(radii[3]) << 24;
-        float cx = (x0 + x1) / 2F, cy = (y0 + y1) / 2F, hw = (x1 - x0) / 2F, hh = (y1 - y0) / 2F;
-        int half = Math.min(0xFFFF, Math.round(hw * 16F)) | Math.min(0xFFFF, Math.round(hh * 16F)) << 16;
-        float normal = Math.min(1F, (Math.round(width / MAX_STROKE * 127F) + 0.5F) / 127F);
+        int packedRadii = packRadii(radii);
+        float cx = (x0 + x1) / 2F, cy = (y0 + y1) / 2F;
+        int half = sixteenths((x1 - x0) / 2F) | sixteenths((y1 - y0) / 2F) << 16;
+        float normal = strokeNormal(strokeWidth);
         float left = Math.max(x0 - MARGIN, clip[0]), right = Math.min(x1 + MARGIN, clip[2]);
         if (left >= right) return;
         if (fill) {
@@ -180,16 +520,85 @@ public final class GuiShapes {
         }
     }
 
+    /** Writes {@link #line}'s shape in panel pixels under {@code pose} for {@link #worldType}, cut to {@code clip}. */
+    public static void worldLine(VertexConsumer buffer, PoseStack.Pose pose, float x0, float y0, float x1, float y1,
+                                 float width, boolean round, int argb, float[] clip) {
+        Line line = Line.of(x0, y0, x1, y1, width, round);
+        if (line == null || (argb >>> 24) == 0) return;
+        DRAWS.incrementAndGet();
+        int half = sixteenths(line.along()) | sixteenths(line.across()) << 16;
+        cropped(buffer, pose, line.cx(), line.cy(), line.cos(), line.sin(), line.along() + MARGIN,
+                line.across() + MARGIN, argb, round ? ROUND : 0, half, BOX, clip);
+    }
+
+    /** Writes {@link #arc}'s shape in panel pixels under {@code pose} for {@link #worldType}, cut to {@code clip}. */
+    public static void worldArc(VertexConsumer buffer, PoseStack.Pose pose, float cx, float cy, float outer,
+                                float inner, float start, float sweep, int argb, float[] clip) {
+        if ((argb >>> 24) == 0 || !(outer > 0F) || inner >= outer || sweep == 0F) return;
+        DRAWS.incrementAndGet();
+        cropped(buffer, pose, cx, cy, 1F, 0F, outer + MARGIN, outer + MARGIN, argb, ring(outer, inner),
+                angles(start, sweep), arcShape(sweep), clip);
+    }
+
     /** One horizontal band, its colour running from {@code ca} at {@code ya} to {@code cb} at {@code yb}, cropped. */
     private static void band(VertexConsumer buffer, PoseStack.Pose pose, float cx, float cy, float left, float right,
                              float ya, float yb, int ca, int cb, int radii, int half, float normal, float ring, float[] clip) {
         float top = Math.max(ya, clip[1]), bottom = Math.min(yb, clip[3]);
         if (top >= bottom) return;
         int topColor = lerp(ca, cb, (top - ya) / (yb - ya)), bottomColor = lerp(ca, cb, (bottom - ya) / (yb - ya));
-        worldVertex(buffer, pose, left, top, cx, cy, topColor, radii, half, normal, ring);
-        worldVertex(buffer, pose, left, bottom, cx, cy, bottomColor, radii, half, normal, ring);
-        worldVertex(buffer, pose, right, bottom, cx, cy, bottomColor, radii, half, normal, ring);
-        worldVertex(buffer, pose, right, top, cx, cy, topColor, radii, half, normal, ring);
+        worldVertex(buffer, pose, left, top, left - cx, top - cy, topColor, radii, half, normal, ring, BOX);
+        worldVertex(buffer, pose, left, bottom, left - cx, bottom - cy, bottomColor, radii, half, normal, ring, BOX);
+        worldVertex(buffer, pose, right, bottom, right - cx, bottom - cy, bottomColor, radii, half, normal, ring, BOX);
+        worldVertex(buffer, pose, right, top, right - cx, top - cy, topColor, radii, half, normal, ring, BOX);
+    }
+
+    /** Writes the turned box of half size {@code (hx, hy)} cut to {@code clip}, local positions kept, as a quad fan. */
+    private static void cropped(VertexConsumer buffer, PoseStack.Pose pose, float cx, float cy, float cos, float sin,
+                                float hx, float hy, int color, int overlay, int light, float shape, float[] clip) {
+        float[] polygon = new float[16];
+        for (int i = 0; i < 4; i++) {
+            float u = i < 2 ? -hx : hx, v = i == 0 || i == 3 ? -hy : hy;
+            polygon[i * 4] = cx + u * cos - v * sin;
+            polygon[i * 4 + 1] = cy + u * sin + v * cos;
+            polygon[i * 4 + 2] = u;
+            polygon[i * 4 + 3] = v;
+        }
+        int count = 4;
+        for (int edge = 0; edge < 4 && count >= 3; edge++) {
+            float[] next = new float[(count + 1) * 4];
+            int out = 0;
+            for (int i = 0; i < count; i++) {
+                int j = (i + 1) % count;
+                float da = inside(polygon, i, edge, clip), db = inside(polygon, j, edge, clip);
+                if (da >= 0F) System.arraycopy(polygon, i * 4, next, out++ * 4, 4);
+                if ((da >= 0F) != (db >= 0F)) {
+                    float t = da / (da - db);
+                    for (int k = 0; k < 4; k++) {
+                        next[out * 4 + k] = polygon[i * 4 + k] + (polygon[j * 4 + k] - polygon[i * 4 + k]) * t;
+                    }
+                    out++;
+                }
+            }
+            polygon = next;
+            count = out;
+        }
+        for (int i = 1; i + 1 < count; i += 2) {
+            for (int k : new int[]{0, i, i + 1, Math.min(i + 2, count - 1)}) {
+                worldVertex(buffer, pose, polygon[k * 4], polygon[k * 4 + 1], polygon[k * 4 + 2], polygon[k * 4 + 3],
+                        color, overlay, light, 0F, 0F, shape);
+            }
+        }
+    }
+
+    /** Signed distance of a polygon vertex inside one clip edge: 0 left, 1 top, 2 right, 3 bottom. */
+    private static float inside(float[] polygon, int vertex, int edge, float[] clip) {
+        float x = polygon[vertex * 4], y = polygon[vertex * 4 + 1];
+        return switch (edge) {
+            case 0 -> x - clip[0];
+            case 1 -> y - clip[1];
+            case 2 -> clip[2] - x;
+            default -> clip[3] - y;
+        };
     }
 
     private static int lerp(int a, int b, float t) {
@@ -202,15 +611,15 @@ public final class GuiShapes {
         return out;
     }
 
-    /** The normal is written raw: its x carries the stroke width and its y the pass, which a pose must not turn. */
-    private static void worldVertex(VertexConsumer buffer, PoseStack.Pose pose, float x, float y, float cx, float cy,
-                                    int color, int radii, int half, float normal, float ring) {
+    /** The normal is written raw: it carries parameters, which a pose must not turn. */
+    private static void worldVertex(VertexConsumer buffer, PoseStack.Pose pose, float x, float y, float u, float v,
+                                    int color, int overlay, int light, float normalX, float normalY, float shape) {
         //? if >=1.21 {
-        buffer.addVertex(pose, x, y, 0F).setColor(color).setUv(x - cx, y - cy).setOverlay(radii).setLight(half)
-                .setNormal(normal, ring, 0F);
+        buffer.addVertex(pose, x, y, 0F).setColor(color).setUv(u, v).setOverlay(overlay).setLight(light)
+                .setNormal(normalX, normalY, shape);
         //?} else {
-        /*buffer.vertex(pose.pose(), x, y, 0F).color(color).uv(x - cx, y - cy).overlayCoords(radii).uv2(half)
-                .normal(normal, ring, 0F).endVertex();
+        /*buffer.vertex(pose.pose(), x, y, 0F).color(color).uv(u, v).overlayCoords(overlay).uv2(light)
+                .normal(normalX, normalY, shape).endVertex();
         *///?}
     }
 
@@ -218,53 +627,76 @@ public final class GuiShapes {
         return DRAWS.get();
     }
 
+    /** Screen batches drawn: one per {@link Batch#end} that had shapes, one per shape drawn on its own. */
+    public static long batches() {
+        return BATCHES.get();
+    }
+
+    private static int packRadii(float[] radii) {
+        return radius(radii[0]) | radius(radii[1]) << 8 | radius(radii[2]) << 16 | radius(radii[3]) << 24;
+    }
+
     private static int radius(float value) {
         return Math.max(0, Math.min(255, Math.round(value)));
     }
 
-    /** A quad corner from the centre; {@code margin} is 1 on the vertical anti-aliasing margin. */
-    private record Corner(float dx, float dy, int color, float margin) {}
-
-    /**
-     * Quads around the centre. A gradient runs
-     * exactly from {@code y0} to {@code y1} with a strip of each end colour over the anti-aliasing margin; the margin
-     * flag (Normal.y) lets the shader recover the half-size from any vertex.
-     */
-    private static Corner[] vertices(float halfWidth, float halfHeight, int top, int bottom) {
-        float hw = halfWidth + MARGIN, outer = halfHeight + MARGIN;
-        if (top == bottom) return quad(hw, -outer, 1F, top, outer, 1F, top);
-        Corner[] out = new Corner[12];
-        System.arraycopy(quad(hw, -outer, 1F, top, -halfHeight, 0F, top), 0, out, 0, 4);
-        System.arraycopy(quad(hw, -halfHeight, 0F, top, halfHeight, 0F, bottom), 0, out, 4, 4);
-        System.arraycopy(quad(hw, halfHeight, 0F, bottom, outer, 1F, bottom), 0, out, 8, 4);
-        return out;
+    /** The stroke width over 16. The normal is a truncated byte, so half a step up makes that the nearest. */
+    private static float strokeNormal(float strokeWidth) {
+        float width = Math.max(0F, Math.min(MAX_STROKE, strokeWidth));
+        return Math.min(1F, (Math.round(width / MAX_STROKE * 127F) + 0.5F) / 127F);
     }
 
-    private static Corner[] quad(float hw, float ya, float ma, int ca, float yb, float mb, int cb) {
-        return new Corner[] {new Corner(-hw, ya, ca, ma), new Corner(-hw, yb, cb, mb), new Corner(hw, yb, cb, mb),
-                new Corner(hw, ya, ca, ma)};
+    private static int sixteenths(float pixels) {
+        return Math.max(0, Math.min(0xFFFF, Math.round(pixels * 16F)));
+    }
+
+    /** Outer and inner radius in sixteenths of a pixel, in the low and high half. */
+    private static int ring(float outer, float inner) {
+        return sixteenths(outer) | sixteenths(inner) << 16;
+    }
+
+    /** Start and sweep in 65536ths of a turn, in the low and high half; a negative sweep starts from its far end. */
+    private static int angles(float start, float sweep) {
+        float from = sweep < 0F ? start + sweep : start;
+        float turns = from / TAU;
+        int first = Math.round((turns - (float) Math.floor(turns)) * 65536F) & 0xFFFF;
+        return first | Math.min(0xFFFF, Math.round(Math.abs(sweep) / TAU * 65536F)) << 16;
+    }
+
+    private static float arcShape(float sweep) {
+        return Math.abs(sweep) >= TAU ? WHOLE : ARC;
+    }
+
+    /** A line as a box: centre, direction, half length (caps included) and half width; null when nothing draws. */
+    private record Line(float cx, float cy, float cos, float sin, float along, float across) {
+        static @Nullable Line of(float x0, float y0, float x1, float y1, float width, boolean round) {
+            float dx = x1 - x0, dy = y1 - y0, length = (float) Math.sqrt(dx * dx + dy * dy);
+            boolean dot = length < 1e-4F;
+            if (!(width > 0F) || dot && !round) return null;
+            float half = width / 2F;
+            return new Line((x0 + x1) / 2F, (y0 + y1) / 2F, dot ? 1F : dx / length, dot ? 0F : dy / length,
+                    length / 2F + (round ? half : 0F), half);
+        }
     }
 
     //? if >=1.21.11 {
-    private record State(Matrix3x2f pose, float cx, float cy, Corner[] vertices, int radii, int stroke,
-                         float strokeNormal, ScreenRectangle scissorArea, ScreenRectangle bounds)
-            implements GuiElementRenderState {
-        @Override
-        public void buildVertices(VertexConsumer consumer) {
-            for (Corner v : vertices) {
-                consumer.addVertexWith2DPose(pose, cx + v.dx(), cy + v.dy()).setColor(v.color()).setUv(v.dx(), v.dy())
-                        .setOverlay(radii).setLight(stroke).setNormal(strokeNormal, v.margin(), 0F);
-            }
+    private record State(int[] data, int vertices, RenderPipeline renderPipeline, TextureSetup textureSetup,
+                         ScreenRectangle scissorArea, ScreenRectangle bounds) implements GuiElementRenderState {
+        //? if >=26.4 {
+        /*@Override
+        public net.minecraft.client.gui.GuiPipeline pipeline() {
+            return GuiPipelines.of(renderPipeline);
         }
-
+        *///?} else {
         @Override
         public RenderPipeline pipeline() {
-            return PIPELINE;
+            return renderPipeline;
         }
+        //?}
 
         @Override
-        public TextureSetup textureSetup() {
-            return TextureSetup.noTexture();
+        public void buildVertices(VertexConsumer consumer) {
+            emit(consumer, data, vertices);
         }
     }
     //?} else {

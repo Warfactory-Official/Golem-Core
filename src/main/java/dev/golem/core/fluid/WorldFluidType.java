@@ -1,6 +1,6 @@
 package dev.golem.core.fluid;
 
-//? if neoforge {
+//? if neoforge && <26.4 {
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.LivingEntity;
@@ -58,6 +58,12 @@ final class WorldFluidType extends net.neoforged.neoforge.fluids.FluidType {
     @Override
     public Component getDescription(net.neoforged.neoforge.fluids.FluidStack stack) {
         return getDescription();
+    }
+
+    /** A water-physics fluid unseats riders of vehicles that leave water, as vanilla water does. */
+    @Override
+    public boolean canRideVehicleUnder(net.minecraft.world.entity.Entity vehicle, net.minecraft.world.entity.Entity rider) {
+        return handle.spec.physics() != WorldFluids.Physics.WATER || !vehicle.dismountsUnderwater();
     }
 
     //? if >=26.1 {

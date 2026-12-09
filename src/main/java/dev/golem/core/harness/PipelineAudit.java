@@ -7,6 +7,9 @@ import dev.golem.core.GolemCore;
 import dev.golem.core.client.ClientTicks;
 import dev.golem.core.platform.Platform;
 import net.minecraft.client.Minecraft;
+//? if >=26.4 {
+/*import net.minecraft.client.renderer.RenderPassLayouts;
+*///?}
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -40,7 +43,11 @@ final class PipelineAudit {
             for (String name : renderClasses()) collect(name, pipelines);
             int failed = 0;
             for (RenderPipeline pipeline : pipelines) {
-                //? if >=26.3 {
+                //? if >=26.4 {
+                /*boolean valid = RenderSystem.getCompiledPipelineNullable(pipeline, RenderPassLayouts.COLOR_DEPTH.subpass(0)) != null
+                        && (pipeline.getDepthStencilState() != null
+                        || RenderSystem.getCompiledPipelineNullable(pipeline, RenderPassLayouts.COLOR_ONLY.subpass(0)) != null);
+                *///?} elif >=26.3 {
                 /*boolean valid = RenderSystem.getCompiledPipelineNullable(pipeline) != null;
                 *///?} else {
                 boolean valid = RenderSystem.getDevice().precompilePipeline(pipeline).isValid();

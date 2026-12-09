@@ -22,9 +22,9 @@ public final class LineRenderTypes {
 
     //? if >=1.21.11 {
     private static final com.mojang.blaze3d.pipeline.RenderPipeline SEE_THROUGH_PIPELINE =
-            WorldPipelines.add(PipelineStates.noDepth(com.mojang.blaze3d.pipeline.RenderPipeline.builder(net.minecraft.client.renderer.RenderPipelines.LINES_SNIPPET)
+            WorldPipelines.add(PipelineStates.noDepth(com.mojang.blaze3d.pipeline.RenderPipeline.builder(VanillaPipelines.LINES_SNIPPET)
                     .withLocation("pipeline/golem_lines_see_through"))
-                    .build(), net.minecraft.client.renderer.RenderPipelines.LINES);
+                    .build(), VanillaPipelines.LINES);
     private static final RenderType SEE_THROUGH = RenderType.create("golem_lines_see_through",
             net.minecraft.client.renderer.rendertype.RenderSetup.builder(SEE_THROUGH_PIPELINE).createRenderSetup());
 

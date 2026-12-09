@@ -61,6 +61,16 @@ val widenerRules: List<Pair<String, List<Pair<String, String>>>> = listOf(
         "com/mojang/blaze3d/systems/RenderPass" to "com/mojang/renderpearl/api/commands/RenderPass",
         "com/mojang/blaze3d/pipeline/RenderPipeline" to "com/mojang/renderpearl/api/pipeline/RenderPipeline",
     ),
+    "26.4" to listOf(
+        // 26.4 moved RenderPipeline back to blaze3d; the 26.3 block skips that rule there.
+        "com/mojang/renderpearl/api/pipeline/RenderPipeline" to "com/mojang/blaze3d/pipeline/RenderPipeline",
+        // 26.4's BlockSetType has no register; BlockSets builds its sets unregistered there.
+        "accessible method net/minecraft/world/level/block/state/properties/BlockSetType register " to
+            "# Before 26.4: method net/minecraft/world/level/block/state/properties/BlockSetType register ",
+        // 26.4 keeps select item-model properties in a client registry.
+        "accessible field net/minecraft/client/renderer/item/properties/select/SelectItemModelProperties ID_MAPPER " to
+            "# Before 26.4: field net/minecraft/client/renderer/item/properties/select/SelectItemModelProperties ID_MAPPER ",
+    ),
 )
 gradle.extra["golem.widenerRules"] = widenerRules
 
@@ -250,7 +260,6 @@ stonecutter parameters {
             replace("com.mojang.blaze3d.pipeline.BlendFunction", "com.mojang.renderpearl.api.pipeline.BlendFunction")
             replace("com.mojang.blaze3d.pipeline.ColorTargetState", "com.mojang.renderpearl.api.pipeline.ColorTargetState")
             replace("com.mojang.blaze3d.pipeline.DepthStencilState", "com.mojang.renderpearl.api.pipeline.DepthStencilState")
-            replace("com.mojang.blaze3d.pipeline.RenderPipeline", "com.mojang.renderpearl.api.pipeline.RenderPipeline")
             replace("com.mojang.blaze3d.platform.BlendFactor", "com.mojang.renderpearl.api.pipeline.BlendFactor")
             replace("com.mojang.blaze3d.platform.CompareOp", "com.mojang.renderpearl.api.pipeline.CompareOp")
             replace("com.mojang.blaze3d.shaders.UniformType", "com.mojang.renderpearl.api.pipeline.UniformType")
@@ -260,15 +269,44 @@ stonecutter parameters {
             replace("com.mojang.blaze3d.textures.FilterMode", "com.mojang.renderpearl.api.textures.FilterMode")
             replace("com.mojang.blaze3d.textures.GpuSampler", "com.mojang.renderpearl.api.textures.GpuSampler")
             replace("com.mojang.blaze3d.textures.GpuTextureView", "com.mojang.renderpearl.api.textures.GpuTextureView")
-            replace("com.mojang.blaze3d.vertex.VertexFormat", "com.mojang.renderpearl.api.vertex.VertexFormat")
-            replace("com.mojang.blaze3d.vertex.@Nullable VertexFormat", "com.mojang.renderpearl.api.vertex.@Nullable VertexFormat")
-            replace("com.mojang.blaze3d.pipeline.@Nullable RenderPipeline", "com.mojang.renderpearl.api.pipeline.@Nullable RenderPipeline")
             replace("com.mojang.blaze3d.buffers.@Nullable GpuBuffer", "com.mojang.renderpearl.api.buffers.@Nullable GpuBuffer")
             replace("InputConstants.Type.KEYSYM", "InputConstants.Type.KEYBOARD")
             // The hand-equip state moved out of the renderer into its own class; qualified spellings first.
             replace("net.minecraft.client.renderer.ItemInHandRenderer", "net.minecraft.client.player.FirstPersonHandsAndItems")
-            widenerRules.first { it.first == "26.3" }.second.forEach { (from, to) -> replace(from, to) }
+            // 26.4 moved these back to blaze3d.
+            if (current.parsed < "26.4") {
+                replace("com.mojang.blaze3d.pipeline.RenderPipeline", "com.mojang.renderpearl.api.pipeline.RenderPipeline")
+                replace("com.mojang.blaze3d.vertex.VertexFormat", "com.mojang.renderpearl.api.vertex.VertexFormat")
+                replace("com.mojang.blaze3d.vertex.@Nullable VertexFormat", "com.mojang.renderpearl.api.vertex.@Nullable VertexFormat")
+                replace("com.mojang.blaze3d.pipeline.@Nullable RenderPipeline", "com.mojang.renderpearl.api.pipeline.@Nullable RenderPipeline")
+            }
+            widenerRules.first { it.first == "26.3" }.second
+                .filter { current.parsed < "26.4" || !it.first.endsWith("/RenderPipeline") }
+                .forEach { (from, to) -> replace(from, to) }
             replace("ItemInHandRenderer", "FirstPersonHandsAndItems")
+        }
+        // 26.4 moved these classes between packages. Forward rules; every target spelling is 26.4-only.
+        string(current.parsed >= "26.4") {
+            replace("com.mojang.blaze3d.systems.ScissorState", "com.mojang.renderpearl.util.ScissorState")
+            replace("net.minecraft.client.renderer.RenderPipelines", "net.minecraft.client.renderer.pipeline.RenderPipelines")
+            replace("net.minecraft.world.level.NoiseColumn", "net.minecraft.world.level.levelgen.NoiseColumn")
+            replace("Mth.clamp(", "Math.clamp(")
+            // Commands take vanilla's serializable argument types; plain Brigadier ones are rejected.
+            replace("IntegerArgumentType.integer(", "net.minecraft.commands.arguments.IntegerArgument.integer(")
+            replace("IntegerArgumentType.getInteger(", "net.minecraft.commands.arguments.IntegerArgument.getInteger(")
+            replace("BoolArgumentType.bool(", "net.minecraft.commands.arguments.BooleanArgument.bool(")
+            replace("BoolArgumentType.getBool(", "net.minecraft.commands.arguments.BooleanArgument.getBool(")
+            replace("DoubleArgumentType.doubleArg(", "net.minecraft.commands.arguments.DoubleArgument.doubleArg(")
+            replace("DoubleArgumentType.getDouble(", "net.minecraft.commands.arguments.DoubleArgument.getDouble(")
+            widenerRules.first { it.first == "26.4" }.second
+                .filter { !it.first.endsWith("/RenderPipeline") }
+                .forEach { (from, to) -> replace(from, to) }
+            // Without OIT stages: the one-pipeline builder 26.3 had.
+            replace("RenderSetup.builder(", "RenderSetup.nonOitBuilder(")
+            // HUD elements take only the graphics; the delta tracker goes to update().
+            replace("vanilla.extractRenderState(graphics, deltaTracker)", "vanilla.extractRenderState(graphics)")
+            replace("(graphics, deltaTracker) ->", "(graphics) ->")
+            replace("(graphics, delta) ->", "(var graphics) ->")
         }
         // 1.21.11 moved these vanilla entity classes into per-animal/per-vehicle packages. The old
         // spellings cannot occur in 1.21.11+ code and the new ones cannot occur below it, so the rename

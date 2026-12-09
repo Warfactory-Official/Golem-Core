@@ -8,9 +8,9 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
 /**
- * A dev-only mod that exercises Golem Core without a content mod: a {@link Fuels} fuel, GameTests ({@code golemprobe:*}),
- * viewer and block-info content ({@link ProbeViewer}) and, in {@code ProbeClient}, a skybox and weather that draw only
- * while the player holds a debug stick. Never shipped.
+ * A dev-only mod that exercises Golem Core without a content mod: a {@link Fuels} fuel, world fluids
+ * ({@link ProbeFluids}), GameTests ({@code golemprobe:*}), viewer and block-info content ({@link ProbeViewer}) and, in
+ * {@code ProbeClient}, a skybox and weather that draw only while the player holds a debug stick. Never shipped.
  */
 public final class ProbeEntry implements ModEntry {
 
@@ -20,6 +20,7 @@ public final class ProbeEntry implements ModEntry {
 
     @Override
     public void declare() {
+        ProbeFluids.init();
         ProbeGameTests.init();
         ProbeViewer.declareInfo();
     }

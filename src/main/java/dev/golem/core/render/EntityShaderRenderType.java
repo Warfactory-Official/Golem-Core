@@ -40,7 +40,7 @@ public final class EntityShaderRenderType {
         return TYPES.computeIfAbsent(shaderId + "\n" + texture + "\n" + extra, key -> {
             RenderPipeline pipeline = PIPELINES.computeIfAbsent(shaderId, id -> {
                 Identifier base = dev.golem.core.Ids.parse(id);
-                return WorldPipelines.add(PipelineStates.depth(PipelineStates.vertices(RenderPipeline.builder(RenderPipelines.MATRICES_FOG_LIGHT_DIR_SNIPPET)
+                return WorldPipelines.add(PipelineStates.depth(PipelineStates.vertices(RenderPipeline.builder(VanillaPipelines.MATRICES_FOG_LIGHT_DIR_SNIPPET)
                         .withLocation(dev.golem.core.Ids.of(base.getNamespace(), "pipeline/" + base.getPath()))
                         .withVertexShader("core/entity")
                         .withFragmentShader(dev.golem.core.Ids.of(base.getNamespace(), "core/" + base.getPath()))

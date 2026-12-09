@@ -88,8 +88,14 @@ public class CompatToolItem extends
     private static Item.Properties modernProperties(Item.Properties properties, ToolTier tier,
                                                     List<TagKey<Block>> mineable, float attackDamage,
                                                     float attackSpeed, double movement) {
+        //? if >=26.4 {
+        /*net.minecraft.core.HolderGetter<Block> blocks =
+                ((net.minecraft.core.WritableRegistry<Block>) net.minecraft.core.registries.BuiltInRegistries.BLOCK)
+                        .createRegistrationLookup();
+        *///?} else {
         net.minecraft.core.HolderGetter<Block> blocks = net.minecraft.core.registries.BuiltInRegistries
                 .acquireBootstrapRegistrationLookup(net.minecraft.core.registries.BuiltInRegistries.BLOCK);
+        //?}
         List<net.minecraft.world.item.component.Tool.Rule> rules = new java.util.ArrayList<>();
         rules.add(net.minecraft.world.item.component.Tool.Rule.deniesDrops(
                 blocks.getOrThrow(Tools.incorrectFor(tier.level()))));

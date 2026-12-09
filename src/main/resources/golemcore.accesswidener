@@ -46,6 +46,9 @@ accessible method net/minecraft/server/level/ServerChunkCache getVisibleChunkIfP
 # Private state exposed to the GameTest and living-travel facades.
 accessible field net/minecraft/gametest/framework/GameTestHelper testInfo Lnet/minecraft/gametest/framework/GameTestInfo;
 accessible field net/minecraft/world/entity/LivingEntity jumping Z
+# WorldFluid on Fabric 26.4: a water-physics world fluid moves entities through vanilla's own water travel.
+accessible method net/minecraft/world/entity/LivingEntity travelInWater (Lnet/minecraft/world/phys/Vec3;DZD)V
+accessible method net/minecraft/world/entity/Entity doWaterSplashEffect ()V
 
 # client.Sounds.source: the OpenAL source of a live channel, for per-source parameters; no getter.
 accessible field com/mojang/blaze3d/audio/Channel source I

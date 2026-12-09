@@ -50,7 +50,14 @@ public final class CloudRendering {
         if (hooked) return;
         hooked = true;
         dev.golem.core.client.ClientResourceReloads.register(Clouds.NAMESPACE, Clouds.PATH, CloudRendering::reload);
-        //? if neoforge && >=1.21.11 {
+        //? if neoforge && >=26.4 {
+        /*dev.golem.core.platform.NeoForgeEntrypoint.modBus().addListener(
+                (net.neoforged.neoforge.registries.RegisterEvent event) -> event.register(
+                        net.neoforged.neoforge.client.registries.NeoForgeClientRegistries.Keys.CUSTOM_CLOUDS_RENDERER,
+                        dev.golem.core.Ids.of(Clouds.NAMESPACE, Clouds.PATH),
+                        // The native renderer's own steps run Golem's layers (MixinCloudRender).
+                        () -> new net.neoforged.neoforge.client.CustomCloudsRenderer() {}));
+        *///?} elif neoforge && >=1.21.11 {
         dev.golem.core.platform.NeoForgeEntrypoint.modBus().addListener(
                 (net.neoforged.neoforge.client.event.RegisterCustomEnvironmentEffectRendererEvent event) ->
                         event.registerCloudRenderer(dev.golem.core.Ids.of(Clouds.NAMESPACE, Clouds.PATH),
@@ -220,21 +227,22 @@ public final class CloudRendering {
         return replacing;
     }
 
-    /^* Draws the prepared layers into vanilla's cloud pass. ^/
+    /^* Draws the prepared layers into vanilla's cloud pass; under 26.4's OIT that pass fills the clouds target. ^/
     public static void drawFrame(CloudStatus status, com.mojang.blaze3d.systems.RenderPass pass) {
         for (int i = 0; i < prepared; i++) RENDERERS.get(i).render(status, pass);
-    }
-
-    public static void drawFrameOit(CloudStatus status, net.minecraft.client.renderer.oit.OitStage stage,
-                                    com.mojang.blaze3d.textures.GpuTextureView depth,
-                                    net.minecraft.client.renderer.oit.OitRenderPassProvider.Parameters params) {
-        for (int i = 0; i < prepared; i++) RENDERERS.get(i).renderOit(status, stage, depth, params);
     }
 
     /^* With the native renderer's frame end: the prepared layers' buffers rotate with it. ^/
     public static void endFrame() {
         for (int i = 0; i < prepared; i++) RENDERERS.get(i).endFrame();
         prepared = 0;
+    }
+    *///?}
+    //? if >=26.3 && <26.4 {
+    /*public static void drawFrameOit(CloudStatus status, net.minecraft.client.renderer.oit.OitStage stage,
+                                    com.mojang.blaze3d.textures.GpuTextureView depth,
+                                    net.minecraft.client.renderer.oit.OitRenderPassProvider.Parameters params) {
+        for (int i = 0; i < prepared; i++) RENDERERS.get(i).renderOit(status, stage, depth, params);
     }
     *///?}
     //?} else {

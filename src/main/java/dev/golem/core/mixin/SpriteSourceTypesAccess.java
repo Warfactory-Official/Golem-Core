@@ -8,9 +8,13 @@ import org.spongepowered.asm.mixin.gen.Accessor;
  * for. Fabric and Forge register through this instead; see {@code Sprites.install()}.
  *
  * <p>On 26.1 the types are a late-bound id mapper of codecs instead of a {@code BiMap}, so the accessor's shape
- * differs.
+ * differs. From 26.4 they are the client registry {@code SPRITE_SOURCE_TYPE}, so the accessor is empty there.
  */
-//? if >=1.21.11 {
+//? if >=26.4 {
+/*@Mixin(net.minecraft.client.renderer.texture.atlas.SpriteSources.class)
+public interface SpriteSourceTypesAccess {
+}
+*///?} elif >=1.21.11 {
 @Mixin(net.minecraft.client.renderer.texture.atlas.SpriteSources.class)
 public interface SpriteSourceTypesAccess {
 

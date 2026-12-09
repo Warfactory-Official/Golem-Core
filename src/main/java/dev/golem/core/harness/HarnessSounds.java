@@ -119,7 +119,13 @@ final class HarnessSounds {
     }
 
     private static final class Listener implements SoundEventListener {
-        //? if >=1.21 {
+        //? if >=26.4 {
+        /*@Override
+        public void onPlaySound(SoundInstance sound, WeighedSoundEvents accessor, float range, boolean engineLoaded) {
+            // an unloaded engine reports sounds it never starts
+            if (engineLoaded) record(sound);
+        }
+        *///?} elif >=1.21 {
         @Override
         public void onPlaySound(SoundInstance sound, WeighedSoundEvents accessor, float range) {
             record(sound);
