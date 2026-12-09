@@ -30,9 +30,16 @@ Each release has a `## <version>` section; the release workflow uploads only the
   corners, vanilla's own text layout and glyph bitmaps, its lightmap factor before 26.2 and its depth steps before
   1.21.11. Text on a sheet no glyph render type named goes through vanilla. `Batch.texture` is `GuiDraw.blitUv`: before
   1.21.11 it joins the batch, up to seven textures and font sheets a batch, drawn as vanilla's blit pixel for pixel;
-  from 1.21.11 it ends the batch and is vanilla's, and a batch holds one font sheet. 2000 a frame on 1.21.1: shapes and
-  fills from about 6 ms to 0.3 ms, text from 24 ms to 4 ms. `GuiShapes.batches()` counts them.
-- `TextQuads.visit`: text's vertices as vanilla writes them, with their sheet and, before 1.21.11, depth.
+  from 1.21.11 it ends the batch and is vanilla's, and a batch holds one font sheet. Recording allocates nothing: vertex
+  arrays pass from batch to batch, and before 1.21.11 a batch writes straight into a pooled vertex buffer of its own
+  with vanilla's one-call vertex write. 2000 a frame on 1.21.1: shapes and fills from about 6 ms to 0.2 ms, text from
+  24 ms to 1.2 ms. `GuiShapes.batches()` counts them.
+- `TextQuads.visit`: text's vertices as vanilla writes them, with their sheet and, before 1.21.11, depth. GUI text
+  (`flat`, and every batch) is replayed from a cache of each glyph's quads as vanilla laid it out at the origin and of
+  each colour channel as vanilla tinted it, rather than laid out by vanilla's font each time; text with effects, a
+  shadow colour or coordinates off the 64ths grid, and text on unknown sheets, still goes through vanilla. After each
+  font reload test strings are laid out both ways and any difference turns replay off with a warning.
+  `TextQuads.replayed()` counts replayed texts.
 - `GolemNetwork.sendToTracking(Entity, ...)` and `GameTestHelpers.copyPersistentData(Entity, Entity)`.
 - `Menus.typeWithTag` and `openWithTag`: a menu opened with a `CompoundTag` of opening data on every loader.
 - `Tags.parse`: one SNBT value across 1.21.5's `TagParser` rewrite.

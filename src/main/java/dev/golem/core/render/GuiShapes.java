@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.golem.core.Ids;
 import dev.golem.core.gui.GuiDraw;
 import dev.golem.core.gui.GuiPipelines;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -35,8 +36,10 @@ import net.minecraft.resources.Identifier;
 /*import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
+//? if >=1.21 {
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+//?}
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -153,10 +156,32 @@ public final class GuiShapes {
         /** Per vertex: x, y, z, u, v and the normal as float bits, then colour, overlay and light. */
         private static final int STRIDE = 11;
         private static final int[] NONE = new int[0];
+        /** Vertex arrays of ended batches, grown to what earlier frames needed, so recording allocates nothing. */
+        private static final ArrayDeque<int[]> SPARE = new ArrayDeque<>();
+        private static final int SPARES = 4;
+        //? if <1.21.11 {
+        /*/^* Vertex buffers of ended batches; a batch writes its own, so it never waits on the shared tesselator. ^/
+        //? if >=1.21 {
+        private static final ArrayDeque<ByteBufferBuilder> SPARE_BUFFERS = new ArrayDeque<>();
+        //?} else {
+        /^private static final ArrayDeque<BufferBuilder> SPARE_BUFFERS = new ArrayDeque<>();
+        ^///?}
+        *///?}
+        /** One text's vertices (x, y, z, u, v), colours and per-quad sheets, held until every sheet is known. */
+        private static float[] glyphs = new float[5 * 256];
+        private static int[] glyphColors = new int[256];
+        private static String[] glyphSheets = new String[64];
+        private static boolean[] glyphReds = new boolean[64];
 
         private final GuiGraphicsExtractor graphics;
         private int[] data = NONE;
         private int vertices;
+        //? if <1.21.11 {
+        /*private @Nullable BufferBuilder builder;
+        //? if >=1.21 {
+        private @Nullable ByteBufferBuilder memory;
+        //?}
+        *///?}
         private float minX, minY, maxX, maxY;
         private float cx, cy, cos, sin, normal, shape;
         private int overlay, light;
@@ -166,14 +191,12 @@ public final class GuiShapes {
         private int slotCount;
         private final Vector2f planar = new Vector2f();
         private final Vector3f spatial = new Vector3f();
-        /** One text's vertices (x, y, z, u, v), colours and per-quad sheets, held until every sheet is known. */
-        private float[] glyphs = new float[5 * 64];
-        private int[] glyphColors = new int[64];
-        private String[] glyphSheets = new String[16];
-        private boolean[] glyphReds = new boolean[16];
         private int glyphVertices;
         private boolean unknownSheet;
-        private final TextQuads.Sink glyphSink = this::glyph;
+        private final TextQuads.Sink glyphSink = this::glyph, replaySink = this::replayed;
+        /** The sheet replayed text last used and its slot code, until the batch ends. */
+        private @Nullable String replaySheet;
+        private float replaySlot;
 
         private Batch(GuiGraphicsExtractor graphics) {
             this.graphics = graphics;
@@ -244,9 +267,14 @@ public final class GuiShapes {
          * A sheet takes a texture slot; a sheet no glyph render type named sends the text through vanilla.
          */
         public Batch text(Font font, FormattedCharSequence text, int x, int y, int argb, boolean shadow) {
+            int color = GuiDraw.textColor(argb);
+            if (TextGlyphs.replay(font, text, x, y, color, shadow, replaySink)) {
+                DRAWS.incrementAndGet();
+                return this;
+            }
             glyphVertices = 0;
             unknownSheet = false;
-            TextQuads.visit(font, text, x, y, GuiDraw.textColor(argb), shadow, true, glyphSink);
+            TextQuads.vanilla(font, text, x, y, color, shadow, true, glyphSink);
             if (unknownSheet) {
                 end();
                 GuiDraw.text(graphics, font, text, x, y, argb, shadow);
@@ -299,6 +327,16 @@ public final class GuiShapes {
             return slotCount++;
         }
 
+        /** A replayed vertex, straight into the batch: replay only sends text whose every sheet is known. */
+        private void replayed(@Nullable String texture, boolean intensity, float x, float y, float z, float u, float v,
+                              int argb) {
+            if (!texture.equals(replaySheet)) {
+                replaySlot = slotCode(slot(texture, true));
+                replaySheet = texture;
+            }
+            put(x, y, z, u, v, argb, 0, PanelQuads.FULL_BRIGHT, replaySlot, intensity ? 1F : 0F, GLYPH);
+        }
+
         private void glyph(@Nullable String texture, boolean intensity, float x, float y, float z, float u, float v,
                            int argb) {
             if (texture == null) {
@@ -324,7 +362,10 @@ public final class GuiShapes {
 
         /** Draws what was recorded, in order, and empties the batch. */
         public void end() {
-            if (vertices == 0) return;
+            if (vertices == 0) {
+                release();
+                return;
+            }
             BATCHES.incrementAndGet();
             //? if >=1.21.11 {
             //? if neoforge {
@@ -367,20 +408,28 @@ public final class GuiShapes {
             RenderSystem.defaultBlendFunc();
             RenderSystem.enableDepthTest();
             //? if >=1.21 {
-            BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.ENTITY);
-            emit(builder, data, vertices);
             BufferUploader.drawWithShader(builder.buildOrThrow());
+            if (SPARE_BUFFERS.size() < SPARES) SPARE_BUFFERS.push(memory);
+            else memory.close();
+            memory = null;
             //?} else {
-            /^BufferBuilder builder = Tesselator.getInstance().getBuilder();
-            builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.ENTITY);
-            emit(builder, data, vertices);
-            BufferUploader.drawWithShader(builder.end());
+            /^BufferUploader.drawWithShader(builder.end());
+            if (SPARE_BUFFERS.size() < SPARES) SPARE_BUFFERS.push(builder);
             ^///?}
+            builder = null;
             RenderSystem.disableBlend();
             if (glyphs) Minecraft.getInstance().gameRenderer.lightTexture().turnOffLightLayer();
             *///?}
             vertices = 0;
             slotCount = 0;
+            replaySheet = null;
+            release();
+        }
+
+        /** Hands the vertex array back for the next batch; nothing reads it once the batch has ended. */
+        private void release() {
+            if (data != NONE && SPARE.size() < SPARES) SPARE.push(data);
+            data = NONE;
         }
 
         /** Starts a shape around {@code (cx, cy)}, turned by the angle with this cosine and sine. */
@@ -423,11 +472,7 @@ public final class GuiShapes {
                          float ny, float nz) {
             //? if >=1.21.11 {
             graphics.pose().transformPosition(x, y, planar);
-            float px = planar.x, py = planar.y, pz = 0F;
-            //?} else {
-            /*graphics.pose().last().pose().transformPosition(x, y, z, spatial);
-            float px = spatial.x, py = spatial.y, pz = spatial.z;
-            *///?}
+            float px = planar.x, py = planar.y;
             if (vertices == 0) {
                 minX = maxX = px;
                 minY = maxY = py;
@@ -438,12 +483,13 @@ public final class GuiShapes {
                 maxY = Math.max(maxY, py);
             }
             if ((vertices + 1) * STRIDE > data.length) {
-                data = Arrays.copyOf(data, Math.max(STRIDE * 64, data.length * 2));
+                if (data == NONE && !SPARE.isEmpty()) data = SPARE.pop();
+                else data = Arrays.copyOf(data, Math.max(STRIDE * 64, data.length * 2));
             }
             int i = vertices++ * STRIDE;
             data[i] = Float.floatToRawIntBits(px);
             data[i + 1] = Float.floatToRawIntBits(py);
-            data[i + 2] = Float.floatToRawIntBits(pz);
+            data[i + 2] = 0;
             data[i + 3] = Float.floatToRawIntBits(u);
             data[i + 4] = Float.floatToRawIntBits(v);
             data[i + 5] = Float.floatToRawIntBits(nx);
@@ -452,7 +498,31 @@ public final class GuiShapes {
             data[i + 8] = color;
             data[i + 9] = overlay;
             data[i + 10] = light;
+            //?} else {
+            /*graphics.pose().last().pose().transformPosition(x, y, z, spatial);
+            if (builder == null) start();
+            vertices++;
+            //? if >=1.21 {
+            builder.addVertex(spatial.x, spatial.y, spatial.z, color, u, v, overlay, light, nx, ny, nz);
+            //?} else {
+            /^builder.vertex(spatial.x, spatial.y, spatial.z, (color >> 16 & 0xFF) / 255F, (color >> 8 & 0xFF) / 255F,
+                    (color & 0xFF) / 255F, (color >>> 24) / 255F, u, v, overlay, light, nx, ny, nz);
+            ^///?}
+            *///?}
         }
+
+        //? if <1.21.11 {
+        /*/^* Opens the batch's own vertex buffer, which keeps the memory earlier batches grew. ^/
+        private void start() {
+            //? if >=1.21 {
+            memory = SPARE_BUFFERS.isEmpty() ? new ByteBufferBuilder(256 * 36) : SPARE_BUFFERS.pop();
+            builder = new BufferBuilder(memory, VertexFormat.Mode.QUADS, DefaultVertexFormat.ENTITY);
+            //?} else {
+            /^builder = SPARE_BUFFERS.isEmpty() ? new BufferBuilder(256 * 36) : SPARE_BUFFERS.pop();
+            builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.ENTITY);
+            ^///?}
+        }
+        *///?}
     }
 
     /** A texture slot as Normal.x carries it: over 16, half a step up so the stored byte floors to the slot. */
@@ -460,6 +530,7 @@ public final class GuiShapes {
         return (slot + 0.5F) / 16F;
     }
 
+    //? if >=1.21.11 {
     /** Writes a batch's vertices, whose positions have been through the pose already. */
     private static void emit(VertexConsumer consumer, int[] data, int vertices) {
         for (int i = 0; i < vertices * Batch.STRIDE; i += Batch.STRIDE) {
@@ -468,15 +539,10 @@ public final class GuiShapes {
             float u = Float.intBitsToFloat(data[i + 3]), v = Float.intBitsToFloat(data[i + 4]);
             float nx = Float.intBitsToFloat(data[i + 5]), ny = Float.intBitsToFloat(data[i + 6]);
             float nz = Float.intBitsToFloat(data[i + 7]);
-            //? if >=1.21 {
-            consumer.addVertex(x, y, z).setColor(data[i + 8]).setUv(u, v).setOverlay(data[i + 9]).setLight(data[i + 10])
-                    .setNormal(nx, ny, nz);
-            //?} else {
-            /*consumer.vertex(x, y, z).color(data[i + 8]).uv(u, v).overlayCoords(data[i + 9]).uv2(data[i + 10])
-                    .normal(nx, ny, nz).endVertex();
-            *///?}
+            consumer.addVertex(x, y, z, data[i + 8], u, v, data[i + 9], data[i + 10], nx, ny, nz);
         }
     }
+    //?}
 
     /**
      * Depth-tested, unculled, unsorted and not writing depth, so shapes and the layers over them keep the order they

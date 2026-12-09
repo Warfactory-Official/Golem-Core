@@ -46,10 +46,16 @@ public final class TextQuads {
 
     /** Called by {@code MixinGlyphRenderTypes} for every glyph render type set vanilla makes. */
     public static void sheet(RenderType normal, RenderType seeThrough, RenderType polygonOffset, String texture, boolean intensity) {
+        TextGlyphs.forget();
         Sheet sheet = new Sheet(texture, intensity);
         SHEETS.put(normal, sheet);
         SHEETS.put(seeThrough, sheet);
         SHEETS.put(polygonOffset, sheet);
+    }
+
+    /** GUI texts replayed from cached glyphs rather than laid out by vanilla's font. */
+    public static long replayed() {
+        return TextGlyphs.replayed;
     }
 
     /** Quads whose sheet was unknown and so were left out; 0 unless a mod makes glyph render types of its own. */
@@ -81,9 +87,17 @@ public final class TextQuads {
      * Lays {@code text} out with vanilla's font and hands each vertex to {@code sink} in text space, in vanilla's
      * order. {@code flat} is the GUI's layout from 1.21.11, with no depth between a glyph and its shadow. Before
      * 1.21.11 text keeps vanilla's depth steps: the shadow at 0, the text 0.03 above it, effects 0.01 above their pass.
+     * GUI text is replayed from {@link TextGlyphs} where it can be, with the same vertices.
      */
     public static void visit(Font font, FormattedCharSequence text, float x, float y, int argb, boolean shadow,
                              boolean flat, Sink sink) {
+        if (flat && TextGlyphs.replay(font, text, x, y, argb, shadow, sink)) return;
+        vanilla(font, text, x, y, argb, shadow, flat, sink);
+    }
+
+    /** {@link #visit} through vanilla's font, always. */
+    static void vanilla(Font font, FormattedCharSequence text, float x, float y, int argb, boolean shadow,
+                        boolean flat, Sink sink) {
         Recorder recorder = new Recorder(sink);
         Matrix4f identity = new Matrix4f();
         //? if >=1.21.11 {
