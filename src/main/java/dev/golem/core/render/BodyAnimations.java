@@ -18,14 +18,41 @@ public final class BodyAnimations {
 
     private BodyAnimations() {}
 
-    private static Predicate<LivingEntity> animated = entity -> false;
-
-    public static void install(Predicate<LivingEntity> test) {
-        animated = test;
-    }
+    /** Any true answer: the entity's skeleton is posed by that mod. */
+    public static final Hook<Predicate<LivingEntity>> ANIMATED = Hook.notifying();
 
     public static boolean animates(LivingEntity entity) {
-        return animated.test(entity);
+        if (ANIMATED.isEmpty()) return false;
+        for (Predicate<LivingEntity> listener : ANIMATED) {
+            if (listener.test(entity)) return true;
+        }
+        return false;
+    }
+
+    /** A bone a worn model rides. {@link #CHEST}: the body above the waist, i.e. {@link #BODY} with its bend. */
+    public enum Bone { HEAD, BODY, CHEST, RIGHT_ARM, LEFT_ARM, RIGHT_LEG, LEFT_LEG }
+
+    @FunctionalInterface
+    public interface Frames {
+        /**
+         * The bone's frame in blocks, in the space the layer draws in: what {@code ModelPart.translateAndRotate}
+         * would apply, as the posing mod draws it (waist bend and its riders included); null defers.
+         */
+        @Nullable Matrix4fc frame(HumanoidPose pose, Bone bone);
+    }
+
+    /** The first non-null answer wins. */
+    public static final Hook<Frames> FRAMES = Hook.of(listeners -> (pose, bone) -> {
+        for (Frames listener : listeners) {
+            Matrix4fc frame = listener.frame(pose, bone);
+            if (frame != null) return frame;
+        }
+        return null;
+    });
+
+    /** The posing mod's frame for {@code bone}; null when none is registered or it defers (use the model part). */
+    public static @Nullable Matrix4fc frame(HumanoidPose pose, Bone bone) {
+        return FRAMES.isEmpty() ? null : FRAMES.invoker().frame(pose, bone);
     }
 
     /** A part that bends halfway along its vanilla cube: elbow, knee, waist. */
