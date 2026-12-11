@@ -99,7 +99,7 @@ public final class JadePlugin implements IWailaPlugin {
         }
     }
 
-    /** An empty energy view for a target with an energy gauge; null lets Jade's next provider answer. */
+    /** An empty energy view where the mod shows energy itself (a gauge, {@link BlockInfo#ownsEnergy}); null lets Jade's next provider answer. */
     static final class HideEnergy<D> implements
             //? if >=1.21 {
             IServerExtensionProvider<D>,
@@ -122,6 +122,7 @@ public final class JadePlugin implements IWailaPlugin {
         *///?}
 
         private static boolean hides(@Nullable Object target) {
+            if (BlockInfo.ownsEnergy(target)) return true;
             if (!BlockInfo.declaresGauges(target)) return false;
             for (Gauge gauge : BlockInfo.gaugesOf(target)) if (gauge.kind() == Gauge.Kind.ENERGY) return true;
             return false;

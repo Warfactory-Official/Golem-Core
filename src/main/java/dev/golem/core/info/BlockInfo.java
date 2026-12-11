@@ -6,6 +6,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import org.jspecify.annotations.Nullable;
@@ -27,6 +28,7 @@ public final class BlockInfo {
     private static final List<Source<?, Gauge>> GAUGES = new CopyOnWriteArrayList<>();
     private static final List<Source<?, Tank>> TANKS = new CopyOnWriteArrayList<>();
     private static final List<BiFunction<Level, BlockPos, @Nullable BlockPos>> REDIRECTS = new CopyOnWriteArrayList<>();
+    private static final List<Predicate<Object>> OWN_ENERGY = new CopyOnWriteArrayList<>();
 
     private BlockInfo() {}
 
@@ -43,6 +45,17 @@ public final class BlockInfo {
     /** Looks at another position instead, e.g. a multiblock's core for one of its cells; null keeps the position. */
     public static void redirect(BiFunction<Level, BlockPos, @Nullable BlockPos> resolver) {
         REDIRECTS.add(resolver);
+    }
+
+    /** Block entities of {@code type} whose energy the mod shows itself: the overlay drops its generic energy readout. */
+    public static <T> void ownEnergy(Class<T> type, Predicate<? super T> owns) {
+        OWN_ENERGY.add(target -> type.isInstance(target) && owns.test(type.cast(target)));
+    }
+
+    public static boolean ownsEnergy(@Nullable Object target) {
+        if (target == null) return false;
+        for (Predicate<Object> owns : OWN_ENERGY) if (owns.test(target)) return true;
+        return false;
     }
 
     public static boolean declaresGauges(@Nullable Object target) {
