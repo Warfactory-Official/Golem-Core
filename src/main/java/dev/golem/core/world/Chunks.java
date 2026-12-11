@@ -183,6 +183,14 @@ public final class Chunks {
         *///?}
     }
 
+    /** Runs queued chunk-system work on the server thread until none is left or {@code deadline} (nanoTime) passes. */
+    public static void runPending(ServerLevel level, long deadline) {
+        var cache = level.getChunkSource();
+        cache.runDistanceManagerUpdates();
+        boolean more = true;
+        while (more && System.nanoTime() < deadline) more = cache.pollTask();
+    }
+
     /**
      * Loads or generates a chunk on the calling server thread and returns it, blocking until it is a full
      * chunk. The synchronous fallback for a claim the chunk system does not answer.
