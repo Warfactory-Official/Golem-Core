@@ -80,6 +80,7 @@ public final class Harness {
         GolemCore.LOG.info("[harness] starting listener on 127.0.0.1:{}", port);
         HarnessLog.install();
         HarnessCommands.registerDefaults();
+        HarnessParticles.register();
         HarnessHooks.install(HarnessInput::keyHeld, HarnessInput::mouseHeld);
         Lifecycle.onServerStarted(HarnessPacing::serverStarted);
         ClientTicks.onEndTick(Harness::onTick);

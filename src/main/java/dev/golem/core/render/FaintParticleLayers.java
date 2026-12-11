@@ -99,6 +99,12 @@ final class FaintParticleLayers {
         }
     }
 
+    // Vanilla's item pickup particle (CUSTOM, drawn before every mod layer) draws an item entity whose render type
+    // unbinds the lightmap when it ends, so a later layer would sample black for that frame.
+    static void bindLightmap() {
+        Minecraft.getInstance().gameRenderer.lightTexture().turnOnLightLayer();
+    }
+
     static final ParticleRenderType TRANSLUCENT = layer(0);
     static final ParticleRenderType ADDITIVE = layer(1);
     static final ParticleRenderType FOGLESS_ADDITIVE = layer(2);
@@ -138,6 +144,7 @@ final class FaintParticleLayers {
                 }
                 RenderSystem.depthMask(false);
                 RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
+                bindLightmap();
                 blend(variant > 0);
             }
 

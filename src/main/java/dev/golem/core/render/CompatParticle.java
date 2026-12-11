@@ -85,6 +85,7 @@ public abstract class CompatParticle extends
                         net.minecraft.client.renderer.texture.TextureManager textureManager) {
                     RenderSystem.depthMask(false);
                     RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
+                    FaintParticleLayers.bindLightmap();
                     RenderSystem.enableBlend();
                     RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
                     return tesselator.begin(VertexFormat.Mode.QUADS,
@@ -96,6 +97,7 @@ public abstract class CompatParticle extends
                         net.minecraft.client.renderer.texture.TextureManager textureManager) {
                     RenderSystem.depthMask(false);
                     RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
+                    FaintParticleLayers.bindLightmap();
                     RenderSystem.enableBlend();
                     RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
                     buffer.begin(VertexFormat.Mode.QUADS,

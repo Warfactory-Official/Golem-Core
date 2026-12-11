@@ -96,7 +96,14 @@ public final class StaticMeshes {
     }
 
     private static boolean supports(Surface surface) {
-        return surface.blend() == Surface.Blend.CUTOUT || surface.blend() == Surface.Blend.CUTOUT_CULL;
+        Surface.Blend blend = surface.blend();
+        if (blend == Surface.Blend.CUTOUT || blend == Surface.Blend.CUTOUT_CULL) return true;
+        // Before 26.1 no-cull cutout (every GUI icon: the slot's Y flip) runs the culled program; its render type culls.
+        //? if <1.21.11 {
+        /*return blend == Surface.Blend.CUTOUT_NO_CULL;
+        *///?} else {
+        return false;
+        //?}
     }
 
     /**
