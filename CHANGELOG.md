@@ -87,6 +87,15 @@ Each release has a `## <version>` section; the release workflow uploads only the
 - `BodyAnimations.ANIMATED`: a mod reports that it poses an entity's skeleton; any true answer counts.
 - `BodyAnimations.FRAMES` and `frame(pose, bone)`: the posing mod's frame for a `Bone`, so worn models follow it. The
   first non-null answer wins; null falls back to the model part.
+- `BlockStorage.inSections`, `minY`, `maxY`: whether a column keeps its blocks in the level's chunk sections, and its
+  real height. Earth Platform's Earth world keeps them in its own cubes (y -16384 to 16383) behind 16-block chunks.
+- `PlayerRenderHooks.hide`: skips the whole player render (model, layers, name) while a condition holds (Fabric through
+  `MixinPlayerRenderHide`).
+- `Chunks.runPending`: runs queued chunk work on the server thread until none is left or a deadline passes, so a mod
+  never waits on one chunk with no time limit.
+- `BlockInfo.ownEnergy`: a mod names block entities whose energy it shows itself, and Jade drops its generic energy bar
+  there.
+- `ClientThread.run` and `ItemStacks.giveOrDrop`.
 - Snapshot builds of every node are published as `<mod.version>-SNAPSHOT` to repo.warfactory.co/snapshots.
 
 ### Changed
@@ -108,6 +117,15 @@ Each release has a `## <version>` section; the release workflow uploads only the
   `screen` query, so `clickWidget` finds them.
 - `Harvests.playerDestroy` replaces `afterBreak`: a tool that breaks blocks itself runs the block's own
   `playerDestroy`, so blocks that drop in `playerWillDestroy` (CC: Tweaked computers and turtles) no longer drop twice.
+- With Iris or Oculus installed but no shader pack on, gem machines and static meshes skipped frustum culling and drew
+  every machine off screen; they now step aside only while a pack is in use.
+- `CompatBlockEntity.remesh` crashed when a network mod (Krypton Hybrid) loaded block entity data off the client thread;
+  the re-mesh now runs on the client thread.
+- Before 26.1, mod particle layers drawn after vanilla's item pickup particle sampled a black lightmap for that frame
+  (faint particles such as radiation fog flashed dark); they bind the lightmap themselves.
+- Before 1.21.11, resident `StaticMeshes` refused no-cull cutout surfaces, so every 3D GUI icon (the slot's flip makes
+  it no-cull) was rebuilt and uploaded on the CPU each frame. An inventory of 36 machine and gun icons went from 82 to
+  about 700 fps on 1.20.1 Forge.
 
 ## 1.0.7
 
