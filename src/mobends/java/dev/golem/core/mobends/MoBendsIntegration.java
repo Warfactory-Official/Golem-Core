@@ -10,7 +10,7 @@ public final class MoBendsIntegration {
     private MoBendsIntegration() {}
 
     public static void setup() {
-        BodyAnimations.install(MoBendsAPI::isAnimated);
+        BodyAnimations.ANIMATED.register(MoBendsAPI::isAnimated);
         GolemCore.LOG.info("Mo' Bends present: humanoid layers follow its skeleton");
     }
 }
