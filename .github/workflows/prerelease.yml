@@ -29,6 +29,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    # Read by the snapshot step's condition; a step-level if cannot read secrets.
+    env:
+      WARFACTORY_MAVEN_USER: ${{ secrets.WARFACTORY_MAVEN_USER }}
+      WARFACTORY_MAVEN_TOKEN: ${{ secrets.WARFACTORY_MAVEN_TOKEN }}
     steps:
       - uses: actions/checkout@v7
 
@@ -51,14 +55,6 @@ jobs:
         env:
           CI: "false"
         run: bash ./gradlew chiseledBuild --no-daemon --stacktrace
-
-      # <mod.version>-SNAPSHOT of every node -> repo.warfactory.co/snapshots (gradle/mod/maven.gradle.kts).
-      - name: Publish snapshots
-        env:
-          CI: "false"
-          WARFACTORY_MAVEN_USER: ${{ secrets.WARFACTORY_MAVEN_USER }}
-          WARFACTORY_MAVEN_TOKEN: ${{ secrets.WARFACTORY_MAVEN_TOKEN }}
-        run: bash ./gradlew publish --no-daemon --stacktrace
 
       # Builds count from 1 for each mod.version: the next number follows the newest pre-release of the same version
       # (the last step keeps only the newest), so a version bump starts again at build 1.
@@ -113,3 +109,12 @@ jobs:
                 echo "Deleting pre-release $tag"
                 gh release delete "$tag" --repo "$REPO" --cleanup-tag --yes
               done
+
+      # <mod.version>-SNAPSHOT of every node to repo.warfactory.co/snapshots (gradle/mod/maven.gradle.kts). Last, skipped
+      # without credentials and never fatal, so the Maven host cannot hold back the pre-release.
+      - name: Publish snapshots
+        if: env.WARFACTORY_MAVEN_TOKEN != ''
+        continue-on-error: true
+        env:
+          CI: "false"
+        run: bash ./gradlew publish --no-daemon --stacktrace

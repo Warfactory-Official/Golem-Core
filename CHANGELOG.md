@@ -84,6 +84,15 @@ Each release has a `## <version>` section; the release workflow uploads only the
   viewer looks for one; a viewer that takes focus for its own search field takes it from the screen too.
   `CompatContainerScreen.containerLeft`/`containerTop`. Harness queries `jei_screens`, `rei_screens` and `emi_screens`
   report what each viewer computes for the open screen.
+- `BodyAnimations.ANIMATED`: a mod reports that it poses an entity's skeleton; any true answer counts.
+- `BodyAnimations.FRAMES` and `frame(pose, bone)`: the posing mod's frame for a `Bone`, so worn models follow it. The
+  first non-null answer wins; null falls back to the model part.
+- Snapshot builds of every node are published as `<mod.version>-SNAPSHOT` to repo.warfactory.co/snapshots.
+
+### Changed
+- `BodyAnimations.install(Predicate)` is replaced by `BodyAnimations.ANIMATED.register(...)`, so several mods can
+  answer.
+- Dev runs use GemRender 0.2.0.
 
 ### Fixed
 - NeoForge 1.21.11: an entity in a world fluid with lava or no physics moved twice per tick.

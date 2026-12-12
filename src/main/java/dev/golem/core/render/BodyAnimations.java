@@ -29,15 +29,12 @@ public final class BodyAnimations {
         return false;
     }
 
-    /** A bone a worn model rides. {@link #CHEST}: the body above the waist, i.e. {@link #BODY} with its bend. */
+    /** A bone a worn model rides; CHEST is the body above the waist bend. */
     public enum Bone { HEAD, BODY, CHEST, RIGHT_ARM, LEFT_ARM, RIGHT_LEG, LEFT_LEG }
 
     @FunctionalInterface
     public interface Frames {
-        /**
-         * The bone's frame in blocks, in the space the layer draws in: what {@code ModelPart.translateAndRotate}
-         * would apply, as the posing mod draws it (waist bend and its riders included); null defers.
-         */
+        /** What {@code ModelPart.translateAndRotate} would apply, in blocks, as the posing mod draws it; null defers. */
         @Nullable Matrix4fc frame(HumanoidPose pose, Bone bone);
     }
 
@@ -50,7 +47,6 @@ public final class BodyAnimations {
         return null;
     });
 
-    /** The posing mod's frame for {@code bone}; null when none is registered or it defers (use the model part). */
     public static @Nullable Matrix4fc frame(HumanoidPose pose, Bone bone) {
         return FRAMES.isEmpty() ? null : FRAMES.invoker().frame(pose, bone);
     }
