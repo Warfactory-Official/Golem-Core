@@ -10,6 +10,7 @@ import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuTextureView;
 import net.minecraft.client.renderer.RenderPipelines;
 //? if <26.3 {
 import net.minecraft.client.renderer.rendertype.OutputTarget;
@@ -102,12 +103,14 @@ public final class ScreenDistortion {
         RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(main.getColorTexture(),
                 scene.getColorTexture(), 0, 0, 0, 0, 0, main.width, main.height);
         RenderTarget layer = LAYER.target();
+        // a texture's first use uploads it, which 26.1 refuses inside an open render pass
+        GpuTextureView noiseView = TextureHandles.view(noise);
         ScreenEffects.fullscreen("Screen distortion", COMPOSITE, main.getColorTextureView(), ScreenEffects.wallClockSeconds(),
                 pass -> {
                     Passes.texture(pass, "Sampler0", layer.getColorTextureView(), ScreenEffects.linearClamp());
                     // noise_2 as 1.12 sampled it: repeat, nearest minification (the *3 lookup minifies along a
                     // 720-pixel axis), linear magnification
-                    Passes.texture(pass, "Sampler1", TextureHandles.view(noise), NoiseTextures.sampler());
+                    Passes.texture(pass, "Sampler1", noiseView, NoiseTextures.sampler());
                     // the main framebuffer texture is GL_NEAREST in 1.12
                     Passes.texture(pass, "Sampler2", scene.getColorTextureView(),
                             RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));

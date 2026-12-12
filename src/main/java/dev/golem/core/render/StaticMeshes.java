@@ -588,6 +588,9 @@ public final class StaticMeshes {
             net.minecraft.resources.Identifier texture = dev.golem.core.Ids.parse(surface.texture());
             com.mojang.blaze3d.textures.GpuSampler linear = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache()
                     .getClampToEdge(com.mojang.blaze3d.textures.FilterMode.LINEAR);
+            // a texture's first use uploads it, which 26.1 refuses inside an open render pass
+            com.mojang.blaze3d.textures.GpuTextureView textureView = TextureHandles.view(texture);
+            com.mojang.blaze3d.textures.GpuSampler textureSampler = TextureHandles.sampler(texture);
             try (com.mojang.blaze3d.systems.RenderPass pass = Passes.open(() -> "Golem static mesh", colorTexture, depthTexture)) {
                 Passes.pipeline(pass, pipeline);
                 Passes.renderTypeScissor(pass);
@@ -597,7 +600,7 @@ public final class StaticMeshes {
                 Passes.vertices(pass, mesh.buffer);
                 Passes.texture(pass, "Sampler1", minecraft.gameRenderer.overlayTexture().getTextureView(), linear);
                 Passes.texture(pass, "Sampler2", minecraft.gameRenderer.lightmap(), linear);
-                Passes.texture(pass, "Sampler0", TextureHandles.view(texture), TextureHandles.sampler(texture));
+                Passes.texture(pass, "Sampler0", textureView, textureSampler);
                 pass.setIndexBuffer(indexBuffer, indices.type());
                 Passes.drawIndexed(pass, 0, indexCount);
             }

@@ -112,11 +112,13 @@ public final class Fixtures {
         c.waitTicks(1);
         give(c, itemId, count);
         c.hotbar(1);
+        // the held stack reports its bare id; itemId may carry components or NBT
+        String id = itemId.replaceFirst("[\\[{].*$", "");
         long deadline = System.nanoTime() + 5_000_000_000L;
         JsonObject held;
         do {
             held = c.player().getAsJsonObject("main_hand");
-            if (!held.get("empty").getAsBoolean() && held.get("id").getAsString().equals(itemId)) return;
+            if (!held.get("empty").getAsBoolean() && held.get("id").getAsString().equals(id)) return;
             c.waitTicks(1);
         } while (System.nanoTime() < deadline);
         throw new AssertionError("Client did not select " + count + " x " + itemId + ": " + held);
