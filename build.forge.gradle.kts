@@ -276,6 +276,7 @@ publishing {
         }
     }
 }
+apply(from = rootProject.file("gradle/mod/maven.gradle.kts"))
 
 // The uploaded copy of this node's jar, without the test harness.
 apply(from = rootProject.file("gradle/release-jar.gradle.kts"))

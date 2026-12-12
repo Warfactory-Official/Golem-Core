@@ -393,6 +393,7 @@ publishing {
         }
     }
 }
+apply(from = rootProject.file("gradle/mod/maven.gradle.kts"))
 
 // Stonecutter rewrites the shared src/ tree in place for the active node. Both compilation and
 // resource processing must wait for that rewrite, or they consume the previous node's source state.

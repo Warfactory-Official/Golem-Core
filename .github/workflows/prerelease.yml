@@ -52,6 +52,14 @@ jobs:
           CI: "false"
         run: bash ./gradlew chiseledBuild --no-daemon --stacktrace
 
+      # <mod.version>-SNAPSHOT of every node -> repo.warfactory.co/snapshots (gradle/mod/maven.gradle.kts).
+      - name: Publish snapshots
+        env:
+          CI: "false"
+          WARFACTORY_MAVEN_USER: ${{ secrets.WARFACTORY_MAVEN_USER }}
+          WARFACTORY_MAVEN_TOKEN: ${{ secrets.WARFACTORY_MAVEN_TOKEN }}
+        run: bash ./gradlew publish --no-daemon --stacktrace
+
       # Builds count from 1 for each mod.version: the next number follows the newest pre-release of the same version
       # (the last step keeps only the newest), so a version bump starts again at build 1.
       - name: Build number
