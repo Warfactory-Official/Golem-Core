@@ -73,11 +73,9 @@ public final class TokenFluids {
                     types.register(spec.path(), () -> new TokenFluidType(spec));
             RegistryObject<Fluid> fluid = fluids.register(spec.path(), () -> new TokenFluid(type));
             *///?} else {
-            /*RegistryObject<Fluid> fluid = fluids.register(spec.path(), () -> {
-                TokenFluid created = new TokenFluid();
-                net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariantAttributes.register(created, attributes(spec));
-                return created;
-            });
+            /*var attributes = new FabricFluidAttributes(spec.descriptionId(), spec.fallbackName(),
+                    spec.temperatureKelvin(), spec.viscosity(), spec.gaseous());
+            RegistryObject<Fluid> fluid = fluids.register(spec.path(), () -> attributes.register(new TokenFluid()));
             *///?}
             out.put(spec.path(), fluid);
             synchronized (REGISTERED) {
@@ -114,33 +112,6 @@ public final class TokenFluids {
         if (!dev.golem.core.platform.Platform.isClient()) return;
         TokenFluidsClient.install();
     }
-
-    //? if fabric {
-    /*private static net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariantAttributeHandler attributes(Spec spec) {
-        return new net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariantAttributeHandler() {
-            @Override
-            public net.minecraft.network.chat.Component getName(net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant variant) {
-                return net.minecraft.network.chat.Component.translatableWithFallback(spec.descriptionId(), spec.fallbackName());
-            }
-
-            @Override
-            public int getTemperature(net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant variant) {
-                return spec.temperatureKelvin();
-            }
-
-            @Override
-            public int getViscosity(net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant variant,
-                                    net.minecraft.world.level.@org.jspecify.annotations.Nullable Level level) {
-                return spec.viscosity();
-            }
-
-            @Override
-            public boolean isLighterThanAir(net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant variant) {
-                return spec.gaseous();
-            }
-        };
-    }
-    *///?}
 
     //? if neoforge && <26.4 {
     /** The NeoForge half of a token fluid: name, physical properties; rendering is registered by the client. */

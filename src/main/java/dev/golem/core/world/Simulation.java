@@ -18,4 +18,22 @@ public final class Simulation {
         /*return true;
         *///?}
     }
+
+    /** Whether tick-rate control has frozen the level. Always false below 1.20.5. */
+    public static boolean frozen(net.minecraft.world.level.Level level) {
+        //? if >=1.20.5 {
+        return level.tickRateManager().isFrozen();
+        //?} else {
+        /*return false;
+        *///?}
+    }
+
+    /** Whether tick-rate control freezes this entity. Always false below 1.20.5. */
+    public static boolean entityFrozen(net.minecraft.world.level.Level level, net.minecraft.world.entity.Entity entity) {
+        //? if >=1.20.5 {
+        return level.tickRateManager().isEntityFrozen(entity);
+        //?} else {
+        /*return false;
+        *///?}
+    }
 }

@@ -36,10 +36,12 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -222,6 +224,12 @@ public abstract class ReiClientPlugin implements REIClientPlugin {
             public void addSmelting(ItemStack... stations) {
                 registry.addWorkstations(Rei.SMELTING, entries(stations));
             }
+        });
+        plugin.hiddenCategories(types -> {
+            Set<CategoryIdentifier<?>> hidden = new HashSet<>();
+            for (ViewerType<?> type : types) hidden.add(Rei.id(type));
+            registry.registerVisibilityPredicate(category -> hidden.contains(category.getCategoryIdentifier())
+                    ? dev.architectury.event.EventResult.interruptFalse() : dev.architectury.event.EventResult.pass());
         });
     }
 

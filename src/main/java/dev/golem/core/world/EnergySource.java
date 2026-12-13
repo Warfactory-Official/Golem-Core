@@ -23,6 +23,12 @@ public interface EnergySource {
     /** Binds one real face, or refuses it. Position-only sources retain their existing behavior. */
     default @Nullable EnergySource forFace(ServerLevel level, BlockPos pos, @Nullable Direction side) { return this; }
 
+    /**
+     * False once a face from {@link #forFace} no longer leads to its owner. The loader's handler then refuses for good:
+     * a capability cache holding it gets a new face only after the position's capabilities are invalidated.
+     */
+    default boolean valid() { return true; }
+
     /** Resolves the exact owner for one mutation; retained views may observe a new owner on the next call. */
     default @Nullable EnergySource forOperation(ServerLevel level, BlockPos pos) { return this; }
 

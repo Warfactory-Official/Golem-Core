@@ -17,6 +17,11 @@ import org.jspecify.annotations.Nullable;
  * A block's items on the loaders' item capability. Side-less, a read-only view for viewers such as hologram mods: it
  * cannot move or duplicate items. On a face, the hopper's rules for pipes and storage networks. Fabric's transfer API
  * already reads {@code Container} block entities and {@code WorldlyContainerHolder} blocks by itself.
+ *
+ * <p>On NeoForge and Forge a handler stays bound to the container its resolver gave. Every operation asks the resolver
+ * again, and once it answers a container that is not {@code equals} to that one (the machine retired, or its cell now
+ * leads elsewhere), the handler shows no slots and moves nothing, so a cache that holds it cannot reach a retired
+ * container.
  */
 public final class ItemExposure {
 
@@ -38,7 +43,8 @@ public final class ItemExposure {
                     event.registerBlock(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK,
                             (level, pos, state, be, side) -> {
                                 Container container = side == null ? contents.at(level, pos, state, be) : null;
-                                return container == null ? null : new View(container);
+                                return container == null ? null
+                                        : new Live(new Binding(level, pos.immutable(), contents, container), new View(container));
                             }, blocks);
                 });
         //?} elif neoforge {
@@ -50,7 +56,8 @@ public final class ItemExposure {
                     event.registerBlock(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK,
                             (level, pos, state, be, side) -> {
                                 Container container = side == null ? contents.at(level, pos, state, be) : null;
-                                return container == null ? null : new View(container);
+                                return container == null ? null
+                                        : new Live(new Binding(level, pos.immutable(), contents, container), new View(container));
                             }, blocks);
                 });
         *///?}
@@ -74,12 +81,15 @@ public final class ItemExposure {
                     event.registerBlock(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK,
                             (level, pos, state, be, side) -> {
                                 Container container = side == null ? null : automation.at(level, pos, state, be);
+                                if (container == null) return null;
+                                var binding = new Binding(level, pos.immutable(), automation, container);
                                 if (!(container instanceof net.minecraft.world.WorldlyContainer worldly)) {
-                                    return container == null ? null
-                                            : net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of(container);
+                                    return new Live(binding,
+                                            net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of(container));
                                 }
                                 var sided = new net.neoforged.neoforge.transfer.item.WorldlyContainerWrapper(worldly, side);
-                                return container == be ? sided : new FaceView(worldly, worldly.getSlotsForFace(side), sided);
+                                return new Live(binding, container == be ? sided
+                                        : new FaceView(worldly, worldly.getSlotsForFace(side), sided));
                             }, blocks);
                 });
         //?} elif neoforge {
@@ -91,20 +101,50 @@ public final class ItemExposure {
                     event.registerBlock(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK,
                             (level, pos, state, be, side) -> {
                                 Container container = side == null ? null : automation.at(level, pos, state, be);
+                                if (container == null) return null;
+                                var binding = new Binding(level, pos.immutable(), automation, container);
                                 if (!(container instanceof net.minecraft.world.WorldlyContainer worldly)) {
-                                    return container == null ? null : new net.neoforged.neoforge.items.wrapper.InvWrapper(container);
+                                    return new Live(binding, new net.neoforged.neoforge.items.wrapper.InvWrapper(container));
                                 }
                                 var sided = new net.neoforged.neoforge.items.wrapper.SidedInvWrapper(worldly, side);
-                                return container == be ? sided : new FaceView(worldly, worldly.getSlotsForFace(side), sided);
+                                return new Live(binding, container == be ? sided
+                                        : new FaceView(worldly, worldly.getSlotsForFace(side), sided));
                             }, blocks);
                 });
         *///?} elif forge {
-        /*net.minecraftforge.common.MinecraftForge.EVENT_BUS.addGenericListener(BlockEntity.class,
+        /*var key = dev.golem.core.platform.ForgeCapabilityKeys.next("items");
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addGenericListener(BlockEntity.class,
                 (net.minecraftforge.event.AttachCapabilitiesEvent<BlockEntity> event) -> {
                     BlockEntity be = event.getObject();
                     if (!carriers.test(be.getBlockState().getBlock())) return;
-                    event.addCapability(dev.golem.core.Ids.of("golemcore", "items"), new ForgeItems(be, automation));
+                    event.addCapability(key, new ForgeItems(be, automation,
+                            dev.golem.core.platform.ForgeIssuedCapabilities.attach(event)));
                 });
+        *///?}
+    }
+
+    /**
+     * Exposes {@code owner}'s container on every face and side-less for a block whose block entity hands its items to
+     * another block entity (stacked multiblock cells); a null owner hides the block. Forge-likes register both
+     * {@link #exposeContents} and {@link #exposeAutomation}, so call during mod construction there. Fabric registers
+     * its transfer lookup for the carrier blocks directly, so call after the block registry is filled.
+     */
+    public static void exposeOwner(Predicate<Block> carriers, ContentsAt owner) {
+        //? if forgelike {
+        exposeAutomation(carriers, owner);
+        exposeContents(carriers, owner);
+        //?} elif fabric {
+        /*Block[] blocks = net.minecraft.core.registries.BuiltInRegistries.BLOCK.stream().filter(carriers)
+                .toArray(Block[]::new);
+        if (blocks.length == 0) return;
+        net.fabricmc.fabric.api.transfer.v1.item.ItemStorage.SIDED.registerForBlocks((level, pos, state, be, side) -> {
+            Container container = owner.at(level, pos, state, be);
+            //? if >=26.1 {
+            return container == null ? null : net.fabricmc.fabric.api.transfer.v1.item.ContainerStorage.of(container, side);
+            //?} else {
+            /^return container == null ? null : net.fabricmc.fabric.api.transfer.v1.item.InventoryStorage.of(container, side);
+            ^///?}
+        }, blocks);
         *///?}
     }
 
@@ -202,8 +242,19 @@ public final class ItemExposure {
         *///?}
     }
 
+    //? if forgelike {
+    /** The container {@code resolver} answered at {@code pos}, live while it still answers an equal one. */
+    private record Binding(Level level, BlockPos pos, ContentsAt resolver, Container container) {
+        boolean live() {
+            return level.isLoaded(pos)
+                    && container.equals(resolver.at(level, pos, level.getBlockState(pos), level.getBlockEntity(pos)));
+        }
+    }
+    //?}
+
     //? if forge {
-    /*private record ForgeItems(BlockEntity be, ContentsAt automation)
+    /*private record ForgeItems(BlockEntity be, ContentsAt automation,
+                              dev.golem.core.platform.ForgeIssuedCapabilities issued)
             implements net.minecraftforge.common.capabilities.ICapabilityProvider {
 
         @Override
@@ -213,12 +264,42 @@ public final class ItemExposure {
                     || be.getLevel() == null) {
                 return net.minecraftforge.common.util.LazyOptional.empty();
             }
-            Container container = automation.at(be.getLevel(), be.getBlockPos(), be.getBlockState(), be);
-            if (container == null) return net.minecraftforge.common.util.LazyOptional.empty();
-            net.minecraftforge.items.IItemHandler handler = container instanceof net.minecraft.world.WorldlyContainer worldly
-                    ? new net.minecraftforge.items.wrapper.SidedInvWrapper(worldly, side)
-                    : new net.minecraftforge.items.wrapper.InvWrapper(container);
-            return net.minecraftforge.common.util.LazyOptional.of(() -> handler).cast();
+            return issued.get(side, (Live live) -> live.binding().live(), () -> {
+                Container container = automation.at(be.getLevel(), be.getBlockPos(), be.getBlockState(), be);
+                if (container == null) return null;
+                return new Live(new Binding(be.getLevel(), be.getBlockPos(), automation, container),
+                        container instanceof net.minecraft.world.WorldlyContainer worldly
+                                ? new net.minecraftforge.items.wrapper.SidedInvWrapper(worldly, side)
+                                : new net.minecraftforge.items.wrapper.InvWrapper(container));
+            });
+        }
+    }
+
+    private record Live(Binding binding, net.minecraftforge.items.IItemHandler delegate)
+            implements net.minecraftforge.items.IItemHandler {
+
+        @Override public int getSlots() { return binding.live() ? delegate.getSlots() : 0; }
+
+        @Override
+        public ItemStack getStackInSlot(int slot) {
+            return binding.live() ? delegate.getStackInSlot(slot) : ItemStack.EMPTY;
+        }
+
+        @Override
+        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            return binding.live() ? delegate.insertItem(slot, stack, simulate) : stack;
+        }
+
+        @Override
+        public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            return binding.live() ? delegate.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
+        }
+
+        @Override public int getSlotLimit(int slot) { return binding.live() ? delegate.getSlotLimit(slot) : 0; }
+
+        @Override
+        public boolean isItemValid(int slot, ItemStack stack) {
+            return binding.live() && delegate.isItemValid(slot, stack);
         }
     }
     *///?}
@@ -291,6 +372,54 @@ public final class ItemExposure {
     }
 
     //? if neoforge && >=1.21.11 {
+    private record Live(Binding binding,
+                        net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource> delegate)
+            implements net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource> {
+
+        @Override public int size() { return binding.live() ? delegate.size() : 0; }
+
+        @Override
+        public net.neoforged.neoforge.transfer.item.ItemResource getResource(int index) {
+            return binding.live() ? delegate.getResource(index) : net.neoforged.neoforge.transfer.item.ItemResource.EMPTY;
+        }
+
+        @Override public long getAmountAsLong(int index) { return binding.live() ? delegate.getAmountAsLong(index) : 0L; }
+
+        @Override
+        public long getCapacityAsLong(int index, net.neoforged.neoforge.transfer.item.ItemResource resource) {
+            return binding.live() ? delegate.getCapacityAsLong(index, resource) : 0L;
+        }
+
+        @Override
+        public boolean isValid(int index, net.neoforged.neoforge.transfer.item.ItemResource resource) {
+            return binding.live() && delegate.isValid(index, resource);
+        }
+
+        @Override
+        public int insert(int index, net.neoforged.neoforge.transfer.item.ItemResource resource, int amount,
+                          net.neoforged.neoforge.transfer.transaction.TransactionContext transaction) {
+            return binding.live() ? delegate.insert(index, resource, amount, transaction) : 0;
+        }
+
+        @Override
+        public int insert(net.neoforged.neoforge.transfer.item.ItemResource resource, int amount,
+                          net.neoforged.neoforge.transfer.transaction.TransactionContext transaction) {
+            return binding.live() ? delegate.insert(resource, amount, transaction) : 0;
+        }
+
+        @Override
+        public int extract(int index, net.neoforged.neoforge.transfer.item.ItemResource resource, int amount,
+                           net.neoforged.neoforge.transfer.transaction.TransactionContext transaction) {
+            return binding.live() ? delegate.extract(index, resource, amount, transaction) : 0;
+        }
+
+        @Override
+        public int extract(net.neoforged.neoforge.transfer.item.ItemResource resource, int amount,
+                           net.neoforged.neoforge.transfer.transaction.TransactionContext transaction) {
+            return binding.live() ? delegate.extract(resource, amount, transaction) : 0;
+        }
+    }
+
     private record View(Container container)
             implements net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource> {
 
@@ -374,7 +503,35 @@ public final class ItemExposure {
     //?}
 
     //? if neoforge && <1.21.11 {
-    /*private record View(Container container) implements net.neoforged.neoforge.items.IItemHandler {
+    /*private record Live(Binding binding, net.neoforged.neoforge.items.IItemHandler delegate)
+            implements net.neoforged.neoforge.items.IItemHandler {
+
+        @Override public int getSlots() { return binding.live() ? delegate.getSlots() : 0; }
+
+        @Override
+        public ItemStack getStackInSlot(int slot) {
+            return binding.live() ? delegate.getStackInSlot(slot) : ItemStack.EMPTY;
+        }
+
+        @Override
+        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            return binding.live() ? delegate.insertItem(slot, stack, simulate) : stack;
+        }
+
+        @Override
+        public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            return binding.live() ? delegate.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
+        }
+
+        @Override public int getSlotLimit(int slot) { return binding.live() ? delegate.getSlotLimit(slot) : 0; }
+
+        @Override
+        public boolean isItemValid(int slot, ItemStack stack) {
+            return binding.live() && delegate.isItemValid(slot, stack);
+        }
+    }
+
+    private record View(Container container) implements net.neoforged.neoforge.items.IItemHandler {
 
         @Override public int getSlots() { return container.getContainerSize(); }
 

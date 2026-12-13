@@ -4,6 +4,11 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.golem.core.GolemCore;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import org.jspecify.annotations.Nullable;
 
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
@@ -40,6 +45,27 @@ public final class ItemSprites {
     /** Forgets every texel mask, so a resource reload re-reads them. */
     public static void clear() {
         OPAQUE.clear();
+    }
+
+    /**
+     * The sprite an item's model uses for particles, or the item atlas's missing sprite for a model without layers.
+     * From 1.21.11 it is resolved through an {@code ItemStackRenderState}; below it through the baked model.
+     */
+    public static TextureAtlasSprite particle(ItemStack stack, @Nullable Level level, @Nullable LivingEntity owner) {
+        var mc = Minecraft.getInstance();
+        //? if >=26.1 {
+        var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
+        mc.getItemModelResolver().updateForTopItem(state, stack, net.minecraft.world.item.ItemDisplayContext.NONE, level, owner, 0);
+        var material = state.pickParticleMaterial(net.minecraft.util.RandomSource.create(0));
+        return material != null ? material.sprite()
+                : mc.getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.ITEMS).missingSprite();
+        //?} elif >=1.21.11 {
+        /*var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
+        mc.getItemModelResolver().updateForTopItem(state, stack, net.minecraft.world.item.ItemDisplayContext.NONE, level, owner, 0);
+        return state.pickParticleIcon(net.minecraft.util.RandomSource.create(0));
+        *///?} else {
+        /*return mc.getItemRenderer().getModel(stack, level, owner, 0).getParticleIcon();
+        *///?}
     }
 
     /** Draws {@code texture} as a generated item over the unit square of the pose's space. */

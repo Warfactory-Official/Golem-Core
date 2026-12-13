@@ -809,19 +809,48 @@ public final class ItemStacks {
         *///?}
     }
 
-    /** Whether {@code stack} may go into an item store: vanilla's shulker-box rule, and nothing that carries items. */
+    /**
+     * Items that hold other items without saying so through a component or the loader's item storage, such as other
+     * mods' backpacks and drawers.
+     */
+    public static final net.minecraft.tags.TagKey<net.minecraft.world.item.Item> NO_CONTAINER_NESTING =
+            net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
+                    Ids.of("golemcore", "no_container_nesting"));
+
+    /**
+     * Whether {@code stack} may go into an item store: vanilla's shulker-box rule (NeoForge's per-stack form), and nothing
+     * able to hold items: a bundle even when empty, a container component holding items (a block item's empty default,
+     * such as a chest's, still fits, as 1.7's crates took an empty chest), item storage the loader finds on the stack, or
+     * a member of {@link #NO_CONTAINER_NESTING}.
+     */
     public static boolean fitsInContainerItem(ItemStack stack) {
-        if (!stack.getItem().canFitInsideContainerItems()) return false;
+        //? if neoforge {
+        if (!stack.canFitInsideContainerItems()) return false;
+        //?} else {
+        /*if (!stack.getItem().canFitInsideContainerItems()) return false;
+        *///?}
+        if (stack.is(NO_CONTAINER_NESTING)) return false;
         //? if >=1.20.5 {
-        net.minecraft.world.item.component.BundleContents bundle =
-                stack.get(net.minecraft.core.component.DataComponents.BUNDLE_CONTENTS);
-        return (bundle == null || bundle.isEmpty())
-                && stack.getOrDefault(net.minecraft.core.component.DataComponents.CONTAINER,
-                        net.minecraft.world.item.component.ItemContainerContents.EMPTY)
-                        .equals(net.minecraft.world.item.component.ItemContainerContents.EMPTY);
+        if (stack.has(DataComponents.BUNDLE_CONTENTS) || !stack.getOrDefault(DataComponents.CONTAINER,
+                net.minecraft.world.item.component.ItemContainerContents.EMPTY)
+                .equals(net.minecraft.world.item.component.ItemContainerContents.EMPTY)) return false;
         //?} else {
         /*net.minecraft.nbt.CompoundTag tag = stack.getTag();
-        return tag == null || !tag.contains("Items", 9) && !legacyCarriedData(stack).contains("Items", 9);
+        if (tag != null && (tag.contains("Items", 9) || legacyCarriedData(stack).contains("Items", 9))) return false;
+        *///?}
+        //? if fabric && >=1.21 {
+        /*return net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext.withConstant(stack)
+                .find(net.fabricmc.fabric.api.transfer.v1.item.ItemStorage.ITEM) == null;
+        *///?} elif fabric {
+        /*// Fabric API offers no item storage on an item stack before 1.21.
+        return true;
+        *///?} elif neoforge && >=1.21.11 {
+        return stack.isEmpty() || stack.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Item.ITEM,
+                net.neoforged.neoforge.transfer.access.ItemAccess.forStack(stack)) == null;
+        //?} elif neoforge {
+        /*return stack.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.ITEM) == null;
+        *///?} else {
+        /*return !stack.getCapability(net.minecraftforge.common.capabilities.ForgeCapabilities.ITEM_HANDLER).isPresent();
         *///?}
     }
 

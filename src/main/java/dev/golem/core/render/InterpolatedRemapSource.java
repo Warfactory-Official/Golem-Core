@@ -17,7 +17,6 @@ import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.atlas.SpriteResourceLoader;
 import net.minecraft.client.renderer.texture.atlas.SpriteSource;
 import net.minecraft.client.renderer.texture.atlas.sources.LazyLoadedImage;
-import net.minecraft.client.resources.metadata.animation.FrameSize;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 /**
@@ -47,7 +46,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
  * <p>Metadata on the source texture is not carried over. A remapped sprite is a still frame, as it is
  * for vanilla's own palette source.
  */
-public final class InterpolatedRemapSource implements SpriteSource {
+public final class InterpolatedRemapSource extends CompatSpriteSource {
 
     /** The id a resource pack names this source by. */
     public static final String TYPE_NAMESPACE = GolemCore.MOD_ID;
@@ -86,6 +85,7 @@ public final class InterpolatedRemapSource implements SpriteSource {
     private final Map<String, Band> permutations;
 
     InterpolatedRemapSource(List<String> textures, String separator, Band band, Map<String, Band> permutations) {
+        super(Sprites.remapSourceType());
         this.textures = List.copyOf(textures);
         this.separator = separator;
         this.band = band;
@@ -133,18 +133,6 @@ public final class InterpolatedRemapSource implements SpriteSource {
         }
     }
 
-    //? if >=1.21.11 {
-    @Override
-    public MapCodec<? extends SpriteSource> codec() {
-        return CODEC;
-    }
-    //?} else {
-    /*@Override
-    public net.minecraft.client.renderer.texture.atlas.SpriteSourceType type() {
-        return Sprites.remapSourceType();
-    }
-    *///?}
-
     /**
      * One recoloured sprite, produced when the stitcher asks for it. The shared source image is
      * reference counted: every permutation releases it once, and the last release frees it.
@@ -184,15 +172,7 @@ public final class InterpolatedRemapSource implements SpriteSource {
                 //?} else {
                 /*var mapped = image.get().mappedCopy(ramp.abgrOperator());
                 *///?}
-                //? if >=1.21.11 {
-                return new SpriteContents(Ids.parse(id), new FrameSize(mapped.getWidth(), mapped.getHeight()), mapped);
-                //?} elif >=1.21 {
-                /*return new SpriteContents(Ids.parse(id), new FrameSize(mapped.getWidth(), mapped.getHeight()), mapped,
-                        net.minecraft.server.packs.resources.ResourceMetadata.EMPTY);
-                *///?} else {
-                /*return new SpriteContents(Ids.parse(id), new FrameSize(mapped.getWidth(), mapped.getHeight()), mapped,
-                        net.minecraft.client.resources.metadata.animation.AnimationMetadataSection.EMPTY);
-                *///?}
+                return CompatSpriteSource.contents(Ids.parse(id), mapped);
             } catch (Exception e) {
                 GolemCore.LOG.error("Unable to remap {}", id, e);
                 return MissingTextureAtlasSprite.create();

@@ -217,6 +217,38 @@ public final class Effects {
         *///?}
     }
 
+    /** The slowness effect: {@code SLOWNESS} on 1.21.2 and later, {@code MOVEMENT_SLOWDOWN} before. */
+    public static Object slowness() {
+        //? if >=1.21.2 {
+        return net.minecraft.world.effect.MobEffects.SLOWNESS;
+        //?} else {
+        /*return net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN;
+        *///?}
+    }
+
+    /** The translation key of an effect typed loosely like {@link #slowness()}. */
+    public static String descriptionId(Object effect) {
+        //? if >=1.21 {
+        return ((net.minecraft.core.Holder<MobEffect>) effect).value().getDescriptionId();
+        //?} else {
+        /*return ((MobEffect) effect).getDescriptionId();
+        *///?}
+    }
+
+    /** The effect type of an active instance, unwrapped from its holder where there is one. */
+    public static MobEffect effect(MobEffectInstance instance) {
+        //? if >=1.21 {
+        return instance.getEffect().value();
+        //?} else {
+        /*return instance.getEffect();
+        *///?}
+    }
+
+    /** Whether an active instance is of this concrete effect. */
+    public static boolean is(MobEffectInstance instance, MobEffect effect) {
+        return effect(instance) == effect;
+    }
+
     /** Whether an active effect is harmful. Mirrors legacy {@code Potion.isBadEffect}. */
     public static boolean isHarmful(MobEffectInstance instance) {
         //? if >=1.21 {

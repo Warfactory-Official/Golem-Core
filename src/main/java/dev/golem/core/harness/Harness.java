@@ -12,6 +12,8 @@ import net.neoforged.neoforge.common.NeoForge;
 //?} else if forge {
 /*import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+*///?} else {
+/*import dev.golem.core.client.Frames;
 *///?}
 
 /**
@@ -90,11 +92,13 @@ public final class Harness {
         /*MinecraftForge.EVENT_BUS.addListener((TickEvent.RenderTickEvent event) -> {
             if (event.phase == TickEvent.Phase.END) completedFrame();
         });
+        *///?} else {
+        /*Frames.onAfterRender(Harness::completedFrame);
         *///?}
         HarnessServer.start(port);
     }
 
-    /** Development render hook after world, HUD and screen drawing. */
+    /** Development render hook after world, HUD and screen drawing and the post passes. */
     public static void completedFrame() {
         HarnessScreenshot.completedFrame();
     }

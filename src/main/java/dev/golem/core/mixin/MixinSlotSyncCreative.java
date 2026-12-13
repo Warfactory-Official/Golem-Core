@@ -18,8 +18,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * client then writes back as a real item. Before 26.1 vanilla left the copy alone and sent the slot back whenever it
  * differed; forgetting it on every node sends it back always, which is that behaviour without the race.
  *
+ * <p>The same handler is where {@link SlotSync#onCreativeWrite} listeners see the written stack, at the one place it is
+ * read from the packet.
+ *
  * <p>Why a mixin: (1) vanilla has no hook in the creative slot handler; (2) neither loader raises an event for it;
- * (3) widening does not help, the copy is recorded inside the handler. One call before the handler's broadcast.
+ * (3) widening does not help, the copy is recorded inside the handler. One call before the handler's broadcast and one
+ * before the packet's stack is read.
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class MixinSlotSyncCreative {
@@ -34,6 +38,20 @@ public abstract class MixinSlotSyncCreative {
         SlotSync.forget(player.inventoryMenu, packet.slotNum());
         //?} else {
         /*SlotSync.forget(player.inventoryMenu, packet.getSlotNum());
+        *///?}
+    }
+
+    @Inject(method = "handleSetCreativeModeSlot", at = @At(value = "INVOKE",
+            //? if >=1.20.5 {
+            target = "Lnet/minecraft/network/protocol/game/ServerboundSetCreativeModeSlotPacket;itemStack()Lnet/minecraft/world/item/ItemStack;"))
+            //?} else {
+            /*target = "Lnet/minecraft/network/protocol/game/ServerboundSetCreativeModeSlotPacket;getItem()Lnet/minecraft/world/item/ItemStack;"))
+            *///?}
+    private void golem$creativeWrite(ServerboundSetCreativeModeSlotPacket packet, CallbackInfo ci) {
+        //? if >=1.20.5 {
+        SlotSync.creativeWrite(player, packet.itemStack());
+        //?} else {
+        /*SlotSync.creativeWrite(player, packet.getItem());
         *///?}
     }
 }

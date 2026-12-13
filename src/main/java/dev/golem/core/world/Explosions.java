@@ -92,6 +92,36 @@ public final class Explosions {
         *///?}
     }
 
+    /**
+     * An explosion reaching one block: the block's own hook first, then vanilla's removal with the drops handed to
+     * {@code drops}. 26.1 and 1.21 route this through {@code BlockState.onExplosionHit}; Forge 1.20.1 through
+     * {@code onBlockExploded}; Fabric 1.20.1 has no per-block hook, so the removal is spelled out.
+     *
+     * <p>Before 1.21 vanilla has no drop consumer: the drops are read from the state before it goes, and a
+     * {@link CompatBlock} that owns its removal receives the call without any.
+     */
+    public static void hitBlock(ServerLevel level, BlockPos pos, BlockState state, Explosion explosion,
+                                java.util.function.BiConsumer<net.minecraft.world.item.ItemStack, BlockPos> drops) {
+        //? if >=1.21 {
+        state.onExplosionHit(level, pos, explosion, drops);
+        //?} else {
+        /*if (state.getBlock() instanceof CompatBlock compat) {
+            compat.forwardExplosionHit(state, level, pos, explosion, drops);
+            return;
+        }
+        if (state.getBlock().dropFromExplosion(explosion)) {
+            net.minecraft.world.level.block.Block.getDrops(state, level, pos, level.getBlockEntity(pos))
+                    .forEach(stack -> drops.accept(stack, pos));
+        }
+        //? if forge {
+        /^state.onBlockExploded(level, pos, explosion);
+        ^///?} else {
+        level.destroyBlock(pos, false);
+        state.getBlock().wasExploded(level, pos, explosion);
+        //?}
+        *///?}
+    }
+
     /** {@link Level#explode} without fire, with 1.7 damage. */
     public static void explode(Level level, @Nullable Entity source, double x, double y, double z, float radius,
                                Level.ExplosionInteraction interaction) {

@@ -80,6 +80,30 @@ public abstract class CompatEntity extends Entity {
     }
     *///?}
 
+    /**
+     * This entity's bounding box at {@code position}. 1.21.11 asks {@code makeBoundingBox(Vec3)}; older versions ask
+     * {@code makeBoundingBox()} and the box is built around {@link #position()}.
+     */
+    protected net.minecraft.world.phys.AABB compatBoundingBox(net.minecraft.world.phys.Vec3 position) {
+        //? if >=1.21.11 {
+        return super.makeBoundingBox(position);
+        //?} else {
+        /*return super.makeBoundingBox();
+        *///?}
+    }
+
+    //? if >=1.21.11 {
+    @Override
+    protected net.minecraft.world.phys.AABB makeBoundingBox(net.minecraft.world.phys.Vec3 position) {
+        return compatBoundingBox(position);
+    }
+    //?} else {
+    /*@Override
+    protected net.minecraft.world.phys.AABB makeBoundingBox() {
+        return compatBoundingBox(position());
+    }
+    *///?}
+
     /** Reads this entity's persisted state. */
     protected void loadData(DataIn in) {}
 

@@ -83,6 +83,19 @@ public final class Particles {
         minecraft.particleEngine.add(particle);
     }
 
+    /**
+     * Adds a vanilla particle option at a world position, hiding the minimal-density flag 1.21.2 added to
+     * {@code Level.addParticle}.
+     */
+    public static void add(Level level, ParticleOptions options, boolean force, double x, double y, double z,
+                           double motionX, double motionY, double motionZ) {
+        //? if >=1.21.2 {
+        level.addParticle(options, force, false, x, y, z, motionX, motionY, motionZ);
+        //?} else {
+        /*level.addParticle(options, force, x, y, z, motionX, motionY, motionZ);
+        *///?}
+    }
+
     /** Applies a particle tint across the particle-class hierarchy used by each era. */
     public static void color(Particle particle, float red, float green, float blue) {
         //? if >=1.21.11 {

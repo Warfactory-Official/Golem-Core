@@ -106,7 +106,7 @@ tasks.processResources {
         // Sounds.setCategoryGain: 1.21.11 added SoundEngine's per-category gain; older nodes get it from these.
         "sound_gain_mixins" to ", \"MixinLegacySoundGain\", \"SoundManagerAccess\"",
         "legacy_item_owner_mixins" to if (mcVersion.substringBefore('.').toInt() < 26)
-            ", \"MixinItemRenderer\"" else "",
+            ", \"MixinItemRenderer\", \"MixinItemModelShaper\"" else "",
         // EntityTicks: NeoForge's EntityTickEvent.Post has no Fabric or Forge counterpart.
         "entity_tick_mixins" to ", \"MixinEntityTicks\"",
         // Respawns: 1.20.1 picks the point in PlayerList.respawn, 1.21+ in ServerPlayer (MixinRespawnSelection).
@@ -124,17 +124,19 @@ tasks.processResources {
         // Gliders: the chest item's canElytraFly/elytraFlightTick (flight + server start) and the client start check.
         "glider_mixins" to ", \"MixinGliderFlight\", \"MixinGliderStart\"",
         "glider_client_mixins" to ", \"MixinGliderClientStart\"",
+        "slot_widget_mixins" to "",
         // SlotSync: from 26.1 the client echoes server slot pushes from the creative screen.
         "creative_echo_mixins" to "",
         "frame_start_mixins" to "",
         "offscreen_gui_mixins" to "",
+        // Equipment and client-load seams: 26.1 hooks EntityEquipment and the accept-player-load packet; older nodes hook Player.setItemSlot.
+        "event_mixins" to ", \"MixinEquipmentPlayerSlot\"",
         "world_effect_mixins" to "",
         // Dev-only, listed in the harness mixin config that releaseJar strips.
         "client_gametest_mixins" to "",
         "render_validation_mixins" to "",
-        // 1.21 paces the server through its tick-rate manager; only Fabric lacks a render-end event.
+        // 1.21 paces the server through its tick-rate manager.
         "harness_clock_mixins" to if (stonecutter.eval(mcVersion, "<1.21")) ", \"MixinHarnessServerClock\"" else "",
-        "harness_frame_mixins" to "",
         // Skies.Modifier: 26.1 appends environment-attribute layers; older nodes wrap the sky darkening and the
         // client colour getters (the mixin classes are empty stubs on the other era).
         "sky_mixins" to if (mcVersion.substringBefore('.').toInt() >= 26) ", \"MixinEnvironmentSkyLayers\"" else ", \"MixinLevelSkyDarken\"",
@@ -147,6 +149,8 @@ tasks.processResources {
     )
     inputs.properties(props)
     filesMatching(listOf("META-INF/mods.toml", "pack.mcmeta", "*.mixins.json")) { expand(props) }
+    // Below 1.21 the item tag folder is plural.
+    filesMatching("data/*/tags/item/**") { path = path.replace("/tags/item/", "/tags/items/") }
     // Golem Core's KubeJS plugin list names classes that exist only where the `kubejs` constant holds.
     if ((findProperty("deps.kubejs") as String?).isNullOrBlank()) exclude("kubejs.plugins.txt")
     exclude(
@@ -280,6 +284,14 @@ apply(from = rootProject.file("gradle/mod/maven.gradle.kts"))
 
 // The uploaded copy of this node's jar, without the test harness.
 apply(from = rootProject.file("gradle/release-jar.gradle.kts"))
+
+// Identical inputs give byte-identical archives (no entry timestamps, a fixed entry order), so a node rebuilt from
+// unchanged sources, from this checkout or any composite that includes it, leaves its jars as they were.
+tasks.withType<AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
 apply(from = rootProject.file("gradle/mod/mixin-validation.gradle.kts"))
 
 // Credits and links in the loader metadata, from the mod.* properties.

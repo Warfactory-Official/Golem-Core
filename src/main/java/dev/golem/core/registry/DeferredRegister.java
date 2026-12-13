@@ -364,10 +364,10 @@ public class DeferredRegister<T> {
             String id = namespace + ":" + name;
             //? if >=1.21.11 {
             return register(name, key -> Substitutions.resolve(Substitutions.BLOCK, id, factory)
-                    .apply(properties.apply(initial(name)).setId(key)));
+                    .apply(BlockProperties.created(key, properties.apply(initial(name)).setId(key))));
             //?} else {
             /*return register(name, key -> Substitutions.resolve(Substitutions.BLOCK, id, factory)
-                    .apply(properties.apply(initial(name))));
+                    .apply(BlockProperties.created(key, properties.apply(initial(name)))));
             *///?}
         }
 

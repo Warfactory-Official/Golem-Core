@@ -49,7 +49,8 @@ final class UnbakedModelBindings {
         public BakedModel bake(IGeometryBakingContext context, ModelBaker baker,
                                Function<Material, TextureAtlasSprite> sprites, ModelState state, ItemOverrides overrides) {
             if (model instanceof GroupedModel groups) {
-                var hint = context.getRenderTypeHint();
+                // A translucent grouped model is one whose render type is translucent.
+                var hint = groups.spec().options().translucent() ? Ids.parse("minecraft:translucent") : context.getRenderTypeHint();
                 var renderTypes = hint == null ? RenderTypeGroup.EMPTY : context.getRenderType(hint);
                 var builder = IModelBuilder.of(context.useAmbientOcclusion(), context.useBlockLight(), context.isGui3d(),
                         context.getTransforms(), overrides, sprites.apply(context.getMaterial("particle")), renderTypes);

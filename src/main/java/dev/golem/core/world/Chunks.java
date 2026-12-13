@@ -31,6 +31,30 @@ public final class Chunks {
                 net.minecraft.world.level.chunk.ChunkStatus.FULL, false);
         *///?}
     }
+    /**
+     * The chunk at the given coordinates at the earliest status ({@code EMPTY}), without loading or generating it;
+     * null when none is resident. {@code ChunkStatus} moved package in 1.21.
+     */
+    public static net.minecraft.world.level.chunk.@Nullable ChunkAccess anyStatus(LevelReader level, int chunkX,
+                                                                                  int chunkZ) {
+        //? if >=1.21 {
+        return level.getChunk(chunkX, chunkZ, net.minecraft.world.level.chunk.status.ChunkStatus.EMPTY, false);
+        //?} else {
+        /*return level.getChunk(chunkX, chunkZ, net.minecraft.world.level.chunk.ChunkStatus.EMPTY, false);
+        *///?}
+    }
+
+    /** Sets a block directly in a chunk; 26.1 dropped the {@code moved} flag that earlier versions take. */
+    public static void setBlockState(net.minecraft.world.level.chunk.ChunkAccess chunk,
+                                     net.minecraft.core.BlockPos pos,
+                                     net.minecraft.world.level.block.state.BlockState state) {
+        //? if >=1.21.11 {
+        chunk.setBlockState(pos, state);
+        //?} else {
+        /*chunk.setBlockState(pos, state, false);
+        *///?}
+    }
+
     /** The lowest buildable y of {@code level} (1.21.2 {@code getMinY}; earlier {@code getMinBuildHeight}). */
     public static int minY(LevelReader level) {
         //? if >=1.21.2 {

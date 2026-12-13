@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
 //? if >=1.21.11 {
 import dev.golem.core.GolemCore;
@@ -17,7 +18,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestInfo;
 import net.minecraft.gametest.framework.GameTestListener;
 import net.minecraft.gametest.framework.GameTestRunner;
-import net.minecraft.server.level.TicketType;
+import net.minecraft.world.level.TicketStorage;
 import net.minecraft.world.level.block.entity.TestInstanceBlockEntity;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 //?} else {
@@ -55,6 +56,18 @@ import it.unimi.dsi.fastutil.longs.LongSet;
 public final class TestChunks {
 
     private TestChunks() {}
+
+    /** Counts the native tickets of this type at or below the given numeric level without acquiring a ticket. */
+    //? if >=1.21.11 {
+    public static long countTickets(ServerLevel level, long chunk, TicketType type, int maxLevel) {
+        var tickets = level.getChunkSource().getDataStorage().computeIfAbsent(TicketStorage.TYPE).getTickets(chunk);
+    //?} else {
+    /*public static long countTickets(ServerLevel level, long chunk, TicketType<?> type, int maxLevel) {
+        var tickets = level.getChunkSource().chunkMap.getDistanceManager().tickets.get(chunk);
+        if (tickets == null) return 0;
+    *///?}
+        return tickets.stream().filter(ticket -> ticket.getType() == type && ticket.getTicketLevel() <= maxLevel).count();
+    }
 
     /** Blocks held around a test's structure at the least, whatever its padding. */
     static final int MARGIN = 16;

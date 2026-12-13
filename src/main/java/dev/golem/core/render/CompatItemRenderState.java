@@ -94,6 +94,23 @@ public final class CompatItemRenderState {
         displayContext = context;
     }
 
+    /**
+     * {@link #extract} for a copy of {@code stack} drawn with the item model {@code model} instead of its own
+     * (see {@link dev.golem.core.world.ItemModels#setModel}; below 1.21.2 the id names a registered item or a model
+     * loaded by {@link dev.golem.core.client.ClientRegistrations#standaloneItemModel}).
+     */
+    public void extractWithModel(@Nullable Level level, ItemStack stack, ItemDisplayContext context,
+                                 //? if >=1.21.11 {
+                                 net.minecraft.resources.Identifier model
+                                 //?} else {
+                                 /*net.minecraft.resources.ResourceLocation model
+                                 *///?}
+    ) {
+        var copy = stack.copy();
+        dev.golem.core.world.ItemModels.setModel(copy, model);
+        extract(level, copy, context);
+    }
+
     /** Vertical offset applied by a zero-age dropped-item renderer, including its initial bob. */
     public float droppedItemYOffset() {
         return droppedItemYOffset;

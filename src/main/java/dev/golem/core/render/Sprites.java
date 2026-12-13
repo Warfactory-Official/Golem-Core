@@ -2,6 +2,7 @@ package dev.golem.core.render;
 
 import dev.golem.core.GolemCore;
 import dev.golem.core.Ids;
+import com.mojang.serialization.MapCodec;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -64,7 +65,7 @@ public final class Sprites {
     }
 
     private static final Map<String, List<SpriteSource>> DECLARED = new ConcurrentHashMap<>();
-    private static volatile boolean installed;
+    private static volatile SourceType remapType;
 
     /** Starts a remap declaration for the given atlas. */
     public static Remap remap(Atlas atlas) {
@@ -78,11 +79,7 @@ public final class Sprites {
      * <p>Idempotent, and cheap enough to call from every client initialiser.
      */
     public static synchronized void install() {
-        if (installed) {
-            return;
-        }
-        installed = true;
-        registerRemapType();
+        remapSourceType();
     }
 
     /** The id a remap source is named by, in JSON and in the type registry. */
@@ -90,68 +87,114 @@ public final class Sprites {
         return InterpolatedRemapSource.TYPE_NAMESPACE + ":" + InterpolatedRemapSource.TYPE_PATH;
     }
 
+    /**
+     * A registered sprite source type. NeoForge hands the native type out from an event that fires after
+     * registration is requested, so the handle is created first and filled when the loader supplies it.
+     */
+    public static final class SourceType {
+
+        private final MapCodec<? extends SpriteSource> codec;
+        //? if <1.21.11 {
+        /*private volatile net.minecraft.client.renderer.texture.atlas.SpriteSourceType type;
+        *///?}
+
+        private SourceType(MapCodec<? extends SpriteSource> codec) {
+            this.codec = codec;
+        }
+
+        public MapCodec<? extends SpriteSource> codec() {
+            return codec;
+        }
+
+        //? if <1.21.11 {
+        /*/^* The native type a source instance names below 26.1, where the type object itself identifies the source. ^/
+        public net.minecraft.client.renderer.texture.atlas.SpriteSourceType type() {
+            return type;
+        }
+        *///?}
+    }
+
+    /**
+     * Registers a sprite source type so an atlas JSON naming {@code id} parses to {@code codec}. Call from
+     * client initialisation, before resources load; the NeoForge event that completes it fires on the mod bus.
+     *
+     * <p>NeoForge exposes an event; Fabric and Forge write the vanilla registry through an accessor. 26.4 keeps
+     * codecs in a client registry, 26.1 in an id mapper, 1.21 wraps a {@code MapCodec} in a {@code SpriteSourceType},
+     * and 1.20.1 wraps a plain {@code Codec}. Extend {@link CompatSpriteSource} with the returned handle to implement the source.
+     */
+    public static SourceType registerSourceType(String id, MapCodec<? extends SpriteSource> codec) {
+        var handle = new SourceType(codec);
+        register(id, handle);
+        return handle;
+    }
+
     //? if neoforge && >=26.4 {
-    /*private static void registerRemapType() {
+    /*private static void register(String id, SourceType handle) {
         dev.golem.core.platform.NeoForgeEntrypoint.modBus().addListener(
                 (net.neoforged.neoforge.registries.RegisterEvent event) -> event.register(
                         net.minecraft.client.core.registries.ClientRegistries.SPRITE_SOURCE_TYPE,
-                        Ids.parse(typeId()), () -> InterpolatedRemapSource.CODEC));
+                        Ids.parse(id), () -> handle.codec));
     }
     *///?} elif neoforge && >=1.21.11 {
-    private static void registerRemapType() {
+    private static void register(String id, SourceType handle) {
         dev.golem.core.platform.NeoForgeEntrypoint.modBus().addListener(
                 (net.neoforged.neoforge.client.event.RegisterSpriteSourcesEvent event) ->
-                        event.register(Ids.parse(typeId()), InterpolatedRemapSource.CODEC));
+                        event.register(Ids.parse(id), handle.codec));
     }
     //?}
 
     //? if neoforge && <1.21.11 {
-    /*private static void registerRemapType() {
+    /*private static void register(String id, SourceType handle) {
         dev.golem.core.platform.NeoForgeEntrypoint.modBus().addListener(
                 (net.neoforged.neoforge.client.event.RegisterSpriteSourceTypesEvent event) ->
-                        remapType = event.register(Ids.parse(typeId()), InterpolatedRemapSource.CODEC));
+                        handle.type = event.register(Ids.parse(id), handle.codec));
     }
     *///?}
 
     //? if fabric && >=26.4 {
-    /*private static void registerRemapType() {
+    /*private static void register(String id, SourceType handle) {
         net.minecraft.core.Registry.register(net.minecraft.client.core.registries.BuiltInClientRegistries.SPRITE_SOURCE_TYPE,
-                Ids.parse(typeId()), InterpolatedRemapSource.CODEC);
+                Ids.parse(id), handle.codec);
     }
     *///?} elif fabric && >=1.21.11 {
-    /*private static void registerRemapType() {
-        dev.golem.core.mixin.SpriteSourceTypesAccess.golem$idMapper()
-                .put(Ids.parse(typeId()), InterpolatedRemapSource.CODEC);
+    /*private static void register(String id, SourceType handle) {
+        dev.golem.core.mixin.SpriteSourceTypesAccess.golem$idMapper().put(Ids.parse(id), handle.codec);
     }
     *///?}
 
     //? if fabric && >=1.21 && <1.21.11 {
-    /*private static void registerRemapType() {
-        remapType = new net.minecraft.client.renderer.texture.atlas.SpriteSourceType(InterpolatedRemapSource.CODEC);
-        dev.golem.core.mixin.SpriteSourceTypesAccess.golem$types().put(Ids.parse(typeId()), remapType);
+    /*private static void register(String id, SourceType handle) {
+        handle.type = new net.minecraft.client.renderer.texture.atlas.SpriteSourceType(handle.codec);
+        dev.golem.core.mixin.SpriteSourceTypesAccess.golem$types().put(Ids.parse(id), handle.type);
     }
     *///?}
 
     //? if <1.21 {
-    /*private static void registerRemapType() {
-        // 1.20.1's SpriteSourceType holds a plain Codec; every version after it holds the MapCodec.
-        remapType = new net.minecraft.client.renderer.texture.atlas.SpriteSourceType(
-                InterpolatedRemapSource.CODEC.codec());
-        dev.golem.core.mixin.SpriteSourceTypesAccess.golem$types().put(Ids.parse(typeId()), remapType);
+    /*private static void register(String id, SourceType handle) {
+        handle.type = new net.minecraft.client.renderer.texture.atlas.SpriteSourceType(handle.codec.codec());
+        dev.golem.core.mixin.SpriteSourceTypesAccess.golem$types().put(Ids.parse(id), handle.type);
     }
     *///?}
 
-    //? if <1.21.11 {
-    /*private static volatile net.minecraft.client.renderer.texture.atlas.SpriteSourceType remapType;
-
-    /^* The registered type, which a source instance has to name on the versions that ask it to. ^/
-    static net.minecraft.client.renderer.texture.atlas.SpriteSourceType remapSourceType() {
+    /** Core's own remap type, registered on first use. */
+    static synchronized SourceType remapSourceType() {
         if (remapType == null) {
-            install();
+            remapType = registerSourceType(typeId(), InterpolatedRemapSource.CODEC);
         }
         return remapType;
     }
-    *///?}
+
+    /**
+     * Whether a sprite is animated: 1.21.11 answers directly; below it the ticker is only created for an
+     * animated sprite.
+     */
+    public static boolean animated(net.minecraft.client.renderer.texture.SpriteContents contents) {
+        //? if >=1.21.11 {
+        return contents.isAnimated();
+        //?} else {
+        /*return contents.createTicker() != null;
+        *///?}
+    }
 
     /**
      * The sources declared for an atlas, in declaration order. Called by Core's own atlas hook; a

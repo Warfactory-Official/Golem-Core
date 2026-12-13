@@ -1,7 +1,9 @@
 package dev.golem.core.fluid;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.function.IntFunction;
 import java.util.function.ToIntFunction;
@@ -19,20 +21,21 @@ import org.jspecify.annotations.Nullable;
  * run in {@link #commit}, and everything before it is arithmetic over the machine's own reads.
  *
  * <p>One staging per {@linkplain FluidMachine#owner owner}, shared by every face of it: two faces asked in one
- * transaction must not each be told the whole demand. A tank already holding a staged crossing of one fluid
- * cannot take another in the same transaction, because the commit routes by fluid.
+ * transaction must not each be told the whole demand. The commit routes by fluid, so a tank already holding a
+ * staged crossing of one fluid cannot take another in the same transaction, and no fluid is staged where the
+ * machine could also route another fluid's staged insert.
  */
 final class FluidStaging {
 
     private final long[] delta;
     private final @Nullable Fluid[] staged;
-    /** The face each tank's crossing was staged through, which commits it. */
-    private final @Nullable FluidMachine[] via;
+    private final List<Crossing> crossings = new ArrayList<>();
+
+    private record Crossing(FluidMachine face, int tank, Fluid fluid, long amount) {}
 
     FluidStaging(int tanks) {
         this.delta = new long[tanks];
         this.staged = new Fluid[tanks];
-        this.via = new FluidMachine[tanks];
     }
 
     /**
@@ -97,9 +100,23 @@ final class FluidStaging {
         return total;
     }
 
+    /**
+     * Whether a tank {@code fluid} reaches through {@code face} would also take another fluid's staged insert: the
+     * commit routes each by fluid alone, so whichever lands first can fill the room the other was promised.
+     */
+    private boolean contended(FluidMachine face, Fluid fluid) {
+        for (Crossing crossing : crossings) {
+            if (crossing.amount() <= 0L || crossing.fluid() == fluid) continue;
+            for (int i = 0; i < delta.length; i++) {
+                if (face.accepts(i, fluid) && crossing.face().accepts(i, crossing.fluid())) return true;
+            }
+        }
+        return false;
+    }
+
     /** mB of {@code fluid} {@code tank} would take now, staged crossings already deducted. */
     long insertable(FluidMachine face, int tank, Fluid fluid) {
-        if (!addressable(face, tank, fluid, true)) return 0L;
+        if (!addressable(face, tank, fluid, true) || contended(face, fluid)) return 0L;
         long room = face.capacity(tank) - face.amount(tank) - delta[tank];
         long demand = face.demand(fluid) - stagedFor(fluid, true);
         return Math.max(0L, Math.min(room, demand));
@@ -117,9 +134,7 @@ final class FluidStaging {
         if (maxMb <= 0L) return 0L;
         long accepted = Math.min(maxMb, insertable(face, tank, fluid));
         if (accepted <= 0L) return 0L;
-        delta[tank] += accepted;
-        staged[tank] = fluid;
-        via[tank] = face;
+        recordCrossing(face, tank, fluid, accepted);
         return accepted;
     }
 
@@ -127,10 +142,25 @@ final class FluidStaging {
         if (maxMb <= 0L) return 0L;
         long given = Math.min(maxMb, extractable(face, tank, fluid));
         if (given <= 0L) return 0L;
-        delta[tank] -= given;
-        staged[tank] = fluid;
-        via[tank] = face;
+        recordCrossing(face, tank, fluid, -given);
         return given;
+    }
+
+    private void recordCrossing(FluidMachine face, int tank, Fluid fluid, long amount) {
+        delta[tank] += amount;
+        staged[tank] = fluid;
+        // Preserve the crossing order when faces share a tank, including when its direction reverses.
+        int lastIndex = crossings.size() - 1;
+        if (lastIndex >= 0) {
+            Crossing last = crossings.get(lastIndex);
+            if (last.face() == face && last.tank() == tank) {
+                long combined = last.amount() + amount;
+                if (combined == 0L) crossings.remove(lastIndex);
+                else crossings.set(lastIndex, new Crossing(face, tank, fluid, combined));
+                return;
+            }
+        }
+        crossings.add(new Crossing(face, tank, fluid, amount));
     }
 
     /** Stages across every tank in order, as a sideless (non-indexed) insert does. */
@@ -146,46 +176,57 @@ final class FluidStaging {
         return moved;
     }
 
-    record Saved(long[] delta, @Nullable Fluid[] staged, @Nullable FluidMachine[] via) {}
+    record Saved(long[] delta, @Nullable Fluid[] staged, List<Crossing> crossings) {}
 
     Saved save() {
-        return new Saved(delta.clone(), staged.clone(), via.clone());
+        return new Saved(delta.clone(), staged.clone(), List.copyOf(crossings));
     }
 
     void restore(Saved saved) {
         System.arraycopy(saved.delta(), 0, delta, 0, delta.length);
         System.arraycopy(saved.staged(), 0, staged, 0, staged.length);
-        System.arraycopy(saved.via(), 0, via, 0, via.length);
+        crossings.clear();
+        crossings.addAll(saved.crossings());
     }
 
     /**
-     * Applies every staged crossing through the machine's own entry and exit points, then clears. Each figure
-     * was clamped against the reads the machine answers now, so a short commit means a gate moved
-     * mid-transaction, never an arithmetic slip.
+     * Applies the staged crossings in staging order, each through the machine's own entry or exit point on the face
+     * that staged it, then clears. Each figure was clamped against the reads the machine answers now, so a short
+     * commit means a gate moved mid-transaction, never an arithmetic slip. The peer's transaction is final here (no
+     * loader lets a commit callback abort it), so a face that retired after staging is skipped and the rest apply.
+     * A crossing leaves the staging as it is applied: a transfer started from inside an entry point (NeoForge lets a
+     * root commit open another root transaction) stages against what is still pending, and this loop applies it.
      */
     void commit() {
-        boolean moved = false;
-        FluidMachine last = null;
-        for (int i = 0; i < delta.length; i++) {
-            Fluid fluid = staged[i];
-            FluidMachine face = via[i];
-            if (fluid == null || face == null || delta[i] == 0L || !face.valid()) continue;
-            if (delta[i] > 0L) face.receive(fluid, delta[i]);
-            else face.give(fluid, -delta[i]);
-            moved = true;
-            last = face;
+        FluidMachine applied = null;
+        try {
+            while (!crossings.isEmpty()) {
+                Crossing crossing = crossings.remove(0);
+                int tank = crossing.tank();
+                delta[tank] -= crossing.amount();
+                if (!stagedOn(tank)) staged[tank] = null;
+                FluidMachine face = crossing.face();
+                if (!face.valid()) continue;
+                if (crossing.amount() > 0L) face.receive(crossing.fluid(), crossing.amount());
+                else face.give(crossing.fluid(), -crossing.amount());
+                applied = face;
+            }
+        } finally {
+            clear();
         }
-        Arrays.fill(delta, 0L);
-        Arrays.fill(staged, null);
-        Arrays.fill(via, null);
-        if (moved) last.changed();
+        if (applied != null) applied.changed();
+    }
+
+    private boolean stagedOn(int tank) {
+        for (Crossing crossing : crossings) if (crossing.tank() == tank) return true;
+        return false;
     }
 
     /** Drops every staged crossing without applying it. */
     void clear() {
         Arrays.fill(delta, 0L);
         Arrays.fill(staged, null);
-        Arrays.fill(via, null);
+        crossings.clear();
     }
 
     // --- the simulate-flag loaders (1.21.1 NeoForge, 1.20.1 Forge): no transaction, so nothing is staged ---

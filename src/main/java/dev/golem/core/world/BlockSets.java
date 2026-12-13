@@ -74,4 +74,26 @@ public final class BlockSets {
         /*return new TrapDoorBlock(properties, type);
         *///?}
     }
+
+    /**
+     * A vanilla glass-like block: transparent, full-brightness, skylight passing through, hidden faces against
+     * the same block. 1.21.1 and 26.1 have {@code TransparentBlock}; 1.20.1 has no such class and its
+     * {@code GlassBlock} carries the same visual shape, shade and skylight behavior.
+     */
+    public static net.minecraft.world.level.block.Block transparent(BlockBehaviour.Properties properties) {
+        //? if >=1.21.1 {
+        return new net.minecraft.world.level.block.TransparentBlock(properties);
+        //?} else {
+        /*return new net.minecraft.world.level.block.GlassBlock(properties);
+        *///?}
+    }
+
+    /** Properties copied from {@code block}, every setting included: {@code ofFullCopy} from 1.20.5, {@code copy} before. */
+    public static BlockBehaviour.Properties copyOf(BlockBehaviour block) {
+        //? if >=1.21.1 {
+        return BlockBehaviour.Properties.ofFullCopy(block);
+        //?} else {
+        /*return BlockBehaviour.Properties.copy(block);
+        *///?}
+    }
 }

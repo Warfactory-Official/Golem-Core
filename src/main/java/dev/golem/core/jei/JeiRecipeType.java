@@ -3,7 +3,9 @@ package dev.golem.core.jei;
 //? if jei {
 
 //? if >=1.21.11 {
+import mezz.jei.api.recipe.types.IRecipeHolderType;
 import mezz.jei.api.recipe.types.IRecipeType;
+import net.minecraft.world.item.crafting.RecipeHolder;
 //?} else {
 /*import mezz.jei.api.recipe.RecipeType;
 *///?}
@@ -44,11 +46,17 @@ public final class JeiRecipeType<T> {
      *
      * <p>Identity is {@code (id, class)} on both lines, so two categories whose recipes share a Java
      * class stay distinct while their paths differ. The id comes in two pieces because the id type is
-     * version-split (Identifier / ResourceLocation) and 19.x's factory wants the pieces.
+     * version-split (Identifier / ResourceLocation) and 19.x's factory wants the pieces. From 27.x a
+     * {@code RecipeHolder} type is JEI's holder type, identified by its id alone, as JEI registers the
+     * vanilla-backed categories ({@code minecraft:crafting} and the like).
      */
+    @SuppressWarnings("unchecked")
     public static <T> JeiRecipeType<T> create(String namespace, String path, Class<T> recipeClass) {
         //? if >=1.21.11 {
-        return new JeiRecipeType<>(IRecipeType.create(dev.golem.core.Ids.of(namespace, path), recipeClass));
+        var uid = dev.golem.core.Ids.of(namespace, path);
+        return new JeiRecipeType<>(recipeClass == RecipeHolder.class
+                ? (IRecipeType<T>) (IRecipeType<?>) IRecipeHolderType.create(uid)
+                : IRecipeType.create(uid, recipeClass));
         //?} else {
         /*return new JeiRecipeType<>(RecipeType.create(namespace, path, recipeClass));
         *///?}

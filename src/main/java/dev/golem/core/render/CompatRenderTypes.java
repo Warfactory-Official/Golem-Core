@@ -128,6 +128,29 @@ public final class CompatRenderTypes {
         *///?}
     }
 
+    /**
+     * {@link #entityTranslucentCull} drawn into the item-entity target under Fabulous, as vanilla draws a translucent
+     * item model: 26.1's {@code entityTranslucentCullItemTarget}, before it {@code itemEntityTranslucentCull}. 26.3 has
+     * no item-entity target and draws these as plain {@code entityTranslucentCull}.
+     */
+    public static RenderType entityTranslucentCullItemTarget(
+            //? if >=1.21.11 {
+            Identifier
+            //?} else {
+            /*ResourceLocation
+            *///?}
+            texture) {
+        //? if >=26.3 {
+        /*return RenderTypes.entityTranslucentCull(texture);
+        *///?} elif >=26.1 {
+        return RenderTypes.entityTranslucentCullItemTarget(texture);
+        //?} elif >=1.21.11 {
+        /*return RenderTypes.itemEntityTranslucentCull(texture);
+        *///?} else {
+        /*return RenderType.itemEntityTranslucentCull(texture);
+        *///?}
+    }
+
     //? if >=1.21.11 {
     private static final java.util.function.Function<Identifier, RenderType> ENTITY_TRANSLUCENT_CULL =
             net.minecraft.util.Util.memoize(texture -> RenderType.create("golem_entity_translucent_cull",

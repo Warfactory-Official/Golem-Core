@@ -12,14 +12,19 @@ public final class Fonts {
 
     private Fonts() {}
 
+    /** {@code style} using the font {@code id}. */
+    public static Style withFont(Style style,
+            //? if >=1.21.11 {
+            net.minecraft.resources.Identifier id) {
+        return style.withFont(new net.minecraft.network.chat.FontDescription.Resource(id));
+        //?} else {
+        /*net.minecraft.resources.ResourceLocation id) {
+        return style.withFont(id);
+        *///?}
+    }
+
     /** {@code text} in the standard galactic alphabet (1.7 {@code Minecraft.standardGalacticFontRenderer}). */
     public static MutableComponent galactic(String text) {
-        //? if >=1.21.11 {
-        Style style = Style.EMPTY.withFont(new net.minecraft.network.chat.FontDescription.Resource(
-                dev.golem.core.Ids.of("minecraft", "alt")));
-        //?} else {
-        /*Style style = Style.EMPTY.withFont(dev.golem.core.Ids.of("minecraft", "alt"));
-        *///?}
-        return Component.literal(text).withStyle(style);
+        return Component.literal(text).withStyle(withFont(Style.EMPTY, dev.golem.core.Ids.of("minecraft", "alt")));
     }
 }

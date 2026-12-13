@@ -132,34 +132,28 @@ final class NeoTransferFluids {
         @Override protected void onRootCommit(FluidStaging.Saved originalState) { staging.commit(); }
     }
 
+    // TODO: insert/extract here and in ItemHandler ignore the resource's components and report FluidResource.of(fluid),
+    // so a component-carrying fluid loses its data across native transfer (FluidMachine, FluidContainer and FluidView
+    // carry a bare Fluid).
     private static final class BlockHandler implements ResourceHandler<FluidResource> {
 
-        private final FluidPorts ports;
-        private final ServerLevel level;
-        private final BlockPos pos;
-        private final @Nullable Direction side;
-        private FluidMachine face;
+        private final FluidMachine face;
 
-        private BlockHandler(FluidPorts ports, ServerLevel level, BlockPos pos, @Nullable Direction side,
-                             FluidMachine face) {
-            this.ports = ports;
-            this.level = level;
-            this.pos = pos;
-            this.side = side;
+        private BlockHandler(FluidMachine face) {
             this.face = face;
         }
 
         static @Nullable BlockHandler of(FluidPorts ports, ServerLevel level, BlockPos pos, @Nullable Direction side) {
             FluidMachine face = ports.at(level, pos, side);
-            return face == null ? null : new BlockHandler(ports, level, pos.immutable(), side, face);
+            return face == null ? null : new BlockHandler(face);
         }
 
-        /** The live face; a capability cache may hold this handler past the machine it was made for. */
+        /**
+         * The face this handler was made for, or null once it retired. A capability cache may hold the handler past
+         * its machine; the next query after the owner's capabilities are invalidated binds the new face.
+         */
         private @Nullable FluidMachine face() {
-            if (face.valid()) return face;
-            FluidMachine fresh = ports.at(level, pos, side);
-            if (fresh != null) face = fresh;
-            return fresh;
+            return face.valid() ? face : null;
         }
 
         private @Nullable Journal journal(FluidMachine face) {
@@ -195,7 +189,7 @@ final class NeoTransferFluids {
         @Override
         public boolean isValid(int index, FluidResource resource) {
             FluidMachine face = face();
-            return face != null && !resource.isEmpty() && face.valid() && index >= 0 && index < face.tanks()
+            return face != null && !resource.isEmpty() && index >= 0 && index < face.tanks()
                     && face.accepts(index, resource.getFluid());
         }
 

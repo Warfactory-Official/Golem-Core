@@ -123,14 +123,14 @@ final class RebornEnergyBridge {
             @Override protected void onFinalCommit() { source.commit(level, pos); }
         }
 
-        @Override public long getAmount() { return source.amountFe(level, pos); }
-        @Override public long getCapacity() { return source.capacityFe(level, pos); }
-        @Override public boolean supportsInsertion() { return source.insertableFe(level, pos) > 0; }
-        @Override public boolean supportsExtraction() { return source.extractableFe(level, pos) > 0; }
+        @Override public long getAmount() { return source.valid() ? source.amountFe(level, pos) : 0L; }
+        @Override public long getCapacity() { return source.valid() ? source.capacityFe(level, pos) : 0L; }
+        @Override public boolean supportsInsertion() { return source.valid() && source.insertableFe(level, pos) > 0; }
+        @Override public boolean supportsExtraction() { return source.valid() && source.extractableFe(level, pos) > 0; }
 
         @Override
         public long insert(long maxAmount, net.fabricmc.fabric.api.transfer.v1.transaction.TransactionContext transaction) {
-            if (maxAmount <= 0) return 0;
+            if (maxAmount <= 0 || !source.valid()) return 0;
             var owner = source.forOperation(level, pos);
             if (owner == null) return 0;
             journal(owner).updateSnapshots(transaction);
@@ -139,7 +139,7 @@ final class RebornEnergyBridge {
 
         @Override
         public long extract(long maxAmount, net.fabricmc.fabric.api.transfer.v1.transaction.TransactionContext transaction) {
-            if (maxAmount <= 0) return 0;
+            if (maxAmount <= 0 || !source.valid()) return 0;
             var owner = source.forOperation(level, pos);
             if (owner == null) return 0;
             journal(owner).updateSnapshots(transaction);

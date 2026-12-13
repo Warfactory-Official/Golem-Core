@@ -91,32 +91,28 @@ final class NeoLegacyFluids {
         }
     }
 
+    // TODO: fill/drain here and in ItemHandler ignore the stack's components and report new FluidStack(fluid, amount),
+    // so a component-carrying fluid loses its data across native transfer (FluidMachine, FluidContainer and FluidView
+    // carry a bare Fluid).
     private static final class BlockHandler implements IFluidHandler {
 
-        private final FluidPorts ports;
-        private final ServerLevel level;
-        private final BlockPos pos;
-        private final @Nullable Direction side;
-        private FluidMachine face;
+        private final FluidMachine face;
 
-        private BlockHandler(FluidPorts ports, ServerLevel level, BlockPos pos, @Nullable Direction side, FluidMachine face) {
-            this.ports = ports;
-            this.level = level;
-            this.pos = pos;
-            this.side = side;
+        private BlockHandler(FluidMachine face) {
             this.face = face;
         }
 
         static @Nullable BlockHandler of(FluidPorts ports, ServerLevel level, BlockPos pos, @Nullable Direction side) {
             FluidMachine face = ports.at(level, pos, side);
-            return face == null ? null : new BlockHandler(ports, level, pos.immutable(), side, face);
+            return face == null ? null : new BlockHandler(face);
         }
 
+        /^*
+         * The face this handler was made for, or null once it retired. A capability cache may hold the handler past
+         * its machine; the next query after the owner's capabilities are invalidated binds the new face.
+         ^/
         private @Nullable FluidMachine face() {
-            if (face.valid()) return face;
-            FluidMachine fresh = ports.at(level, pos, side);
-            if (fresh != null) face = fresh;
-            return fresh;
+            return face.valid() ? face : null;
         }
 
         @Override

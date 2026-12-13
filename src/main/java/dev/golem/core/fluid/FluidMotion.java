@@ -8,9 +8,10 @@ import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * How a living entity moves inside a {@link WorldFluids} fluid where the loader asks the fluid (NeoForge, by its
- * {@code FluidType} before 26.4; Forge). Fabric needs none of this: before 26.4 the fluid's tag picks its water or
- * lava movement, and an untagged fluid is air to the entity; from 26.4 the fluid calls vanilla's own travel methods.
+ * How a living entity moves inside a {@link WorldFluids} fluid where the loader asks the fluid: from 26.4 on both
+ * loaders, and before it on NeoForge and Forge for a {@code NONE} fluid only, since there a {@code WATER} or
+ * {@code LAVA} fluid is tracked as vanilla's own fluid type ({@code WorldFluids.entityMedium}). Fabric before 26.4
+ * needs none of this: the fluid's tag picks its water or lava movement, and an untagged fluid is air to the entity.
  * These are vanilla's {@code travelInLava} and {@code travelInAir}, so both loaders move an entity the same way.
  */
 final class FluidMotion {
@@ -49,7 +50,7 @@ final class FluidMotion {
     }
 
     /** Vanilla {@code LivingEntity.travelInAir}: 1.7 had no fluid physics for a custom liquid material. */
-    private static void air(LivingEntity entity, Vec3 input, double gravity) {
+    static void air(LivingEntity entity, Vec3 input, double gravity) {
         BlockPos below = BlockPos.containing(entity.getX(), entity.getBoundingBox().minY - 0.5000001D, entity.getZ());
         float blockFriction = entity.onGround() ? entity.level().getBlockState(below).getBlock().getFriction() : 1.0F;
         float friction = blockFriction * 0.91F;

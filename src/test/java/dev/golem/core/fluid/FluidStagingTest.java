@@ -115,6 +115,20 @@ class FluidStagingTest {
     }
 
     @Test
+    void aFaceRetiredBeforeCommitIsSkippedAndTheRestApply() {
+        Machine kept = new Machine();
+        Machine retired = new Machine();
+        FluidStaging staging = new FluidStaging(2);
+        staging.stageInsert(kept, 0, Fluids.WATER, 100L);
+        staging.stageExtract(retired, 1, Fluids.LAVA, 100L);
+        retired.valid = false;
+        staging.commit();
+        assertEquals(List.of("receive 100"), kept.calls, "a live face still commits");
+        assertEquals(List.of(), retired.calls);
+        assertEquals(300L, staging.amount(kept, 0), "nothing left staged after commit");
+    }
+
+    @Test
     void anInvalidMachineAnswersNothing() {
         Machine machine = new Machine();
         machine.valid = false;

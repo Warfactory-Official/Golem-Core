@@ -1,5 +1,7 @@
 package dev.golem.core.world;
 
+import dev.golem.core.hook.Hook;
+import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
@@ -35,6 +37,52 @@ public final class Fires {
         /*net.fabricmc.fabric.api.registry.FlammableBlockRegistry.Entry entry =
                 net.fabricmc.fabric.api.registry.FlammableBlockRegistry.getDefaultInstance().get(state.getBlock());
         return entry != null && entry.getBurnChance() > 0;
+        *///?}
+    }
+
+    /** Called with each position fire tries to burn away, before vanilla rolls its burn odds; server only. */
+    public static void onBurnAttempt(BiConsumer<ServerLevel, BlockPos> listener) {
+        BURN_ATTEMPTS.register(listener);
+    }
+
+    private static final Hook<BiConsumer<ServerLevel, BlockPos>> BURN_ATTEMPTS = Hook.notifying();
+
+    /** Fired by {@code MixinFireBurnAttempt}. */
+    public static void burnAttempted(ServerLevel level, BlockPos pos) {
+        for (var listener : BURN_ATTEMPTS.listeners()) listener.accept(level, pos);
+    }
+
+    /** The chance fire spreads onto {@code state} from {@code face} (vanilla's ignite odds), from the same registry. */
+    public static int igniteOdds(net.minecraft.world.level.BlockGetter level, BlockPos pos,
+                                 net.minecraft.world.level.block.state.BlockState state,
+                                 net.minecraft.core.Direction face) {
+        //? if neoforge && >=26.4 {
+        /*return state.getIgniteOdds(level, pos, face);
+        *///?} elif forgelike {
+        return state.getFireSpreadSpeed(level, pos, face);
+        //?} elif >=26.1 {
+        /*var entry = net.fabricmc.fabric.api.registry.FlammableBlockRegistry.getDefaultInstance().get(state.getBlock());
+        return entry == null ? 0 : entry.getIgniteOdds();
+        *///?} else {
+        /*var entry = net.fabricmc.fabric.api.registry.FlammableBlockRegistry.getDefaultInstance().get(state.getBlock());
+        return entry == null ? 0 : entry.getBurnChance();
+        *///?}
+    }
+
+    /** The chance fire consumes {@code state} from {@code face} (vanilla's burn odds), from the same registry. */
+    public static int burnOdds(net.minecraft.world.level.BlockGetter level, BlockPos pos,
+                               net.minecraft.world.level.block.state.BlockState state,
+                               net.minecraft.core.Direction face) {
+        //? if neoforge && >=26.4 {
+        /*return state.getBurnOdds(level, pos, face);
+        *///?} elif forgelike {
+        return state.getFlammability(level, pos, face);
+        //?} elif >=26.1 {
+        /*var entry = net.fabricmc.fabric.api.registry.FlammableBlockRegistry.getDefaultInstance().get(state.getBlock());
+        return entry == null ? 0 : entry.getBurnOdds();
+        *///?} else {
+        /*var entry = net.fabricmc.fabric.api.registry.FlammableBlockRegistry.getDefaultInstance().get(state.getBlock());
+        return entry == null ? 0 : entry.getSpreadChance();
         *///?}
     }
 

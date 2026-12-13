@@ -74,6 +74,26 @@ public final class CameraHooks {
         return offset;
     }
 
+    /**
+     * Turns and moves the placed camera, after {@link #PITCH}: {@code rotation} is the camera's own orientation, to be
+     * multiplied in place (roll included), and {@code offset} a world-space shift of its position that listeners add to.
+     * A listener sees the rotation the earlier ones left. Called once per camera setup.
+     */
+    @FunctionalInterface
+    public interface Transform {
+        void transform(Entity entity, org.joml.Quaternionf rotation, org.joml.Vector3d offset);
+    }
+
+    /** Every {@link Transform} listener, in phase order. */
+    public static final dev.golem.core.hook.Hook<Transform> TRANSFORM = dev.golem.core.hook.Hook.notifying();
+
+    /** Runs every {@link #TRANSFORM} listener; false (nothing touched) without one. */
+    public static boolean transform(Entity entity, org.joml.Quaternionf rotation, org.joml.Vector3d offset) {
+        if (entity == null || TRANSFORM.isEmpty()) return false;
+        for (Transform listener : TRANSFORM) listener.transform(entity, rotation, offset);
+        return true;
+    }
+
     /** The detached camera distance after every {@link #DISTANCE} listener (vanilla's when there are none). */
     public static float thirdPersonDistance(Entity entity, float distance) {
         if (!(entity instanceof Player player) || DISTANCE.isEmpty()) return distance;

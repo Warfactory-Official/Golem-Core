@@ -314,22 +314,41 @@ public final class Compat {
     }
 
     /**
-     * Raytraces against blocks. Wraps the whole call rather than just the trailing argument because the
-     * argument's <em>type</em> changed, not only its value: 26.1's {@code ClipContext} takes a
-     * {@code CollisionContext}, older versions take a nullable {@code Entity}. A helper returning "the
-     * right context" therefore cannot exist; only a helper that performs the clip.
+     * The entity owning {@code entity} when it is a loader multipart piece (Forge-like {@code PartEntity}), else null.
+     * Fabric has no such type; vanilla's {@code EnderDragonPart} is not one either.
      */
+    public static @org.jspecify.annotations.Nullable Entity partOwner(Entity entity) {
+        //? if neoforge {
+        return entity instanceof net.neoforged.neoforge.entity.PartEntity<?> part ? part.getParent() : null;
+        //?} elif forge {
+        /*return entity instanceof net.minecraftforge.entity.PartEntity<?> part ? part.getParent() : null;
+        *///?} else {
+        /*return null;
+        *///?}
+    }
+
+    /** Raytraces against blocks with an entity-less {@link #clipContext}. */
     public static net.minecraft.world.phys.BlockHitResult clip(Level level,
             net.minecraft.world.phys.Vec3 from, net.minecraft.world.phys.Vec3 to,
             net.minecraft.world.level.ClipContext.Block block,
             net.minecraft.world.level.ClipContext.Fluid fluid) {
-        return level.clip(new net.minecraft.world.level.ClipContext(from, to, block, fluid,
+        return level.clip(clipContext(from, to, block, fluid));
+    }
+
+    /**
+     * An entity-less clip context, for {@code level.clip} or {@code BlockGetter.traverseBlocks}. From 1.20.5 the
+     * last constructor argument is a {@code CollisionContext}; before it, a nullable {@code Entity}.
+     */
+    public static net.minecraft.world.level.ClipContext clipContext(net.minecraft.world.phys.Vec3 from,
+            net.minecraft.world.phys.Vec3 to, net.minecraft.world.level.ClipContext.Block block,
+            net.minecraft.world.level.ClipContext.Fluid fluid) {
+        return new net.minecraft.world.level.ClipContext(from, to, block, fluid,
                 //? if >=1.20.5 {
                 net.minecraft.world.phys.shapes.CollisionContext.empty()
                 //?} else {
                 /*(net.minecraft.world.entity.Entity) null
                 *///?}
-        ));
+        );
     }
 
     /**
@@ -341,6 +360,7 @@ public final class Compat {
     public static ItemStack craftingRemainder(ItemStack stack) {
         Item added = Remainders.of(stack.getItem());
         if (added != null) return new ItemStack(added);
+        if (stack.getItem() instanceof StackRemainder remainder) return remainder.craftingRemainder(stack);
         // The accessor itself was renamed (getCraftingRemainder / getCraftingRemainingItem), so the
         // whole call sits inside the guard. A Stonecutter replacement would live in the consuming
         // project's config, and this library has to compile on its own.
@@ -827,6 +847,187 @@ public final class Compat {
             net.minecraft.world.item.enchantment.EnchantmentHelper.doPostHurtEffects(target, attacker);
             net.minecraft.world.item.enchantment.EnchantmentHelper.doPostDamageEffects(attacker, target);
         }
+        *///?}
+    }
+
+    /** An action-bar message to a player (26.1 {@code sendOverlayMessage}; {@code displayClientMessage(.., true)} before). */
+    public static void overlayMessage(net.minecraft.world.entity.player.Player player,
+                                      net.minecraft.network.chat.Component message) {
+        //? if >=26.1 {
+        player.sendOverlayMessage(message);
+        //?} else {
+        /*player.displayClientMessage(message, true);
+        *///?}
+    }
+
+    /**
+     * The stack an entity is currently blocking with, or {@link ItemStack#EMPTY}. 1.21.11 answers with
+     * {@code getItemBlockingWith()} (null when not blocking); before it, blocking is {@code isBlocking()} plus the
+     * use item.
+     */
+    public static ItemStack blockingItem(net.minecraft.world.entity.LivingEntity entity) {
+        //? if >=1.21.11 {
+        ItemStack blocking = entity.getItemBlockingWith();
+        return blocking == null ? ItemStack.EMPTY : blocking;
+        //?} else {
+        /*return entity.isBlocking() ? entity.getUseItem() : ItemStack.EMPTY;
+        *///?}
+    }
+
+    /** The movement a player has actually made (1.21.11 {@code getKnownMovement}; the delta movement before). */
+    public static net.minecraft.world.phys.Vec3 knownMovement(net.minecraft.world.entity.player.Player player) {
+        //? if >=1.21.11 {
+        return player.getKnownMovement();
+        //?} else {
+        /*return player.getDeltaMovement();
+        *///?}
+    }
+
+    /**
+     * Every collision shape of blocks and world border within {@code area} (1.21.11 {@code Entity.collectAllColliders};
+     * {@code getCollisions} before).
+     */
+    public static java.util.List<net.minecraft.world.phys.shapes.VoxelShape> collisions(
+            @org.jspecify.annotations.Nullable Entity entity, Level level, net.minecraft.world.phys.AABB area) {
+        //? if >=1.21.11 {
+        return Entity.collectAllColliders(entity, level, area);
+        //?} else {
+        /*java.util.List<net.minecraft.world.phys.shapes.VoxelShape> shapes = new java.util.ArrayList<>();
+        level.getCollisions(entity, area).forEach(shapes::add);
+        return shapes;
+        *///?}
+    }
+
+    /** A container's limit for one stack (1.21.11 {@code getMaxStackSize(stack)}; the smaller of both limits before). */
+    public static int maxStackSize(net.minecraft.world.Container container, ItemStack stack) {
+        //? if >=1.21.11 {
+        return container.getMaxStackSize(stack);
+        //?} else {
+        /*return Math.min(container.getMaxStackSize(), stack.getMaxStackSize());
+        *///?}
+    }
+
+    /** The axis-nearest direction of a vector (1.21.11 {@code getApproximateNearest}; {@code getNearest} before). */
+    public static net.minecraft.core.Direction nearestDirection(double x, double y, double z) {
+        //? if >=1.21.11 {
+        return net.minecraft.core.Direction.getApproximateNearest(x, y, z);
+        //?} else {
+        /*return net.minecraft.core.Direction.getNearest(x, y, z);
+        *///?}
+    }
+
+    /** A direction's unit step (1.21.11 {@code getUnitVec3i}; {@code getNormal} before). */
+    public static net.minecraft.core.Vec3i unitVector(net.minecraft.core.Direction direction) {
+        //? if >=1.21.11 {
+        return direction.getUnitVec3i();
+        //?} else {
+        /*return direction.getNormal();
+        *///?}
+    }
+
+    /** Whether a character may appear in chat or a sign label ({@code StringUtil} from 1.21; {@code SharedConstants} before). */
+    public static boolean isAllowedChatCharacter(char c) {
+        //? if >=1.21 {
+        return net.minecraft.util.StringUtil.isAllowedChatCharacter(c);
+        //?} else {
+        /*return net.minecraft.SharedConstants.isAllowedChatCharacter(c);
+        *///?}
+    }
+
+    /** Starts an item cooldown for the stack's item (1.21.11 keys cooldown groups by stack; before, by item). */
+    public static void addCooldown(net.minecraft.world.entity.player.Player player, ItemStack stack, int ticks) {
+        //? if >=1.21.11 {
+        player.getCooldowns().addCooldown(stack, ticks);
+        //?} else {
+        /*player.getCooldowns().addCooldown(stack.getItem(), ticks);
+        *///?}
+    }
+
+    /** Whether the entity is unaffected by this explosion ({@code ignoreExplosion(Explosion)} from 1.21; no argument before). */
+    public static boolean ignoresExplosion(Entity entity, net.minecraft.world.level.Explosion explosion) {
+        //? if >=1.21 {
+        return entity.ignoreExplosion(explosion);
+        //?} else {
+        /*return entity.ignoreExplosion();
+        *///?}
+    }
+
+    /** Whether {@code pos} is within the world's vertical bounds ({@code isInsideBuildHeight(BlockPos)} from 26.1; the negated outside test before). */
+    public static boolean insideBuildHeight(net.minecraft.world.level.LevelHeightAccessor level,
+                                            net.minecraft.core.BlockPos pos) {
+        //? if >=26.1 {
+        return level.isInsideBuildHeight(pos);
+        //?} else {
+        /*return !level.isOutsideBuildHeight(pos);
+        *///?}
+    }
+
+    /**
+     * Runs a task on the server thread at the start of the next tick, before its levels tick. Not through vanilla's
+     * task queue: any blocking wait on the server thread drains that, later in this same tick too.
+     */
+    public static void nextTick(net.minecraft.server.MinecraftServer server, Runnable task) {
+        NEXT_TICK.add(new NextTick(server, task));
+    }
+
+    private record NextTick(net.minecraft.server.MinecraftServer server, Runnable task) {}
+
+    private static final java.util.Queue<NextTick> NEXT_TICK = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    /** Runs what was queued before this tick; a task one of them queues waits for the next. */
+    public static void runNextTick(net.minecraft.server.MinecraftServer server) {
+        for (int n = NEXT_TICK.size(); n > 0; n--) {
+            var next = NEXT_TICK.remove();
+            if (next.server() == server) next.task().run();
+        }
+    }
+
+    /**
+     * One shape-update delivery to {@code pos}, which is told {@code neighbourPos} changed to {@code neighbourState}.
+     * 1.21.11 reordered the arguments of {@code NeighborUpdater.executeShapeUpdate}.
+     */
+    public static void executeShapeUpdate(net.minecraft.world.level.LevelAccessor level,
+                                          net.minecraft.core.Direction direction, net.minecraft.core.BlockPos pos,
+                                          net.minecraft.core.BlockPos neighbourPos,
+                                          net.minecraft.world.level.block.state.BlockState neighbourState,
+                                          int flags, int limit) {
+        //? if >=1.21.11 {
+        net.minecraft.world.level.redstone.NeighborUpdater.executeShapeUpdate(level, direction, pos, neighbourPos,
+                neighbourState, flags, limit);
+        //?} else {
+        /*net.minecraft.world.level.redstone.NeighborUpdater.executeShapeUpdate(level, direction, neighbourState, pos,
+                neighbourPos, flags, limit);
+        *///?}
+    }
+
+    /** Lights a TNT block's fuse without a player (1.21.11 {@code TntBlock.prime}; {@code explode} before). */
+    public static void primeTnt(Level level, net.minecraft.core.BlockPos pos) {
+        //? if >=1.21.11 {
+        net.minecraft.world.level.block.TntBlock.prime(level, pos);
+        //?} else {
+        /*net.minecraft.world.level.block.TntBlock.explode(level, pos);
+        *///?}
+    }
+
+    /**
+     * Whether fire burns out faster here (humid biomes). 1.21.11 reads the environment attribute; before it, the biome
+     * tag.
+     */
+    public static boolean increasedFireBurnout(Level level, net.minecraft.core.BlockPos pos) {
+        //? if >=1.21.11 {
+        return level.environmentAttributes().getValue(
+                net.minecraft.world.attribute.EnvironmentAttributes.INCREASED_FIRE_BURNOUT, pos);
+        //?} else {
+        /*return level.getBiome(pos).is(net.minecraft.tags.BiomeTags.INCREASED_FIRE_BURNOUT);
+        *///?}
+    }
+
+    /** Whether the block is a copper golem statue (a 1.21.11 block; nothing is one before). */
+    public static boolean isCopperGolemStatue(net.minecraft.world.level.block.Block block) {
+        //? if >=1.21.11 {
+        return block instanceof net.minecraft.world.level.block.CopperGolemStatueBlock;
+        //?} else {
+        /*return false;
         *///?}
     }
 }

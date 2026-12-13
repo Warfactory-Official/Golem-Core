@@ -51,6 +51,22 @@ public final class Sounds {
         }
     }
 
+
+    /** The registry id a sound event carries ({@code location()} from 1.21.2; {@code getLocation()} before). */
+    public static
+            //? if >=1.21.11 {
+            Identifier
+            //?} else {
+            /*ResourceLocation
+             *///?}
+            id(SoundEvent sound) {
+        //? if >=1.21.2 {
+        return sound.location();
+        //?} else {
+        /*return sound.getLocation();
+         *///?}
+    }
+
     public static SoundEvent minecraft(String path) {
         return get(Ids.minecraft(path));
     }

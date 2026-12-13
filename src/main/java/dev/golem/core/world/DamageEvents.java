@@ -22,6 +22,8 @@ public final class DamageEvents {
     public static final Hook<Consumer<DamageEvent>> ATTACK = Hook.notifying();
     /** Every listener, in phase order; register through the {@code on...} method or directly, with a phase. */
     public static final Hook<Consumer<DamageEvent>> HURT = Hook.notifying();
+    /** Every listener, in phase order; register through {@link #onAccepted} or directly, with a phase. */
+    public static final Hook<Consumer<AcceptedHit>> ACCEPTED = Hook.notifying();
     private static final ThreadLocal<Piercing> PIERCING = new ThreadLocal<>();
     private static boolean installed;
 
@@ -31,6 +33,21 @@ public final class DamageEvents {
 
     public static void onHurt(Consumer<DamageEvent> handler) {
         HURT.register(handler);
+    }
+
+    /**
+     * Registers a notification for each hit the target accepted (vanilla's hurt method returned {@code true}); unlike
+     * {@link #onHurt} this is after invulnerability and cooldowns have decided, and the event is read-only.
+     */
+    public static void onAccepted(Consumer<AcceptedHit> handler) {
+        ACCEPTED.register(handler);
+    }
+
+    /** Called from the hurt methods' returns. */
+    public static void accepted(LivingEntity entity, DamageSource source, float amount) {
+        if (ACCEPTED.isEmpty()) return;
+        var hit = new AcceptedHit(entity, source, amount);
+        for (var handler : ACCEPTED) handler.accept(hit);
     }
 
     /** Runs a damage call with HBM-style flat-threshold and percentage piercing context. */
@@ -213,6 +230,13 @@ public final class DamageEvents {
         public float piercingThreshold() { return piercingThreshold; }
         public float piercingResistance() { return piercingResistance; }
     }
+
+    /**
+     * An accepted hit. {@code amount} is the argument of the vanilla override the hit reached first for its type: for
+     * a {@link net.minecraft.world.entity.player.Player} the amount before difficulty scaling, for any other living
+     * entity the amount handed to {@code LivingEntity}'s own method. 26.1 renamed that method {@code hurtServer}.
+     */
+    public record AcceptedHit(LivingEntity entity, DamageSource source, float amount) {}
 
     private record Piercing(float threshold, float resistance) {}
 

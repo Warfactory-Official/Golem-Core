@@ -5,7 +5,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import dev.golem.core.hook.Hook;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -33,6 +35,11 @@ import net.minecraft.world.phys.Vec3;
  *       {@code LevelRenderer.renderSnowAndRain}.</li>
  * </ul>
  * In each case the quads go into vanilla's weather pass (the weather target under Fabulous).
+ *
+ * <p>Vanilla's own weather can be changed in place too, in every dimension: {@link #onRainColumns} picks a texture per
+ * rain column and {@link #onRainSplash} replaces rain's splash particle. Splashes work on every node; column textures
+ * only from 26.1 (TODO: below 26.1 the column loop draws every column of a precipitation type with one texture, so a
+ * per-column texture needs a flush at each change; the listener is accepted and never asked there).
  *
  * <p>Client only: {@link #register} on a dedicated server stores nothing that is ever read.
  */
@@ -81,11 +88,7 @@ public final class Precipitation {
          * instead ({@code options.weatherRadius()}, 10 by default).
          */
         public int radius() {
-            //? if >=1.21.11 {
-            return net.minecraft.client.Minecraft.getInstance().options.weatherRadius().get();
-            //?} else {
-            /*return net.minecraft.client.Minecraft.useFancyGraphics() ? 10 : 5;
-            *///?}
+            return Precipitation.radius();
         }
 
         /**
@@ -102,6 +105,68 @@ public final class Precipitation {
         public List<Batch> batches() {
             return batches;
         }
+    }
+
+    /** {@link Frame#radius()} without a frame. */
+    public static int radius() {
+        //? if >=1.21.11 {
+        return net.minecraft.client.Minecraft.getInstance().options.weatherRadius().get();
+        //?} else {
+        /*return net.minecraft.client.Minecraft.useFancyGraphics() ? 10 : 5;
+        *///?}
+    }
+
+    /** Picks the texture of one vanilla rain column; see {@link #onRainColumns}. */
+    @FunctionalInterface
+    public interface ColumnTexture {
+        /**
+         * The texture ({@code namespace:path} of an image, laid out as vanilla's rain) for the column at block
+         * {@code x}, {@code z} seen from the camera's block height {@code y}, or null for vanilla's.
+         */
+        String texture(ClientLevel level, int x, int y, int z);
+    }
+
+    /** Replaces rain's splash particle; see {@link #onRainSplash}. */
+    @FunctionalInterface
+    public interface Splash {
+        /**
+         * Whether this listener handled the splash that vanilla's rain particle would show at {@code x y z}, above the
+         * block {@code down}; true suppresses vanilla's particle. Smoke from hot blocks is not a splash.
+         */
+        boolean splash(ClientLevel level, BlockPos down, double x, double y, double z);
+    }
+
+    private static final Hook<ColumnTexture> COLUMN_TEXTURES = Hook.notifying();
+    private static final Hook<Splash> SPLASHES = Hook.notifying();
+
+    /** Lets {@code listener} pick the texture of vanilla's rain columns in every level (from 26.1, see above). */
+    public static void onRainColumns(ColumnTexture listener) {
+        COLUMN_TEXTURES.register(listener);
+    }
+
+    /** Lets {@code listener} replace vanilla's rain splash particle in every level. */
+    public static void onRainSplash(Splash listener) {
+        SPLASHES.register(listener);
+    }
+
+    /** Whether anyone picks rain column textures (for the node's drawing code). */
+    public static boolean hasRainColumns() {
+        return !COLUMN_TEXTURES.isEmpty();
+    }
+
+    /** The first listener's texture for the column, or null for vanilla's (for the node's drawing code). */
+    public static String rainColumnTexture(ClientLevel level, int x, int y, int z) {
+        for (ColumnTexture listener : COLUMN_TEXTURES) {
+            String texture = listener.texture(level, x, y, z);
+            if (texture != null) return texture;
+        }
+        return null;
+    }
+
+    /** Whether a listener handled the splash (for the node's drawing code). */
+    public static boolean rainSplash(ClientLevel level, BlockPos down, double x, double y, double z) {
+        for (Splash listener : SPLASHES) if (listener.splash(level, down, x, y, z)) return true;
+        return false;
     }
 
     /** Mods that replace vanilla's rain and snow from inside its weather code (Particle Rain, Pretty Rain). */

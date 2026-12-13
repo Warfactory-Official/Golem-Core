@@ -8,9 +8,9 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * The NeoForge half of a {@link WorldFluids} fluid. NeoForge moves entities by {@code FluidType}, not by the
- * vanilla fluid tags Fabric reads, so the type carries the {@link WorldFluids.Physics} itself: water-like
- * (swim, drown, extinguish, current) or lava-like and no-physics with their own movement, since a fluid type
- * that is neither water-like nor moves its entities itself leaves them frozen on 26.1.
+ * vanilla fluid tags Fabric reads: entities track a water-like or lava-like type as vanilla water's or lava's
+ * ({@link WorldFluids#entityMedium}), and a no-physics type as itself, moving its entities as through air, since a
+ * fluid type that is neither water-like nor moves its entities itself leaves them frozen on 26.1.
  */
 final class WorldFluidType extends net.neoforged.neoforge.fluids.FluidType {
 
@@ -60,21 +60,18 @@ final class WorldFluidType extends net.neoforged.neoforge.fluids.FluidType {
         return getDescription();
     }
 
-    /** A water-physics fluid unseats riders of vehicles that leave water, as vanilla water does. */
-    @Override
-    public boolean canRideVehicleUnder(net.minecraft.world.entity.Entity vehicle, net.minecraft.world.entity.Entity rider) {
-        return handle.spec.physics() != WorldFluids.Physics.WATER || !vehicle.dismountsUnderwater();
-    }
-
+    // Only a no-physics type is ever an entity's tracked medium.
     //? if >=26.1 {
     @Override
     public boolean move(LivingEntity entity, Vec3 movementVector, double gravity) {
-        return FluidMotion.move(handle.spec.physics(), entity, movementVector, gravity, entity.getFluidTypeHeight(this));
+        FluidMotion.air(entity, movementVector, gravity);
+        return true;
     }
     //?} else {
     /*@Override
     public boolean move(net.minecraft.world.level.material.FluidState state, LivingEntity entity, Vec3 movementVector, double gravity) {
-        return FluidMotion.move(handle.spec.physics(), entity, movementVector, gravity, entity.getFluidTypeHeight(this));
+        FluidMotion.air(entity, movementVector, gravity);
+        return true;
     }
     *///?}
 }
@@ -130,9 +127,11 @@ final class WorldFluidType extends net.minecraftforge.fluids.FluidType {
         return getDescription();
     }
 
+    // Only a no-physics type is ever an entity's tracked medium.
     @Override
     public boolean move(net.minecraft.world.level.material.FluidState state, LivingEntity entity, Vec3 movementVector, double gravity) {
-        return FluidMotion.move(handle.spec.physics(), entity, movementVector, gravity, entity.getFluidTypeHeight(this));
+        FluidMotion.air(entity, movementVector, gravity);
+        return true;
     }
 
     // Forge 1.20.1 asks the type itself for its client extension, on the client only, and from inside the

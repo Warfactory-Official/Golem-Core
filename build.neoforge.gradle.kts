@@ -235,7 +235,7 @@ tasks.processResources {
         // Sounds.setCategoryGain: 1.21.11 added SoundEngine's per-category gain; older nodes get it from these.
         "sound_gain_mixins" to if (!modern) ", \"MixinLegacySoundGain\", \"SoundManagerAccess\"" else "",
         "legacy_item_owner_mixins" to if (!modern)
-            ", \"MixinItemRenderer\"" else "",
+            ", \"MixinItemRenderer\", \"MixinItemModelShaper\"" else "",
         // EntityTicks: NeoForge posts EntityTickEvent.Post itself.
         "entity_tick_mixins" to "",
         // Respawns: 1.21+ picks the point in ServerPlayer (MixinRespawnSelection).
@@ -253,8 +253,12 @@ tasks.processResources {
         // Gliders: 26.1 has canGlide (covers the starts too); 1.21.1 asks the chest item at three points.
         "glider_mixins" to if (modern) ", \"MixinGliderFlight\"" else ", \"MixinGliderFlight\", \"MixinGliderStart\"",
         "glider_client_mixins" to if (modern) "" else ", \"MixinGliderClientStart\"",
+        // 26.4 slots are widgets: CompatContainerScreen.extractSlotCompat dispatches from them.
+        "slot_widget_mixins" to if (stonecutter.eval(mcVersion, ">=26.4")) ", \"MixinSlotWidgetDispatch\", \"SlotWidgetAccess\"" else "",
         // SlotSync: from 26.1 the client echoes server slot pushes from the creative screen.
         "creative_echo_mixins" to if (modern) ", \"MixinCreativeEchoPush\", \"MixinCreativeEchoListener\"" else "",
+        // Equipment and client-load seams: 1.21.11 hooks EntityEquipment and the accept-player-load packet; older nodes hook Player.setItemSlot.
+        "event_mixins" to if (modern) ", \"MixinEquipmentStore\", \"MixinClientLoaded\"" else ", \"MixinEquipmentPlayerSlot\"",
         // 26.3 has neither the GL encoder hook nor Iris.
         "frame_start_mixins" to if (stonecutter.eval(mcVersion, ">=26.1")) ", \"MixinFrameStart\"" else "",
         "offscreen_gui_mixins" to if (modern) ", \"MixinOffscreenGui\", \"GameRendererAccess\"" else "",
@@ -263,9 +267,8 @@ tasks.processResources {
         // Dev-only, listed in the harness mixin config that releaseJar strips.
         "client_gametest_mixins" to "",
         "render_validation_mixins" to "",
-        // 1.21 paces the server through its tick-rate manager; NeoForge posts RenderFrameEvent.Post.
+        // 1.21 paces the server through its tick-rate manager.
         "harness_clock_mixins" to "",
-        "harness_frame_mixins" to "",
         // Skies.Modifier: 26.1 appends environment-attribute layers; older nodes wrap the sky darkening and the
         // client colour getters (the mixin classes are empty stubs on the other era).
         "sky_mixins" to if (modern) ", \"MixinEnvironmentSkyLayers\"" else ", \"MixinLevelSkyDarken\"",
@@ -273,8 +276,9 @@ tasks.processResources {
             ", \"MixinClientLevelSky\", \"MixinDimensionEffectsSky\", \"MixinOverworldFogColor\"",
         // Replacement clouds use NeoForge's hook; additions append after the native renderer on both eras.
         // NeoForge 1.21.11 never calls its custom weather renderers (see MixinWeatherRender), so Core hooks the weather there.
-        "cloud_mixins" to if (mcVersion == "1.21.11") ", \"MixinCloudRender\", \"MixinWeatherRender\""
-            else if (modern) ", \"MixinCloudRender\"" else ", \"MixinLegacyCloudRender\", \"MixinLegacyWeatherRender\"",
+        "cloud_mixins" to (if (mcVersion == "1.21.11") ", \"MixinCloudRender\", \"MixinWeatherRender\""
+            else if (modern) ", \"MixinCloudRender\"" else ", \"MixinLegacyCloudRender\", \"MixinLegacyWeatherRender\"") +
+            (if (stonecutter.eval(mcVersion, ">=26.1")) ", \"MixinRainColumns\"" else ""),
         // The Sable integration's own mixin config (src/sable/resources), only on nodes that declare Sable.
         "sable_mixins" to if (hasSable) "[[mixins]]\nconfig = \"golemcore.sable.mixins.json\"" else "",
         "pack_format" to prop("pack_format"),
@@ -469,6 +473,14 @@ tasks.test {
 
 // The uploaded copy of this node's jar, without the test harness.
 apply(from = rootProject.file("gradle/release-jar.gradle.kts"))
+
+// Identical inputs give byte-identical archives (no entry timestamps, a fixed entry order), so a node rebuilt from
+// unchanged sources, from this checkout or any composite that includes it, leaves its jars as they were.
+tasks.withType<AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
 apply(from = rootProject.file("gradle/gemrender-api.gradle.kts"))
 apply(from = rootProject.file("gradle/mod/mixin-validation.gradle.kts"))
 // Launch capture for the in-game harness (harness.json, harness/scenarios); inert without -Pharness.spec.

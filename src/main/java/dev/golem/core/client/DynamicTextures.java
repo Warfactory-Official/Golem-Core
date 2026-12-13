@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
+import dev.golem.core.render.TexturePixels;
 //? if >=26.4 {
 /*import com.mojang.blaze3d.systems.RenderSystem;
 import dev.golem.core.render.TextureHandles;
@@ -103,12 +104,7 @@ public final class DynamicTextures {
     private static void write(NativeImage image, int width, int height, int[] argb) {
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
-                int pixel = argb[y * width + x];
-                //? if >=1.21.11 {
-                image.setPixel(x, y, pixel);
-                //?} else {
-                /*image.setPixelRGBA(x, y, (pixel & 0xFF00FF00) | ((pixel >> 16) & 0xFF) | ((pixel & 0xFF) << 16));
-                *///?}
+                TexturePixels.setArgb(image, x, y, argb[y * width + x]);
             }
         }
     }
@@ -124,12 +120,7 @@ public final class DynamicTextures {
             int[] pixels = new int[w * h];
             for (int y = 0; y < h; y++) {
                 for (int x = 0; x < w; x++) {
-                    //? if >=1.21.11 {
-                    pixels[y * w + x] = image.getPixel(x, y);
-                    //?} else {
-                    /*int abgr = image.getPixelRGBA(x, y);
-                    pixels[y * w + x] = (abgr & 0xFF00FF00) | ((abgr >> 16) & 0xFF) | ((abgr & 0xFF) << 16);
-                    *///?}
+                    pixels[y * w + x] = TexturePixels.argb(image, x, y);
                 }
             }
             size[0] = w;

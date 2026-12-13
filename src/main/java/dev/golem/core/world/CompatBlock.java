@@ -36,6 +36,18 @@ import net.minecraft.world.phys.BlockHitResult;
  */
 public class CompatBlock extends Block {
 
+    /**
+     * An {@link #onUseItem} result that hands the click straight to the held item's own {@code useOn}, skipping
+     * {@link #onUseWithoutItem}, which a plain {@link InteractionResult#PASS} falls through to first. From 1.21.11
+     * it is a vanilla {@code PASS}, which means exactly this there. Earlier versions' results are an enum with no
+     * spare constant, so it is {@code FAIL}, which their vanilla also hands to the item without the empty-hand step.
+     */
+    //? if >=1.21.11 {
+    public static final InteractionResult PASS_TO_ITEM = new InteractionResult.Pass();
+    //?} else {
+    /*public static final InteractionResult PASS_TO_ITEM = InteractionResult.FAIL;
+    *///?}
+
     public CompatBlock(Properties properties) {
         super(properties);
     }
@@ -44,7 +56,8 @@ public class CompatBlock extends Block {
      * Handles a player's held item being used on this block.
      *
      * <p>Override this instead of Minecraft's version-specific block interaction hook. Returning
-     * {@link InteractionResult#PASS} retains vanilla's next interaction step.
+     * {@link InteractionResult#PASS} retains vanilla's next interaction step, {@link #onUseWithoutItem};
+     * {@link #PASS_TO_ITEM} skips it.
      */
     protected InteractionResult onUseItem(BlockState state, Level level, BlockPos pos, Player player,
                                             InteractionHand hand, ItemStack stack, BlockHitResult hit) {
@@ -192,18 +205,21 @@ public class CompatBlock extends Block {
     protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                            Player player, InteractionHand hand, BlockHitResult hit) {
         InteractionResult result = onUseItem(state, level, pos, player, hand, stack, hit);
+        if (result == PASS_TO_ITEM) return InteractionResult.PASS;
         // PASS must become TRY_WITH_EMPTY_HAND here. ServerPlayerGameMode calls useItemOn for EVERY
         // right-click (empty hand included) and only reaches useWithoutItem when the result is
-        // `instanceof InteractionResult.TryEmptyHandInteraction`: a plain PASS ends the interaction.
-        // Returning PASS therefore makes every block that only overrides onUseWithoutItem completely
-        // inert: no menu, no error, nothing in the log. The 1.21.1 branch below already maps PASS onto
-        // its equivalent (PASS_TO_DEFAULT_BLOCK_INTERACTION); this is the same mapping for 26.1.
+        // `instanceof InteractionResult.TryEmptyHandInteraction`: a plain PASS skips it and goes to the
+        // held item, which for an empty hand ends the interaction. Returning PASS therefore makes every
+        // block that only overrides onUseWithoutItem completely inert: no menu, no error, nothing in the
+        // log. The 1.21.1 branch below already maps PASS onto its equivalent
+        // (PASS_TO_DEFAULT_BLOCK_INTERACTION); this is the same mapping for 26.1.
         return result instanceof InteractionResult.Pass ? InteractionResult.TRY_WITH_EMPTY_HAND : result;
     }
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
                                                BlockHitResult hit) {
-        return onUseWithoutItem(state, level, pos, player, hit);
+        InteractionResult result = onUseWithoutItem(state, level, pos, player, hit);
+        return result == PASS_TO_ITEM ? InteractionResult.PASS : result;
     }
     //?} else if >=1.21.1 {
     /*@Override
@@ -380,6 +396,62 @@ public class CompatBlock extends Block {
     }
     *///?}
 
+    // Pathfinding
+
+    /**
+     * Whether a mob of this movement type may path through this state, without exposing the 1.20.1
+     * level/position parameters. The default is vanilla's: land and air need a non-full collision shape, water
+     * needs water. Must depend on the state alone (1.20.1 passes a level and position that this hook ignores).
+     */
+    protected boolean onPathfindable(BlockState state, net.minecraft.world.level.pathfinder.PathComputationType type) {
+        return defaultPathfindable(state, type);
+    }
+
+    /** Vanilla's {@code isPathfindable} answer, as 1.21 computes it (an empty world, since the state alone decides). */
+    protected final boolean defaultPathfindable(BlockState state,
+                                                net.minecraft.world.level.pathfinder.PathComputationType type) {
+        return switch (type) {
+            case LAND, AIR -> !state.isCollisionShapeFullBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+            case WATER -> state.getFluidState().is(net.minecraft.tags.FluidTags.WATER);
+        };
+    }
+
+    //? if >=1.21.1 {
+    @Override
+    protected boolean isPathfindable(BlockState state, net.minecraft.world.level.pathfinder.PathComputationType type) {
+        return onPathfindable(state, type);
+    }
+    //?} else {
+    /*@Override
+    public boolean isPathfindable(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos,
+                                  net.minecraft.world.level.pathfinder.PathComputationType type) {
+        return onPathfindable(state, type);
+    }
+    *///?}
+
+    // Explosion aftermath
+
+    /**
+     * Runs after an explosion removed this block, with the cell already replaced (1.7 {@code onBlockExploded}).
+     * Before 1.21.11 vanilla passes a {@code Level}, from 1.21.11 a {@code ServerLevel}; this hook takes the {@code Level}
+     * on every node. Distinct from {@link #onExplosion}, which runs before the removal and can consume it.
+     */
+    protected void onExploded(Level level, BlockPos pos, Explosion explosion) {}
+
+    //? if >=1.21.11 {
+    @Override
+    public void wasExploded(ServerLevel level, BlockPos pos, Explosion explosion) {
+        super.wasExploded(level, pos, explosion);
+        onExploded(level, pos, explosion);
+    }
+    //?} else {
+    /*@Override
+    public void wasExploded(Level level, BlockPos pos, Explosion explosion) {
+        super.wasExploded(level, pos, explosion);
+        onExploded(level, pos, explosion);
+    }
+    *///?}
+
     // Soil (1.7 canSustainPlant)
 
     /**
@@ -445,6 +517,16 @@ public class CompatBlock extends Block {
         return false;
     }
 
+    /**
+     * The exact light dampening (0 to 15) of this state, or {@code -1} (the default) to keep vanilla's answer;
+     * the block-light and sky-light amount alike, without exposing the {@code getLightDampening} /
+     * {@code getLightBlock} rename. Unlike {@link #isLightTransparent} it does not let sky light pass down.
+     * Must depend on the state alone: vanilla caches it per state.
+     */
+    protected int onLightDampening(BlockState state) {
+        return -1;
+    }
+
     //? if >=26.1 {
     @Override
     protected boolean propagatesSkylightDown(BlockState state) {
@@ -453,6 +535,8 @@ public class CompatBlock extends Block {
 
     @Override
     protected int getLightDampening(BlockState state) {
+        int exact = onLightDampening(state);
+        if (exact >= 0) return exact;
         return isLightTransparent(state) && state.getFluidState().isEmpty() ? 0 : super.getLightDampening(state);
     }
     //?} elif >=1.21.2 {
@@ -473,6 +557,8 @@ public class CompatBlock extends Block {
 
     @Override
     protected int getLightBlock(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos) {
+        int exact = onLightDampening(state);
+        if (exact >= 0) return exact;
         return isLightTransparent(state) && state.getFluidState().isEmpty() ? 0 : super.getLightBlock(state, level, pos);
     }
     *///?} else {
@@ -484,6 +570,8 @@ public class CompatBlock extends Block {
     @Override
     @SuppressWarnings("deprecation")
     public int getLightBlock(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos) {
+        int exact = onLightDampening(state);
+        if (exact >= 0) return exact;
         return isLightTransparent(state) && state.getFluidState().isEmpty() ? 0 : super.getLightBlock(state, level, pos);
     }
     *///?}

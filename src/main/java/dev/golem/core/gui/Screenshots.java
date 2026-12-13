@@ -1,8 +1,11 @@
 package dev.golem.core.gui;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import dev.golem.core.hook.Hook;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 
 /**
  * Reading back what the client last drew, on every version.
@@ -14,7 +17,24 @@ import net.minecraft.client.Minecraft;
  */
 public final class Screenshots {
 
+    /**
+     * Runs when the screenshot key is pressed, before vanilla grabs the frame. A listener returning true takes the
+     * grab over (vanilla's is skipped) and must call {@link #grab} itself, typically after the next frame. Every
+     * listener runs; the grab is skipped if any returned true.
+     */
+    public static final Hook<BooleanSupplier> BEFORE_GRAB = Hook.of(listeners -> () -> {
+        boolean deferred = false;
+        for (BooleanSupplier listener : listeners) deferred |= listener.getAsBoolean();
+        return deferred;
+    });
+
     private Screenshots() {}
+
+    /** Vanilla's screenshot-key grab: saves the main render target to the game directory's screenshots folder. */
+    public static void grab(Consumer<Component> message) {
+        Minecraft minecraft = Minecraft.getInstance();
+        net.minecraft.client.Screenshot.grab(minecraft.gameDirectory, minecraft.getMainRenderTarget(), message);
+    }
 
     /** Captures the whole main render target; the image's origin is its top-left corner. */
     public static void capture(Consumer<NativeImage> consumer) {

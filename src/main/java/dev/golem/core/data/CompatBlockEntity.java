@@ -64,6 +64,11 @@ public abstract class CompatBlockEntity extends BlockEntity {
         if (fields != null) fields.save(out);
     }
 
+    private void saveUpdateAll(DataOut out) {
+        saveUpdateData(out);
+        if (fields != null) fields.save(out);
+    }
+
     /** The update tag with every synced field added. */
     private CompoundTag withSyncedFields(CompoundTag tag) {
         if (fields != null && level != null) tag.put(BlockFields.SYNCED, fields.syncedTag(level.registryAccess()));
@@ -92,7 +97,7 @@ public abstract class CompatBlockEntity extends BlockEntity {
     *///?}
 
     /**
-     * Whether the chunk-load sync tag should carry every persisted field.
+     * Whether the chunk-load sync tag should carry every persisted field, as {@link #saveUpdateData} writes them.
      *
      * <p>Opt-in: vanilla's update tag holds only identity, and syncing a whole block entity's NBT to every
      * client on chunk load costs bandwidth. Machines that drive their GUI from persisted fields turn it on.
@@ -101,20 +106,57 @@ public abstract class CompatBlockEntity extends BlockEntity {
         return false;
     }
 
+    /**
+     * Writes what the chunk-load sync tag carries when {@link #syncFullTagOnChunkLoad} is on: the persisted state by
+     * default. A block entity whose saved state holds something its clients must not see writes the rest here, and
+     * {@link #loadData} reads both forms.
+     */
+    protected void saveUpdateData(DataOut out) {
+        saveData(out);
+    }
+
+    // Each form writes what vanilla's saveCustomOnly (saveWithoutMetadata below 1.20.5) writes through this class,
+    // with saveUpdateData in place of saveData.
     //? if >=26.4 {
     /*@Override
     public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) {
-        return withSyncedFields(syncFullTagOnChunkLoad() ? saveCustomOnly(registries) : super.getUpdateTag(registries));
+        if (!syncFullTagOnChunkLoad()) return withSyncedFields(super.getUpdateTag(registries));
+        try (var reporter = new net.minecraft.util.ProblemReporter.ScopedCollector(problemPath(), dev.golem.core.GolemCore.LOG)) {
+            var output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(reporter, registries);
+            super.saveAdditional(output);
+            saveUpdateAll(new ValueDataOut(output));
+            return withSyncedFields(output.buildResult());
+        }
     }
-    *///?} elif >=1.21.1 {
+    *///?} elif >=1.21.11 {
     @Override
     public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderLookup.Provider registries) {
-        return withSyncedFields(syncFullTagOnChunkLoad() ? saveCustomOnly(registries) : super.getUpdateTag(registries));
+        if (!syncFullTagOnChunkLoad()) return withSyncedFields(super.getUpdateTag(registries));
+        try (var reporter = new net.minecraft.util.ProblemReporter.ScopedCollector(problemPath(), dev.golem.core.GolemCore.LOG)) {
+            var output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(reporter, registries);
+            super.saveAdditional(output);
+            saveUpdateAll(new ValueDataOut(output));
+            return withSyncedFields(output.buildResult());
+        }
     }
-    //?} else {
+    //?} elif >=1.20.5 {
+    /*@Override
+    public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderLookup.Provider registries) {
+        if (!syncFullTagOnChunkLoad()) return withSyncedFields(super.getUpdateTag(registries));
+        CompoundTag tag = new CompoundTag();
+        super.saveAdditional(tag, registries);
+        saveUpdateAll(new TagDataOut(tag, registries));
+        return withSyncedFields(tag);
+    }
+    *///?} else {
     /*@Override
     public net.minecraft.nbt.CompoundTag getUpdateTag() {
-        return withSyncedFields(syncFullTagOnChunkLoad() ? saveWithoutMetadata() : super.getUpdateTag());
+        if (!syncFullTagOnChunkLoad()) return withSyncedFields(super.getUpdateTag());
+        CompoundTag tag = new CompoundTag();
+        super.saveAdditional(tag);
+        saveUpdateAll(new TagDataOut(tag, null));
+        putCarriedData(tag);
+        return withSyncedFields(tag);
     }
     *///?}
 
@@ -294,10 +336,14 @@ public abstract class CompatBlockEntity extends BlockEntity {
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
         saveAll(new TagDataOut(tag, null));
-        // Before 1.20.5 there are no implicit item components: a loot table can only copy_nbt from this tag. The
-        // legacy loot conversion (HBM legacy-recipes.gradle.kts) turns copy_components of custom_data into a copy
-        // of this key to BlockEntityTag, which BlockItem merges back into load() above. It describes the state
-        // the rest of the tag already holds, so re-applying it on an ordinary chunk load changes nothing.
+        putCarriedData(tag);
+    }
+
+    // Before 1.20.5 there are no implicit item components: a loot table can only copy_nbt from this tag. The
+    // legacy loot conversion (HBM legacy-recipes.gradle.kts) turns copy_components of custom_data into a copy
+    // of this key to BlockEntityTag, which BlockItem merges back into load() above. It describes the state
+    // the rest of the tag already holds, so re-applying it on an ordinary chunk load changes nothing.
+    private void putCarriedData(CompoundTag tag) {
         CompoundTag carried = collectCarriedData();
         if (carried != null) tag.put(LEGACY_CARRIED_KEY, carried);
     }

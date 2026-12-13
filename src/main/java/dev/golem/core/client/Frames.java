@@ -1,5 +1,6 @@
 package dev.golem.core.client;
 
+import dev.golem.core.hook.Hook;
 import net.minecraft.client.Minecraft;
 
 /**
@@ -14,6 +15,18 @@ import net.minecraft.client.Minecraft;
 public final class Frames {
 
     private Frames() {}
+
+    private static final Hook<Runnable> AFTER_RENDER = Hook.notifying();
+
+    /** Runs each frame right after the game renderer has drawn the world and the GUI, after the {@code PostPasses}. */
+    public static void onAfterRender(Runnable action) {
+        AFTER_RENDER.register(action);
+    }
+
+    /** Called by the frame mixin. */
+    public static void afterRender() {
+        for (Runnable action : AFTER_RENDER) action.run();
+    }
 
     /** The partial tick for interpolating game state this frame. */
     public static float partialTick() {

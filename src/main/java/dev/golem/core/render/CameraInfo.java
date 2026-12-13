@@ -51,6 +51,33 @@ public final class CameraInfo {
     }
     //?}
 
+    /** The camera's entity ({@code entity()} on 26.1, {@code getEntity()} before). */
+    public static net.minecraft.world.entity.Entity entity(net.minecraft.client.Camera camera) {
+        //? if >=1.21.11 {
+        return camera.entity();
+        //?} else {
+        /*return camera.getEntity();
+        *///?}
+    }
+
+    /** The camera's world position ({@code position()} on 26.1, {@code getPosition()} before). */
+    public static Vec3 position(net.minecraft.client.Camera camera) {
+        //? if >=1.21.11 {
+        return camera.position();
+        //?} else {
+        /*return camera.getPosition();
+        *///?}
+    }
+
+    /** The camera's block position ({@code blockPosition()} on 26.1, {@code getBlockPosition()} before). */
+    public static net.minecraft.core.BlockPos blockPosition(net.minecraft.client.Camera camera) {
+        //? if >=1.21.11 {
+        return camera.blockPosition();
+        //?} else {
+        /*return camera.getBlockPosition();
+        *///?}
+    }
+
     /** Converts a camera-relative world vector to the coordinate space of a world renderer's pose. */
     public org.joml.Vector3f worldToRender(org.joml.Vector3f vector) {
         // 1.20 bakes the view rotation into the world PoseStack; newer renderers keep it in the

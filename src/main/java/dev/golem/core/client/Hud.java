@@ -4,6 +4,8 @@ import dev.golem.core.Ids;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 //? if >=1.21.11 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 //?} else {
@@ -23,6 +25,19 @@ public final class Hud {
         return net.minecraft.client.Minecraft.getInstance().options.hideGui;
         //?}
     }
+
+    /**
+     * Shows a client-only line in chat. 26.1 names it {@code addClientSystemMessage}; before that a plain
+     * {@code addMessage} is local-only.
+     */
+    public static void systemMessage(Component message) {
+        //? if >=26.1 {
+        Minecraft.getInstance().gui.getChat().addClientSystemMessage(message);
+        //?} else {
+        /*Minecraft.getInstance().gui.getChat().addMessage(message);
+        *///?}
+    }
+
     //? if fabric && <1.21.11 {
     /*private static final List<Consumer<GuiGraphicsExtractor>> BEFORE_CHAT = new ArrayList<>();
 
