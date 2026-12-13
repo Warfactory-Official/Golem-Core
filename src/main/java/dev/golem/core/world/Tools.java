@@ -58,6 +58,55 @@ public final class Tools {
     }
     //?}
 
+    /**
+     * Whether a stack's tool digs blocks of the {@code mineable} tag: a pickaxe for {@code mineable_with_pickaxe},
+     * and so on. 1.20.5 and later read the tool component's rules; 1.20.1 has no component and no accessor for the
+     * tag a {@code DiggerItem} was built with, so vanilla tools answer by class and {@link CompatToolItem} by its
+     * own tags.
+     */
+    public static boolean digs(ItemStack stack, TagKey<Block> mineable) {
+        //? if >=1.20.5 {
+        var tool = stack.get(net.minecraft.core.component.DataComponents.TOOL);
+        if (tool == null) return false;
+        for (var rule : tool.rules()) {
+            if (rule.blocks().unwrapKey().filter(mineable::equals).isPresent()) return true;
+        }
+        return false;
+        //?} else {
+        /*Item item = stack.getItem();
+        if (item instanceof CompatToolItem tool) return tool.mineable.contains(mineable);
+        if (mineable == BlockTags.MINEABLE_WITH_PICKAXE) return item instanceof net.minecraft.world.item.PickaxeItem;
+        if (mineable == BlockTags.MINEABLE_WITH_AXE) return item instanceof net.minecraft.world.item.AxeItem;
+        if (mineable == BlockTags.MINEABLE_WITH_SHOVEL) return item instanceof net.minecraft.world.item.ShovelItem;
+        if (mineable == BlockTags.MINEABLE_WITH_HOE) return item instanceof net.minecraft.world.item.HoeItem;
+        return false;
+        *///?}
+    }
+
+    /**
+     * Whether a stack's tool is of the wooden tier: its drops are denied on every block the wooden tool is
+     * incorrect for. Reads the tier-denial rule from 1.20.5, the {@code Tiers} constant (or a harvest level of 0
+     * for {@link CompatToolItem}) before.
+     */
+    public static boolean woodenTier(ItemStack stack) {
+        //? if >=1.20.5 {
+        var tool = stack.get(net.minecraft.core.component.DataComponents.TOOL);
+        if (tool == null) return false;
+        for (var rule : tool.rules()) {
+            if (rule.correctForDrops().filter(correct -> !correct).isPresent()
+                    && rule.blocks().unwrapKey().filter(BlockTags.INCORRECT_FOR_WOODEN_TOOL::equals).isPresent()) {
+                return true;
+            }
+        }
+        return false;
+        //?} else {
+        /*Item item = stack.getItem();
+        if (item instanceof CompatToolItem tool) return tool.toolTier.level() <= 0;
+        return item instanceof net.minecraft.world.item.TieredItem tiered
+                && tiered.getTier() == net.minecraft.world.item.Tiers.WOOD;
+        *///?}
+    }
+
     /** The vanilla attack speed of a pickaxe (-2.8), used for modern attack cooldown. */
     public static final float PICKAXE_SPEED = -2.8F;
     /** The vanilla attack speed of a shovel. */

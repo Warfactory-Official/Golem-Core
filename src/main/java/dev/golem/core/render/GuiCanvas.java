@@ -98,7 +98,7 @@ public final class GuiCanvas {
         graphics.enableScissor(x0, y0, x1, y1);
         RenderSystem.disableDepthTest();
         RenderSystem.disableCull();
-        canvas.replay(new Matrix4f(graphics.pose().last().pose()));
+        canvas.replay(new Matrix4f());
         RenderSystem.enableCull();
         RenderSystem.enableDepthTest();
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);

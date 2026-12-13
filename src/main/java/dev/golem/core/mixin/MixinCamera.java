@@ -67,6 +67,44 @@ public abstract class MixinCamera {
     @org.spongepowered.asm.mixin.Shadow
     protected abstract void setRotation(float yRot, float xRot);
 
+    @org.spongepowered.asm.mixin.Shadow
+    protected abstract void setPosition(net.minecraft.world.phys.Vec3 position);
+
+    @org.spongepowered.asm.mixin.Shadow
+    @org.spongepowered.asm.mixin.Final
+    private org.joml.Quaternionf rotation;
+
+    @org.spongepowered.asm.mixin.Shadow
+    @org.spongepowered.asm.mixin.Final
+    private org.joml.Vector3f forwards, up, left;
+
+    //? if >=26.1 {
+    @org.spongepowered.asm.mixin.Shadow
+    private int matrixPropertiesDirty;
+    //?}
+
+    /**
+     * Runs {@link CameraHooks#TRANSFORM} after the pitch offset: the orientation vectors are rebuilt from the changed
+     * quaternion because {@code setRotation} would drop its roll.
+     */
+    private void golem$transform(Entity entity, net.minecraft.world.phys.Vec3 position) {
+        var offset = new org.joml.Vector3d();
+        if (!CameraHooks.transform(entity, rotation, offset)) return;
+        //? if >=1.21.1 {
+        forwards.set(0F, 0F, -1F).rotate(rotation);
+        up.set(0F, 1F, 0F).rotate(rotation);
+        left.set(-1F, 0F, 0F).rotate(rotation);
+        //?} else {
+        /*forwards.set(0F, 0F, 1F).rotate(rotation);
+        up.set(0F, 1F, 0F).rotate(rotation);
+        left.set(1F, 0F, 0F).rotate(rotation);
+        *///?}
+        setPosition(position.add(offset.x, offset.y, offset.z));
+        //? if >=26.1 {
+        matrixPropertiesDirty |= 3;
+        //?}
+    }
+
     //? if >=26.1 {
     @Inject(method = "alignWithEntity", at = @At("TAIL"))
     private void golem$pitchOffset(float partialTick, CallbackInfo ci) {
@@ -74,6 +112,7 @@ public abstract class MixinCamera {
         float pitch = CameraHooks.pitchOffset(camera.entity());
         float yaw = CameraHooks.yawOffset(camera.entity());
         if (pitch != 0F || yaw != 0F) setRotation(camera.yRot() + yaw, camera.xRot() + pitch);
+        golem$transform(camera.entity(), camera.position());
     }
     //?} elif >=1.21.11 {
     /*@Inject(method = "setup", at = @At("TAIL"))
@@ -83,6 +122,7 @@ public abstract class MixinCamera {
         float pitch = CameraHooks.pitchOffset(entity);
         float yaw = CameraHooks.yawOffset(entity);
         if (pitch != 0F || yaw != 0F) setRotation(camera.yRot() + yaw, camera.xRot() + pitch);
+        golem$transform(entity, camera.position());
     }
     *///?} else {
     /*@Inject(method = "setup", at = @At("TAIL"))
@@ -92,6 +132,7 @@ public abstract class MixinCamera {
         float pitch = CameraHooks.pitchOffset(entity);
         float yaw = CameraHooks.yawOffset(entity);
         if (pitch != 0F || yaw != 0F) setRotation(camera.getYRot() + yaw, camera.getXRot() + pitch);
+        golem$transform(entity, camera.getPosition());
     }
     *///?}
 

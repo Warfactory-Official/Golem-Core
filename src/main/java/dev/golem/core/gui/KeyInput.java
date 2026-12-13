@@ -96,6 +96,15 @@ public final class KeyInput {
         *///?}
     }
 
+    /** Whether the client runs on macOS. */
+    public static boolean isMacOs() {
+        //? if >=1.21.11 {
+        return net.minecraft.util.Util.getPlatform() == net.minecraft.util.Util.OS.OSX;
+        //?} else {
+        /*return net.minecraft.Util.getPlatform() == net.minecraft.Util.OS.OSX;
+        *///?}
+    }
+
     /** Matches a configurable vanilla key binding without exposing version-specific events. */
     public boolean matches(net.minecraft.client.KeyMapping mapping) {
         //? if >=1.21.11 {

@@ -3,6 +3,7 @@ package dev.golem.core.fluid;
 import dev.golem.core.Ids;
 import dev.golem.core.client.Fogs;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
@@ -100,7 +101,10 @@ final class WorldFluidsClient {
         if (!WorldFluids.VANILLA_WATER_TAG) Fogs.addModifier(new WaterFog());
     }
 
-    /** 1.7's fog inside a {@code Material.water} block, which vanilla draws only for its water tag: EXP density 0.1. */
+    /**
+     * 1.7's fog inside a {@code Material.water} block, which vanilla draws only for its water tag: EXP density 0.1. A
+     * water fluid that is in the tag (a mod may put it there) has vanilla's fog instead.
+     */
     private static final class WaterFog implements Fogs.Modifier {
         private static final Vec3 COLOR = new Vec3(0.02, 0.02, 0.2);
         private static final float FAR = (float) (Math.log(20) / 0.1);
@@ -110,7 +114,7 @@ final class WorldFluidsClient {
             Vec3 eye = camera.getEyePosition();
             BlockPos pos = BlockPos.containing(eye);
             FluidState fluid = camera.level().getFluidState(pos);
-            return fluid.getType() instanceof WorldFluid && WorldFluids.isWater(fluid)
+            return fluid.getType() instanceof WorldFluid && !fluid.is(FluidTags.WATER) && WorldFluids.isWater(fluid)
                     && eye.y < pos.getY() + fluid.getHeight(camera.level(), pos);
         }
 

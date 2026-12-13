@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NumericTag;
@@ -15,6 +16,14 @@ import net.minecraft.nbt.Tag;
  * such files need, across the accounter parameter added in 1.20.2 and the 26.1 typed-getter rewrite.
  */
 public final class NbtFiles {
+
+    /** The default heap quota of a network or file read: {@code NbtAccounter.DEFAULT_NBT_QUOTA} from 1.21.2, 2 MiB below. */
+    public static final long DEFAULT_QUOTA =
+            //? if >=1.21.2 {
+            NbtAccounter.DEFAULT_NBT_QUOTA;
+            //?} else {
+            /*2097152L;
+            *///?}
 
     private NbtFiles() {}
 

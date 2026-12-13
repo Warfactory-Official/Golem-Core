@@ -39,10 +39,6 @@ public final class EnergyExposure {
 
     private EnergyExposure() {}
 
-    //? if forge {
-    /*private static int forgeKeys;
-    *///?}
-
     /** Whether anything on this node can see what {@link #expose} publishes. */
     public static boolean supported() {
         //? if forgelike {
@@ -79,8 +75,7 @@ public final class EnergyExposure {
                                 blocks.get()));
         *///?} elif forge {
         /*java.util.List<java.util.Set<Block>> carriers = new java.util.ArrayList<>(1);
-        // Forge refuses a second capability under one key on a block entity, and two sources may share a block.
-        var key = dev.golem.core.Ids.of("golemcore", forgeKeys++ == 0 ? "energy" : "energy_" + (forgeKeys - 1));
+        var key = dev.golem.core.platform.ForgeCapabilityKeys.next("energy");
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addGenericListener(
                 net.minecraft.world.level.block.entity.BlockEntity.class,
                 (net.minecraftforge.event.AttachCapabilitiesEvent<
@@ -90,7 +85,8 @@ public final class EnergyExposure {
                     if (carriers.isEmpty()) carriers.add(java.util.Set.copyOf(java.util.Arrays.asList(blocks.get())));
                     net.minecraft.world.level.block.entity.BlockEntity be = event.getObject();
                     if (carriers.get(0).contains(be.getBlockState().getBlock())) {
-                        event.addCapability(key, new ForgeProvider(source, be));
+                        event.addCapability(key, new ForgeProvider(source, be,
+                                dev.golem.core.platform.ForgeIssuedCapabilities.attach(event)));
                     }
                 });
         *///?} elif fabric {
@@ -138,12 +134,12 @@ public final class EnergyExposure {
             @Override protected void onRootCommit(Object originalState) { source.commit(level, pos); }
         }
 
-        @Override public long getAmountAsLong() { return source.amountFe(level, pos); }
-        @Override public long getCapacityAsLong() { return source.capacityFe(level, pos); }
+        @Override public long getAmountAsLong() { return source.valid() ? source.amountFe(level, pos) : 0L; }
+        @Override public long getCapacityAsLong() { return source.valid() ? source.capacityFe(level, pos) : 0L; }
 
         @Override
         public int insert(int amount, net.neoforged.neoforge.transfer.transaction.TransactionContext transaction) {
-            if (amount <= 0) return 0;
+            if (amount <= 0 || !source.valid()) return 0;
             var owner = source.forOperation(level, pos);
             if (owner == null) return 0;
             journal(owner).updateSnapshots(transaction);
@@ -152,7 +148,7 @@ public final class EnergyExposure {
 
         @Override
         public int extract(int amount, net.neoforged.neoforge.transfer.transaction.TransactionContext transaction) {
-            if (amount <= 0) return 0;
+            if (amount <= 0 || !source.valid()) return 0;
             var owner = source.forOperation(level, pos);
             if (owner == null) return 0;
             journal(owner).updateSnapshots(transaction);
@@ -177,14 +173,14 @@ public final class EnergyExposure {
             this.side = side;
         }
 
-        @Override public int getEnergyStored() { return saturate(source.amountFe(level, pos)); }
-        @Override public int getMaxEnergyStored() { return saturate(source.capacityFe(level, pos)); }
-        @Override public boolean canReceive() { return source.insertableFe(level, pos) > 0; }
-        @Override public boolean canExtract() { return source.extractableFe(level, pos) > 0; }
+        @Override public int getEnergyStored() { return source.valid() ? saturate(source.amountFe(level, pos)) : 0; }
+        @Override public int getMaxEnergyStored() { return source.valid() ? saturate(source.capacityFe(level, pos)) : 0; }
+        @Override public boolean canReceive() { return source.valid() && source.insertableFe(level, pos) > 0; }
+        @Override public boolean canExtract() { return source.valid() && source.extractableFe(level, pos) > 0; }
 
         @Override
         public int receiveEnergy(int maxReceive, boolean simulate) {
-            if (maxReceive <= 0) return 0;
+            if (maxReceive <= 0 || !source.valid()) return 0;
             if (simulate) return saturate(source.insertableFe(level, pos, maxReceive));
             var moved = source.insertFe(level, pos, side == null ? null : pos.relative(side), maxReceive);
             source.commit(level, pos);
@@ -193,7 +189,7 @@ public final class EnergyExposure {
 
         @Override
         public int extractEnergy(int maxExtract, boolean simulate) {
-            if (maxExtract <= 0) return 0;
+            if (maxExtract <= 0 || !source.valid()) return 0;
             if (simulate) return saturate(source.extractableFe(level, pos, maxExtract));
             var moved = source.extractFe(level, pos, maxExtract);
             source.commit(level, pos);
@@ -207,10 +203,13 @@ public final class EnergyExposure {
 
         private final EnergySource source;
         private final net.minecraft.world.level.block.entity.BlockEntity be;
+        private final dev.golem.core.platform.ForgeIssuedCapabilities issued;
 
-        ForgeProvider(EnergySource source, net.minecraft.world.level.block.entity.BlockEntity be) {
+        ForgeProvider(EnergySource source, net.minecraft.world.level.block.entity.BlockEntity be,
+                      dev.golem.core.platform.ForgeIssuedCapabilities issued) {
             this.source = source;
             this.be = be;
+            this.issued = issued;
         }
 
         @Override
@@ -221,9 +220,10 @@ public final class EnergyExposure {
                     || !(be.getLevel() instanceof ServerLevel server)) {
                 return net.minecraftforge.common.util.LazyOptional.empty();
             }
-            var face = source.forFace(server, be.getBlockPos(), side);
-            return face == null ? LazyOptional.empty()
-                    : LazyOptional.of(() -> new Storage(face, server, be.getBlockPos(), side)).cast();
+            return issued.get(side, (Storage storage) -> storage.source.valid(), () -> {
+                var face = source.forFace(server, be.getBlockPos(), side);
+                return face == null ? null : new Storage(face, server, be.getBlockPos(), side);
+            });
         }
     }
 
@@ -242,14 +242,14 @@ public final class EnergyExposure {
             this.side = side;
         }
 
-        @Override public int getEnergyStored() { return saturate(source.amountFe(level, pos)); }
-        @Override public int getMaxEnergyStored() { return saturate(source.capacityFe(level, pos)); }
-        @Override public boolean canReceive() { return source.insertableFe(level, pos) > 0; }
-        @Override public boolean canExtract() { return source.extractableFe(level, pos) > 0; }
+        @Override public int getEnergyStored() { return source.valid() ? saturate(source.amountFe(level, pos)) : 0; }
+        @Override public int getMaxEnergyStored() { return source.valid() ? saturate(source.capacityFe(level, pos)) : 0; }
+        @Override public boolean canReceive() { return source.valid() && source.insertableFe(level, pos) > 0; }
+        @Override public boolean canExtract() { return source.valid() && source.extractableFe(level, pos) > 0; }
 
         @Override
         public int receiveEnergy(int maxReceive, boolean simulate) {
-            if (maxReceive <= 0) return 0;
+            if (maxReceive <= 0 || !source.valid()) return 0;
             if (simulate) return saturate(source.insertableFe(level, pos, maxReceive));
             var moved = source.insertFe(level, pos, side == null ? null : pos.relative(side), maxReceive);
             source.commit(level, pos);
@@ -258,7 +258,7 @@ public final class EnergyExposure {
 
         @Override
         public int extractEnergy(int maxExtract, boolean simulate) {
-            if (maxExtract <= 0) return 0;
+            if (maxExtract <= 0 || !source.valid()) return 0;
             if (simulate) return saturate(source.extractableFe(level, pos, maxExtract));
             var moved = source.extractFe(level, pos, maxExtract);
             source.commit(level, pos);

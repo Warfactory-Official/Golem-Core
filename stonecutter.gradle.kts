@@ -224,6 +224,8 @@ stonecutter parameters {
             replace(".withSampler(\"Sampler\" + i)", ".withBindGroupLayout(dev.golem.core.render.PipelineStates.sampler(\"Sampler\" + i))")
             replace(".withUniform(\"GolemSkyShader\", UniformType.UNIFORM_BUFFER)",
                     ".withBindGroupLayout(dev.golem.core.render.PipelineStates.uniform(\"GolemSkyShader\"))")
+            replace(".withUniform(\"GolemPostPass\", UniformType.UNIFORM_BUFFER)",
+                    ".withBindGroupLayout(dev.golem.core.render.PipelineStates.uniform(\"GolemPostPass\"))")
             replace(".withUniform(\"StaticMesh\", com.mojang.blaze3d.shaders.UniformType.UNIFORM_BUFFER)",
                     ".withBindGroupLayout(dev.golem.core.render.PipelineStates.uniform(\"StaticMesh\"))")
             replace("levelRenderer.getTranslucentTarget()", "levelRenderer.translucentTarget()")
@@ -271,6 +273,8 @@ stonecutter parameters {
             replace("com.mojang.blaze3d.textures.GpuTextureView", "com.mojang.renderpearl.api.textures.GpuTextureView")
             replace("com.mojang.blaze3d.buffers.@Nullable GpuBuffer", "com.mojang.renderpearl.api.buffers.@Nullable GpuBuffer")
             replace("InputConstants.Type.KEYSYM", "InputConstants.Type.KEYBOARD")
+            // Density functions moved into their own package (DensityFunction and DensityFunctions).
+            replace("net.minecraft.world.level.levelgen.DensityFunction", "net.minecraft.world.level.levelgen.densityfunction.DensityFunction")
             // The hand-equip state moved out of the renderer into its own class; qualified spellings first.
             replace("net.minecraft.client.renderer.ItemInHandRenderer", "net.minecraft.client.player.FirstPersonHandsAndItems")
             // 26.4 moved these back to blaze3d.

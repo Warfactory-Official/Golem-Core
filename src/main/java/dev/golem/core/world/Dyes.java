@@ -29,4 +29,18 @@ public final class Dyes {
         /*return stack.getItem() instanceof net.minecraft.world.item.DyeItem dye ? dye.getDyeColor() : null;
         *///?}
     }
+
+    /** The opaque ARGB texture tint of a dye (1.21.2 made it ARGB; 1.20.5 an RGB int; 1.20.1 a float triple). */
+    public static int textureArgb(DyeColor dye) {
+        //? if >=26.4 {
+        /*return net.minecraft.util.CommonColors.TEXTURE_TINT_COLORS.pick(dye);
+        *///?} elif >=1.21.2 {
+        return dye.getTextureDiffuseColor();
+        //?} elif >=1.20.5 {
+        /*return 0xFF000000 | dye.getTextureDiffuseColor();
+        *///?} else {
+        /*float[] rgb = dye.getTextureDiffuseColors();
+        return dev.golem.core.client.Colors.colorFromFloat(1F, rgb[0], rgb[1], rgb[2]);
+        *///?}
+    }
 }

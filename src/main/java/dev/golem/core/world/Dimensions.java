@@ -39,6 +39,9 @@ public final class Dimensions {
     // One register per namespace, created on first use; guarded by itself.
     private static final Map<String, DeferredRegister<?>> BIOME_SOURCES = new HashMap<>();
 
+    // One register per namespace, created on first use; guarded by itself.
+    private static final Map<String, DeferredRegister<?>> DENSITY_FUNCTIONS = new HashMap<>();
+
     // "<namespace>:<path>" of every dimension a mod declared with dimension(); read by MixinWorldDimensionsStability.
     private static final Set<String> STABLE = ConcurrentHashMap.newKeySet();
 
@@ -83,6 +86,25 @@ public final class Dimensions {
         /*RegistryObject<?> handle = register.register(name, (Supplier) () -> legacyCodec(codec.get()));
         *///?}
         return new BiomeSourceType(namespace, name, handle);
+    }
+
+    /**
+     * Registers {@code codec} as the density function type {@code <namespace>:<name>} (the {@code "type"} of a density
+     * function in JSON): a {@code MapCodec} from 1.20.5, the {@link #legacyCodec} instance below.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static RegistryObject<?> densityFunctionType(String namespace, String name,
+            Supplier<? extends MapCodec<? extends net.minecraft.world.level.levelgen.DensityFunction>> codec) {
+        DeferredRegister register;
+        synchronized (DENSITY_FUNCTIONS) {
+            register = DENSITY_FUNCTIONS.computeIfAbsent(namespace,
+                    ns -> DeferredRegister.create(() -> (ResourceKey) Registries.DENSITY_FUNCTION_TYPE, ns));
+        }
+        //? if >=1.20.5 {
+        return register.register(name, (Supplier) codec);
+        //?} else {
+        /*return register.register(name, (Supplier) () -> legacyCodec(codec.get()));
+        *///?}
     }
 
     /**

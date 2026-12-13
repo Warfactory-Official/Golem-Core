@@ -12,6 +12,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
+import dev.golem.core.platform.ForgeIssuedCapabilities;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
@@ -31,20 +32,22 @@ final class ForgeFluids {
     private ForgeFluids() {}
 
     static void exposeBlocks(FluidPorts ports, Predicate<Block> carriers) {
+        var key = dev.golem.core.platform.ForgeCapabilityKeys.next("fluid");
         MinecraftForge.EVENT_BUS.addGenericListener(BlockEntity.class,
                 (AttachCapabilitiesEvent<BlockEntity> event) -> {
                     BlockEntity be = event.getObject();
                     if (!carriers.test(be.getBlockState().getBlock())) return;
-                    event.addCapability(dev.golem.core.Ids.of("golemcore", "fluid"), new BlockProvider(ports, be));
+                    event.addCapability(key, new BlockProvider(ports, be, ForgeIssuedCapabilities.attach(event)));
                 });
     }
 
     static void exposeItems(FluidContainer contract, Predicate<Item> carriers) {
+        var key = dev.golem.core.platform.ForgeCapabilityKeys.next("fluid_item");
         MinecraftForge.EVENT_BUS.addGenericListener(ItemStack.class,
                 (AttachCapabilitiesEvent<ItemStack> event) -> {
                     ItemStack stack = event.getObject();
                     if (!carriers.test(stack.getItem())) return;
-                    event.addCapability(dev.golem.core.Ids.of("golemcore", "fluid_item"), new ItemProvider(contract, stack));
+                    event.addCapability(key, new ItemProvider(contract, stack));
                 });
     }
 
@@ -69,10 +72,12 @@ final class ForgeFluids {
 
         private final FluidPorts ports;
         private final BlockEntity be;
+        private final ForgeIssuedCapabilities issued;
 
-        BlockProvider(FluidPorts ports, BlockEntity be) {
+        BlockProvider(FluidPorts ports, BlockEntity be, ForgeIssuedCapabilities issued) {
             this.ports = ports;
             this.be = be;
+            this.issued = issued;
         }
 
         @Override
@@ -80,8 +85,8 @@ final class ForgeFluids {
             if (capability != ForgeCapabilities.FLUID_HANDLER || !(be.getLevel() instanceof ServerLevel server)) {
                 return LazyOptional.empty();
             }
-            BlockHandler handler = BlockHandler.of(ports, server, be.getBlockPos(), side);
-            return handler == null ? LazyOptional.empty() : LazyOptional.of(() -> handler).cast();
+            return issued.get(side, (BlockHandler handler) -> handler.face() != null,
+                    () -> BlockHandler.of(ports, server, be.getBlockPos(), side));
         }
     }
 
@@ -134,32 +139,28 @@ final class ForgeFluids {
         }
     }
 
+    // TODO: fill/drain here and in ItemHandler ignore the stack's tag and report new FluidStack(fluid, amount), so a
+    // tagged fluid loses its data across native transfer (FluidMachine, FluidContainer and FluidView carry a bare
+    // Fluid).
     private static final class BlockHandler implements IFluidHandler {
 
-        private final FluidPorts ports;
-        private final ServerLevel level;
-        private final BlockPos pos;
-        private final @Nullable Direction side;
-        private FluidMachine face;
+        private final FluidMachine face;
 
-        private BlockHandler(FluidPorts ports, ServerLevel level, BlockPos pos, @Nullable Direction side, FluidMachine face) {
-            this.ports = ports;
-            this.level = level;
-            this.pos = pos;
-            this.side = side;
+        private BlockHandler(FluidMachine face) {
             this.face = face;
         }
 
         static @Nullable BlockHandler of(FluidPorts ports, ServerLevel level, BlockPos pos, @Nullable Direction side) {
             FluidMachine face = ports.at(level, pos, side);
-            return face == null ? null : new BlockHandler(ports, level, pos.immutable(), side, face);
+            return face == null ? null : new BlockHandler(face);
         }
 
+        /^*
+         * The face this handler was made for, or null once it retired. A capability cache may hold the handler past
+         * its machine; the next query after the owner's capabilities are invalidated binds the new face.
+         ^/
         private @Nullable FluidMachine face() {
-            if (face.valid()) return face;
-            FluidMachine fresh = ports.at(level, pos, side);
-            if (fresh != null) face = fresh;
-            return fresh;
+            return face.valid() ? face : null;
         }
 
         @Override

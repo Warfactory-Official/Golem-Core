@@ -566,4 +566,60 @@ public final class GuiDraw {
         /*graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotation(radians));
         *///?}
     }
+
+    /**
+     * Multiplies the GUI transform by the 2D affine map {@code (x, y) -> (m00*x + m10*y + tx, m01*x + m11*y + ty)}.
+     *
+     * <p>From 1.21.11 the stack is a {@code Matrix3x2fStack}; before that it is a 3D {@code PoseStack} whose matrix
+     * method is {@code mulPose} from 1.21 and {@code mulPoseMatrix} on 1.20.1.
+     */
+    public static void mulAffine(
+            //? if >=26.1 {
+            GuiGraphicsExtractor graphics,
+            //?} else {
+            /*GuiGraphics graphics,
+            *///?}
+            float m00, float m01, float m10, float m11, float tx, float ty) {
+        //? if >=1.21.11 {
+        graphics.pose().mul(new org.joml.Matrix3x2f(m00, m01, m10, m11, tx, ty));
+        //?} elif >=1.21 {
+        /*graphics.pose().mulPose(new org.joml.Matrix4f(m00, m01, 0, 0, m10, m11, 0, 0, 0, 0, 1, 0, tx, ty, 0, 1));
+        *///?} else {
+        /*graphics.pose().mulPoseMatrix(new org.joml.Matrix4f(m00, m01, 0, 0, m10, m11, 0, 0, 0, 0, 1, 0, tx, ty, 0, 1));
+        *///?}
+    }
+
+    /** Maps a point through the current GUI transform. */
+    public static org.joml.Vector2f transformPoint(
+            //? if >=26.1 {
+            GuiGraphicsExtractor graphics,
+            //?} else {
+            /*GuiGraphics graphics,
+            *///?}
+            float x, float y) {
+        //? if >=1.21.11 {
+        return graphics.pose().transformPosition(x, y, new org.joml.Vector2f());
+        //?} else {
+        /*var mapped = graphics.pose().last().pose().transformPosition(new org.joml.Vector3f(x, y, 0F));
+        return new org.joml.Vector2f(mapped.x, mapped.y);
+        *///?}
+    }
+
+    /** Draws a widget. 26.1 renamed {@code AbstractWidget.render} to {@code extractRenderState}. */
+    public static void widget(
+            //? if >=26.1 {
+            GuiGraphicsExtractor graphics,
+            //?} else {
+            /*GuiGraphics graphics,
+            *///?}
+            net.minecraft.client.gui.components.AbstractWidget widget, int mouseX, int mouseY, float partialTick) {
+        //? if >=26.4 {
+        /*// 26.4 widgets read the cursor and partial tick from the extractor.
+        widget.extractRenderState(graphics);
+        *///?} elif >=26.1 {
+        widget.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        //?} else {
+        /*widget.render(graphics, mouseX, mouseY, partialTick);
+        *///?}
+    }
 }

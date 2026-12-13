@@ -32,13 +32,22 @@ public class CompatArmorItem extends
     *///?}
 {
 
-    private final ArmorSlot armorSlot;
+    public enum WornAppearance { MATERIAL, CUSTOM_MODEL }
 
-    @SuppressWarnings("unchecked")
+    private final ArmorSlot armorSlot;
+    private final WornAppearance wornAppearance;
+
     public CompatArmorItem(GolemArmorMaterial material, ArmorSlot slot, Item.Properties properties) {
+        this(material, slot, properties, WornAppearance.MATERIAL);
+    }
+
+    /** A custom worn model is submitted by the consumer's humanoid layer using the equipped stack. */
+    @SuppressWarnings("unchecked")
+    protected CompatArmorItem(GolemArmorMaterial material, ArmorSlot slot, Item.Properties properties,
+                              WornAppearance appearance) {
         //? if >=1.21.11 {
         super(configure((net.minecraft.world.item.equipment.ArmorMaterial) material.nativeMaterial(), slot,
-                properties, material.enchantmentValue()));
+                properties, material.enchantmentValue(), appearance));
         //?} else if >=1.21.1 {
         /*super((net.minecraft.core.Holder<net.minecraft.world.item.ArmorMaterial>) material.nativeMaterial(), type(slot),
                 properties.durability(type(slot).getDurability(material.durability())));
@@ -46,6 +55,11 @@ public class CompatArmorItem extends
         /*super((net.minecraft.world.item.ArmorMaterial) material.nativeMaterial(), type(slot), properties);
         *///?}
         this.armorSlot = slot;
+        this.wornAppearance = appearance;
+    }
+
+    public final WornAppearance wornAppearance() {
+        return wornAppearance;
     }
 
     /**
@@ -163,7 +177,7 @@ public class CompatArmorItem extends
      */
     private static Item.Properties configure(net.minecraft.world.item.equipment.ArmorMaterial material,
                                              ArmorSlot slot, Item.Properties properties,
-                                             int enchantmentValue) {
+                                             int enchantmentValue, WornAppearance appearance) {
         net.minecraft.world.item.equipment.ArmorType type = switch (slot) {
             case HELMET -> net.minecraft.world.item.equipment.ArmorType.HELMET;
             case CHESTPLATE -> net.minecraft.world.item.equipment.ArmorType.CHESTPLATE;
@@ -171,17 +185,18 @@ public class CompatArmorItem extends
             case BOOTS -> net.minecraft.world.item.equipment.ArmorType.BOOTS;
         };
 
-        if (enchantmentValue > 0) return properties.humanoidArmor(material, type);
-
-        return properties
-                .durability(type.getDurability(material.durability()))
-                .attributes(material.createAttributes(type))
-                .component(net.minecraft.core.component.DataComponents.EQUIPPABLE,
-                        net.minecraft.world.item.equipment.Equippable.builder(type.getSlot())
-                                .setEquipSound(material.equipSound())
-                                .setAsset(material.assetId())
-                                .build())
-                .repairable(material.repairIngredient());
+        if (enchantmentValue > 0) {
+            properties.humanoidArmor(material, type);
+            if (appearance == WornAppearance.MATERIAL) return properties;
+        } else {
+            properties.durability(type.getDurability(material.durability()))
+                    .attributes(material.createAttributes(type))
+                    .repairable(material.repairIngredient());
+        }
+        var equippable = net.minecraft.world.item.equipment.Equippable.builder(type.getSlot())
+                .setEquipSound(material.equipSound());
+        if (appearance == WornAppearance.MATERIAL) equippable.setAsset(material.assetId());
+        return properties.component(net.minecraft.core.component.DataComponents.EQUIPPABLE, equippable.build());
     }
     //?} else {
     /*private static net.minecraft.world.item.ArmorItem.Type type(ArmorSlot slot) {

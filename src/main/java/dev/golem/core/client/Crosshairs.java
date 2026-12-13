@@ -1,12 +1,17 @@
 package dev.golem.core.client;
 
+import dev.golem.core.hook.Hook;
+
 //? if >=1.21.11 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 //?} else {
 /*import net.minecraft.client.gui.GuiGraphicsExtractor;
 *///?}
 
-/** Replaces the vanilla crosshair only when a registered renderer claims the current frame. */
+/**
+ * Replaces the vanilla crosshair only when a registered renderer claims the current frame; the first claimant in
+ * {@link #RENDERERS} order wins and later ones are not asked.
+ */
 public final class Crosshairs {
 
     private Crosshairs() {}
@@ -22,15 +27,12 @@ public final class Crosshairs {
         );
     }
 
-    private static Renderer renderer = graphics -> false;
-    private static boolean registered;
+    public static final Hook<Renderer> RENDERERS = Hook.of(listeners -> graphics -> {
+        for (Renderer renderer : listeners) if (renderer.render(graphics)) return true;
+        return false;
+    });
 
-    /** Installs the one conditional crosshair replacement used by the mod. */
-    public static void register(Renderer renderer) {
-        Crosshairs.renderer = renderer;
-        if (registered) return;
-        registered = true;
-
+    static {
         //? if fabric && >=26.1 {
         /*net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.replaceElement(
                 net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.CROSSHAIR,
@@ -59,6 +61,11 @@ public final class Crosshairs {
         // Legacy Fabric is handled by MixinLegacyCrosshair because HudRenderCallback is post-HUD.
     }
 
+    /** Adds a claimant; client start-up only, since the loader binding is made when this class first loads. */
+    public static void register(Renderer renderer) {
+        RENDERERS.register(renderer);
+    }
+
     /** Called by loader events and the legacy Fabric mixin. */
     public static boolean render(
             //? if >=1.21.11 {
@@ -67,6 +74,6 @@ public final class Crosshairs {
             /*GuiGraphicsExtractor graphics
             *///?}
     ) {
-        return renderer.render(graphics);
+        return RENDERERS.invoker().render(graphics);
     }
 }

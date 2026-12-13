@@ -541,16 +541,20 @@ public final class CustomRecipes {
      ^/
     private static ItemStack legacyResult(com.google.gson.JsonObject json) {
         ItemStack stack = net.minecraft.world.item.crafting.ShapedRecipe.itemStackFromJson(json);
+        net.minecraft.nbt.CompoundTag tag = legacyResultTag(json);
+        if (tag != null) stack.setTag(tag);
+        return stack;
+    }
+
+    static net.minecraft.nbt.CompoundTag legacyResultTag(com.google.gson.JsonObject json) {
         com.google.gson.JsonObject tag = json.has("tag") ? net.minecraft.util.GsonHelper.getAsJsonObject(json, "tag")
                 : json.has("nbt") ? net.minecraft.util.GsonHelper.getAsJsonObject(json, "nbt") : null;
-        if (tag != null) {
-            try {
-                stack.setTag(net.minecraft.nbt.TagParser.parseTag(tag.toString()));
-            } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
-                throw new com.google.gson.JsonSyntaxException("Invalid result tag: " + tag, e);
-            }
+        if (tag == null) return null;
+        try {
+            return net.minecraft.nbt.TagParser.parseTag(tag.toString());
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+            throw new com.google.gson.JsonSyntaxException("Invalid result tag: " + tag, e);
         }
-        return stack;
     }
     *///?}
 

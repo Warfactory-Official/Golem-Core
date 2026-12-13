@@ -126,7 +126,9 @@ public final class GhostBlocks {
         BlockStateModel model = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state);
         List<BlockStateModelPart> parts = new ArrayList<>(1);
         model.collectParts(random, parts);
-        if (parts.isEmpty()) return EMPTY;
+        List<BakedQuad> quads = new ArrayList<>();
+        for (BlockStateModelPart part : parts) PartQuads.forEach(part, (cull, quad) -> quads.add(quad));
+        if (quads.isEmpty()) return EMPTY;
 
         QuadInstance instance = new QuadInstance();
         instance.setColor(argb);
@@ -134,22 +136,14 @@ public final class GhostBlocks {
         instance.setOverlayCoords(OverlayTexture.NO_OVERLAY);
 
         return (pose, buffer) -> {
-            for (BlockStateModelPart part : parts) {
-                for (Direction direction : Direction.values()) {
-                    for (BakedQuad quad : part.getQuads(direction)) buffer.putBakedQuad(pose, quad, instance);
-                }
-                for (BakedQuad quad : part.getQuads(null)) buffer.putBakedQuad(pose, quad, instance);
-            }
+            for (BakedQuad quad : quads) buffer.putBakedQuad(pose, quad, instance);
         };
         //?} elif >=1.21.11 {
         /*BlockStateModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(state);
         List<BlockModelPart> parts = new ArrayList<>(1);
         model.collectParts(random, parts);
         List<BakedQuad> quads = new ArrayList<>();
-        for (BlockModelPart part : parts) {
-            for (Direction direction : Direction.values()) quads.addAll(part.getQuads(direction));
-            quads.addAll(part.getQuads(null));
-        }
+        for (BlockModelPart part : parts) PartQuads.forEach(part, (cull, quad) -> quads.add(quad));
         if (quads.isEmpty()) return EMPTY;
 
         int light = 0xF000F0;

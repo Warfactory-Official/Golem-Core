@@ -181,32 +181,28 @@ final class FabricTransferFluids {
         return FluidStaging.perOwner(JOURNALS, face, journal -> journal.staging.tanks(), Journal::new);
     }
 
+    // TODO: insert/extract here and in ItemStorage ignore the variant's components (NBT before 1.20.5) and report
+    // FluidVariant.of(fluid), so a component-carrying fluid loses its data across native transfer (FluidMachine,
+    // FluidContainer and FluidView carry a bare Fluid).
     private static final class BlockStorage implements Storage<FluidVariant> {
 
-        private final FluidPorts ports;
-        private final ServerLevel level;
-        private final BlockPos pos;
-        private final @Nullable Direction side;
-        private FluidMachine face;
+        private final FluidMachine face;
 
-        private BlockStorage(FluidPorts ports, ServerLevel level, BlockPos pos, @Nullable Direction side, FluidMachine face) {
-            this.ports = ports;
-            this.level = level;
-            this.pos = pos;
-            this.side = side;
+        private BlockStorage(FluidMachine face) {
             this.face = face;
         }
 
         static @Nullable BlockStorage of(FluidPorts ports, ServerLevel level, BlockPos pos, @Nullable Direction side) {
             FluidMachine face = ports.at(level, pos, side);
-            return face == null ? null : new BlockStorage(ports, level, pos.immutable(), side, face);
+            return face == null ? null : new BlockStorage(face);
         }
 
+        /^*
+         * The face this handler was made for, or null once it retired. A capability cache may hold the handler past
+         * its machine; the next query after the owner's capabilities are invalidated binds the new face.
+         ^/
         @Nullable FluidMachine face() {
-            if (face.valid()) return face;
-            FluidMachine fresh = ports.at(level, pos, side);
-            if (fresh != null) face = fresh;
-            return fresh;
+            return face.valid() ? face : null;
         }
 
         @Override

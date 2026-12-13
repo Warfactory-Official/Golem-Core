@@ -65,4 +65,22 @@ public final class Records {
         }
     }
     *///?}
+
+    /**
+     * The network id of a data-driven jukebox song, for the world event that starts playback. Songs are data from
+     * 1.21, so 1.20.1 has no id and answers {@code -1}.
+     */
+    public static int songEventId(net.minecraft.world.level.Level level, String namespace, String song) {
+        //? if >=1.21.2 {
+        var songs = level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.JUKEBOX_SONG);
+        return songs.getId(songs.getOrThrow(net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.JUKEBOX_SONG, dev.golem.core.Ids.of(namespace, song))).value());
+        //?} elif >=1.21 {
+        /*var songs = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.JUKEBOX_SONG);
+        return songs.getId(songs.getOrThrow(net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.JUKEBOX_SONG, dev.golem.core.Ids.of(namespace, song))));
+        *///?} else {
+        /*return -1;
+        *///?}
+    }
 }

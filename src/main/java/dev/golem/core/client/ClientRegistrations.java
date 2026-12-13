@@ -3,14 +3,18 @@ package dev.golem.core.client;
 import dev.golem.core.render.CompatBERProvider;
 import dev.golem.core.render.CompatRenderState;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import net.minecraft.client.particle.ParticleProvider;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.model.geom.ModelLayerLocation;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -26,12 +30,23 @@ import net.minecraft.core.registries.BuiltInRegistries;
 //? if neoforge && >=26.4 {
 /*import dev.golem.core.platform.NeoForgeEntrypoint;
 import java.util.LinkedHashMap;
-import java.util.Map;
 import net.minecraft.client.core.registries.ClientRegistries;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.registries.RegisterEvent;
+*///?}
+//? if >=1.21.11 {
+import net.minecraft.resources.Identifier;
+//?} else {
+/*import net.minecraft.resources.ResourceLocation;
+*///?}
+//? if <1.21.2 {
+/*import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.resources.model.ModelManager;
+*///?}
+//? if neoforge && <1.21.2 {
+/*import net.minecraft.client.resources.model.ModelResourceLocation;
 *///?}
 
 /**
@@ -62,6 +77,13 @@ public final class ClientRegistrations {
                 BlockEntityType<? extends T> type, CompatBERProvider<T, S> provider);
 
         <T extends Entity> void entity(EntityType<? extends T> type, EntityRendererProvider<T> provider);
+
+        /**
+         * Replaces another mod's renderer for {@code type}: wins over every {@link #entity} registration for it,
+         * whichever mod registered first, on every loader. A mod registering through its loader directly, after
+         * Golem's registrations, still wins over it.
+         */
+        <T extends Entity> void overrideEntity(EntityType<? extends T> type, EntityRendererProvider<T> provider);
     }
 
     /** Providers whose particles resolve their own sprites rather than a particle JSON texture list. */
@@ -69,10 +91,19 @@ public final class ClientRegistrations {
         <T extends ParticleOptions> void register(ParticleType<T> type, ParticleProvider<T> provider);
     }
 
+    private static final List<Map.Entry<ModelLayerLocation, Supplier<LayerDefinition>>> MODEL_LAYERS =
+            new CopyOnWriteArrayList<>();
     private static final List<Consumer<Screens>> SCREENS = new CopyOnWriteArrayList<>();
     private static final List<Consumer<Renderers>> RENDERERS = new CopyOnWriteArrayList<>();
     private static final List<Consumer<ParticleFactories>> PARTICLES = new CopyOnWriteArrayList<>();
     private static boolean hooked;
+    //? if neoforge && <1.21.2 {
+    /*private static final Map<ResourceLocation, ModelResourceLocation> STANDALONE_ITEM_MODELS = new ConcurrentHashMap<>();
+    private static boolean standaloneHooked;
+    *///?} elif <1.21.2 {
+    /*private static final Map<ResourceLocation, ResourceLocation> STANDALONE_ITEM_MODELS = new ConcurrentHashMap<>();
+    private static boolean standaloneHooked;
+    *///?}
 
     /** Declares screens; {@code declarations} runs at the loader's screen-registration moment. */
     public static void screens(Consumer<Screens> declarations) {
@@ -111,15 +142,57 @@ public final class ClientRegistrations {
 
             @Override
             public <T extends Entity> void entity(EntityType<? extends T> type, EntityRendererProvider<T> provider) {
-                //? if >=26.4 {
-                /^Registry.register(BuiltInClientRegistries.ENTITY_RENDERER, BuiltInRegistries.ENTITY_TYPE.getKey(type), provider);
-                ^///?} else {
-                net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(type, provider);
-                //?}
+                register(type, provider, false);
+            }
+
+            @Override
+            public <T extends Entity> void overrideEntity(EntityType<? extends T> type, EntityRendererProvider<T> provider) {
+                register(type, provider, true);
             }
         });
         *///?} else {
         RENDERERS.add(declarations);
+        hook();
+        //?}
+    }
+
+    //? if fabric {
+    /*// Fabric binds a renderer when it is registered, in client entrypoint order, so the registry gets a provider that
+    // picks an override, if any, when the renderer is built.
+    private static final Map<EntityType<?>, EntityRendererProvider<?>> ENTITY_RENDERERS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<EntityType<?>, EntityRendererProvider<?>> ENTITY_OVERRIDES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Entity> void register(EntityType<? extends T> type, EntityRendererProvider<T> provider,
+                                                    boolean override) {
+        boolean first = !ENTITY_OVERRIDES.containsKey(type) && !ENTITY_RENDERERS.containsKey(type);
+        (override ? ENTITY_OVERRIDES : ENTITY_RENDERERS).put(type, provider);
+        if (!first) return;
+        EntityRendererProvider<T> chooser = context -> {
+            EntityRendererProvider<?> chosen = ENTITY_OVERRIDES.getOrDefault(type, ENTITY_RENDERERS.get(type));
+            return ((EntityRendererProvider<T>) chosen).create(context);
+        };
+        //? if >=26.4 {
+        /^Registry.register(BuiltInClientRegistries.ENTITY_RENDERER, BuiltInRegistries.ENTITY_TYPE.getKey(type), chooser);
+        ^///?} else {
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(type, chooser);
+        //?}
+    }
+    *///?}
+
+    /**
+     * Binds a model layer to its definition at the loader's layer-registration moment; {@code definition} runs
+     * once per model (re)bake.
+     */
+    public static void modelLayer(ModelLayerLocation layer, Supplier<LayerDefinition> definition) {
+        //? if fabric && >=26.1 {
+        /*net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry.registerModelLayer(layer, definition::get);
+         *///?} elif fabric {
+        /*net.fabricmc.fabric.api.client.rendering.v1.EntityModelLayerRegistry.registerModelLayer(layer, definition::get);
+         *///?} else {
+        MODEL_LAYERS.add(Map.entry(layer, definition));
         hook();
         //?}
     }
@@ -136,6 +209,69 @@ public final class ClientRegistrations {
         //?}
     }
 
+    /**
+     * Makes {@code model} usable with {@link dev.golem.core.world.ItemModels#setModel} when no item is registered
+     * under it. From 1.21.2 vanilla loads the item definition {@code assets/<ns>/items/<path>.json} itself; below it
+     * the model {@code <ns>:item/<path>} is baked standalone at NeoForge's or Forge's
+     * {@code ModelEvent.RegisterAdditional}, or by a Fabric model-loading plugin.
+     */
+    public static void standaloneItemModel(
+            //? if >=1.21.11 {
+            Identifier
+            //?} else {
+            /*ResourceLocation
+            *///?}
+            model) {
+        //? if neoforge && <1.21.2 {
+        /*STANDALONE_ITEM_MODELS.put(model, ModelResourceLocation.standalone(model.withPrefix("item/")));
+        hookStandalone();
+        *///?} elif <1.21.2 {
+        /*STANDALONE_ITEM_MODELS.put(model, model.withPrefix("item/"));
+        hookStandalone();
+        *///?}
+    }
+
+    //? if forgelike && <1.21.2 {
+    /*/^* The model {@link #standaloneItemModel} baked for {@code model}, or the missing model. ^/
+    public static BakedModel bakedStandaloneItemModel(ModelManager models, ResourceLocation model) {
+        var location = STANDALONE_ITEM_MODELS.get(model);
+        return location == null ? models.getMissingModel() : models.getModel(location);
+    }
+    *///?} elif fabric && <1.21.2 {
+    /*/^* The model {@link #standaloneItemModel} baked for {@code model}, or the missing model. ^/
+    public static BakedModel bakedStandaloneItemModel(ModelManager models, ResourceLocation model) {
+        var location = STANDALONE_ITEM_MODELS.get(model);
+        var baked = location == null ? null
+                : ((net.fabricmc.fabric.api.client.model.loading.v1.FabricBakedModelManager) models).getModel(location);
+        return baked == null ? models.getMissingModel() : baked;
+    }
+    *///?}
+
+    //? if neoforge && <1.21.2 {
+    /*private static synchronized void hookStandalone() {
+        if (standaloneHooked) return;
+        standaloneHooked = true;
+        dev.golem.core.platform.NeoForgeEntrypoint.modBus().addListener(
+                (net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional event) ->
+                        STANDALONE_ITEM_MODELS.values().forEach(event::register));
+    }
+    *///?} elif forge {
+    /*private static synchronized void hookStandalone() {
+        if (standaloneHooked) return;
+        standaloneHooked = true;
+        dev.golem.core.platform.ForgeEntrypoint.modBus().addListener(
+                (net.minecraftforge.client.event.ModelEvent.RegisterAdditional event) ->
+                        STANDALONE_ITEM_MODELS.values().forEach(event::register));
+    }
+    *///?} elif fabric && <1.21.2 {
+    /*private static synchronized void hookStandalone() {
+        if (standaloneHooked) return;
+        standaloneHooked = true;
+        net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin.register(context ->
+                context.addModels(STANDALONE_ITEM_MODELS.values()));
+    }
+    *///?}
+
     //? if neoforge && >=26.4 {
     /*private static Map<Identifier, BlockEntityRendererProvider<?, ?>> blockEntityRenderers;
     private static Map<Identifier, EntityRendererProvider<?>> entityRenderers;
@@ -144,6 +280,9 @@ public final class ClientRegistrations {
         if (hooked) return;
         hooked = true;
         // 26.4 keeps screens, particle providers and renderers in client registries filled by RegisterEvent.
+        NeoForgeEntrypoint.modBus().addListener((net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterLayerDefinitions event) -> {
+            for (var layer : MODEL_LAYERS) event.registerLayerDefinition(layer.getKey(), layer.getValue());
+        });
         NeoForgeEntrypoint.modBus().addListener((RegisterEvent event) -> {
             event.register(ClientRegistries.MENU_SCREEN, helper -> {
                 for (Consumer<Screens> declarations : SCREENS) declarations.accept(new Screens() {
@@ -177,6 +316,7 @@ public final class ClientRegistrations {
         if (blockEntityRenderers != null) return blockEntityRenderers;
         blockEntityRenderers = new LinkedHashMap<>();
         entityRenderers = new LinkedHashMap<>();
+        Map<Identifier, EntityRendererProvider<?>> overrides = new LinkedHashMap<>();
         Renderers sink = new Renderers() {
             @Override
             public <T extends BlockEntity, S extends CompatRenderState> void blockEntity(
@@ -189,8 +329,15 @@ public final class ClientRegistrations {
             public <T extends Entity> void entity(EntityType<? extends T> type, EntityRendererProvider<T> provider) {
                 entityRenderers.put(BuiltInRegistries.ENTITY_TYPE.getKey(type), provider);
             }
+
+            @Override
+            public <T extends Entity> void overrideEntity(EntityType<? extends T> type, EntityRendererProvider<T> provider) {
+                overrides.put(BuiltInRegistries.ENTITY_TYPE.getKey(type), provider);
+            }
         };
         for (Consumer<Renderers> declarations : RENDERERS) declarations.accept(sink);
+        // Overrides win over every mod's own renderer.
+        entityRenderers.putAll(overrides);
         return blockEntityRenderers;
     }
     *///?} elif neoforge {
@@ -198,6 +345,9 @@ public final class ClientRegistrations {
         if (hooked) return;
         hooked = true;
         var bus = dev.golem.core.platform.NeoForgeEntrypoint.modBus();
+        bus.addListener((net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterLayerDefinitions event) -> {
+            for (var layer : MODEL_LAYERS) event.registerLayerDefinition(layer.getKey(), layer.getValue());
+        });
         bus.addListener((net.neoforged.neoforge.client.event.RegisterMenuScreensEvent event) -> {
             for (Consumer<Screens> declarations : SCREENS) declarations.accept(event::register);
         });
@@ -205,6 +355,7 @@ public final class ClientRegistrations {
             for (var declarations : PARTICLES) declarations.accept(event::registerSpecial);
         });
         bus.addListener((net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) -> {
+            List<Runnable> overrides = new java.util.ArrayList<>();
             Renderers sink = new Renderers() {
                 @Override
                 public <T extends BlockEntity, S extends CompatRenderState> void blockEntity(
@@ -216,8 +367,16 @@ public final class ClientRegistrations {
                 public <T extends Entity> void entity(EntityType<? extends T> type, EntityRendererProvider<T> provider) {
                     event.registerEntityRenderer(type, provider);
                 }
+
+                @Override
+                public <T extends Entity> void overrideEntity(EntityType<? extends T> type,
+                                                              EntityRendererProvider<T> provider) {
+                    overrides.add(() -> event.registerEntityRenderer(type, provider));
+                }
             };
             for (Consumer<Renderers> declarations : RENDERERS) declarations.accept(sink);
+            // Last registration wins, so overrides go after every mod's own renderers.
+            overrides.forEach(Runnable::run);
         });
     }
     //?} elif forge {
@@ -225,6 +384,9 @@ public final class ClientRegistrations {
         if (hooked) return;
         hooked = true;
         var bus = dev.golem.core.platform.ForgeEntrypoint.modBus();
+        bus.addListener((net.minecraftforge.client.event.EntityRenderersEvent.RegisterLayerDefinitions event) -> {
+            for (var layer : MODEL_LAYERS) event.registerLayerDefinition(layer.getKey(), layer.getValue());
+        });
         bus.addListener((net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) -> event.enqueueWork(() -> {
             for (Consumer<Screens> declarations : SCREENS) declarations.accept(MenuScreens::register);
         }));
@@ -232,6 +394,7 @@ public final class ClientRegistrations {
             for (var declarations : PARTICLES) declarations.accept(event::registerSpecial);
         });
         bus.addListener((net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers event) -> {
+            List<Runnable> overrides = new java.util.ArrayList<>();
             Renderers sink = new Renderers() {
                 @Override
                 public <T extends BlockEntity, S extends CompatRenderState> void blockEntity(
@@ -243,8 +406,16 @@ public final class ClientRegistrations {
                 public <T extends Entity> void entity(EntityType<? extends T> type, EntityRendererProvider<T> provider) {
                     event.registerEntityRenderer(type, provider);
                 }
+
+                @Override
+                public <T extends Entity> void overrideEntity(EntityType<? extends T> type,
+                                                              EntityRendererProvider<T> provider) {
+                    overrides.add(() -> event.registerEntityRenderer(type, provider));
+                }
             };
             for (Consumer<Renderers> declarations : RENDERERS) declarations.accept(sink);
+            // Last registration wins, so overrides go after every mod's own renderers.
+            overrides.forEach(Runnable::run);
         });
     }
     *///?}

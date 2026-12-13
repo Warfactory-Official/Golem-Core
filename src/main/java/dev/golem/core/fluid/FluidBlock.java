@@ -303,8 +303,12 @@ public class FluidBlock extends LiquidBlock {
         //?}
     }
 
-    /** 1.7 {@code getDensity}: a fluid block's density; anything else counts as infinitely displaceable. */
-    protected static int densityAt(BlockGetter level, BlockPos pos) {
+    /**
+     * 1.7 {@code getDensity}: a fluid block's density; anything else counts as infinitely displaceable. A fluid that
+     * settles through vanilla or foreign liquids overrides this with their densities, which turns displacing them into
+     * swapping places.
+     */
+    protected int densityAt(BlockGetter level, BlockPos pos) {
         return level.getBlockState(pos).getBlock() instanceof FluidBlock other ? other.density : Integer.MAX_VALUE;
     }
 
@@ -611,11 +615,11 @@ public class FluidBlock extends LiquidBlock {
         return amtToInput;
     }
 
-    // Buckets (1.7 BucketHandler: sources only)
+    // Buckets (1.7 BucketHandler: sources only; for a finite fluid, a whole block, as one bucket places)
 
     private ItemStack pickup(LevelAccessor level, BlockPos pos, BlockState state) {
         Item bucket = fluid.bucketItem();
-        if (bucket == null || state.getValue(LEVEL) != 0 || fluid.spec().isFinite()) return ItemStack.EMPTY;
+        if (bucket == null || state.getValue(LEVEL) != 0) return ItemStack.EMPTY;
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), 11);
         return new ItemStack(bucket);
     }

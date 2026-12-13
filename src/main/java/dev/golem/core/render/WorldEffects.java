@@ -277,13 +277,17 @@ public final class WorldEffects {
     public static void submitText(PoseStack pose, int order, net.minecraft.client.gui.Font font, String text, float x,
                                   float y, int color, boolean shadow, net.minecraft.client.gui.Font.DisplayMode mode,
                                   int backgroundColor, int light) {
+        int argb = dev.golem.core.gui.GuiDraw.textColor(color);
+        submitBuffered(pose, order, (drawPose, buffers) -> buffers.text(font, text, x, y, argb, shadow,
+                drawPose.last().pose(), mode, backgroundColor, light));
+    }
+
+    private static void submitBuffered(PoseStack pose, int order, BiConsumer<PoseStack, ImmediateBuffers> draw) {
         if (!isCollecting()) return;
         PoseStack copy = Poses.copyOf(pose.last());
         Matrix4f modelView = dispatchingHooks ? new Matrix4f(HOOK_MODEL_VIEW)
                 : new Matrix4f(RenderSystem.getModelViewMatrix());
-        ENTRIES.add(new Entry(order, copy, modelView, captureDrawState(), null, null, (drawPose, buffers) ->
-                buffers.text(font, text, x, y, dev.golem.core.gui.GuiDraw.textColor(color), shadow, drawPose.last().pose(),
-                        mode, backgroundColor, light)));
+        ENTRIES.add(new Entry(order, copy, modelView, captureDrawState(), null, null, draw));
     }
 
     private static Runnable captureDrawState() {
@@ -318,7 +322,7 @@ public final class WorldEffects {
      * Routes a declared model's geometry into this pass, so a {@code Gem} model can be replayed here
      * the way {@code CompatBER} replays one into the world frame.
      *
-     * <p>Only geometry is carried. An item, a text run or a block model needs the world's own batching and
+     * <p>Geometry and text runs are carried. An item or a block model needs the world's own batching and
      * ordering, which have ended by the time this pass draws.
      */
     public static SubmitSink sink(int order) {
@@ -340,22 +344,22 @@ public final class WorldEffects {
 
         @Override
         public void submitItem(PoseStack poseStack, CompatItemRenderState item, int light, int overlay, int seed) {
-            throw new UnsupportedOperationException("World effects draw geometry only");
+            throw new UnsupportedOperationException("World effects draw geometry and text only");
         }
 
         @Override
         public void submitBlock(PoseStack poseStack, CompatBlockRenderState block, int light, int overlay) {
-            throw new UnsupportedOperationException("World effects draw geometry only");
+            throw new UnsupportedOperationException("World effects draw geometry and text only");
         }
 
         @Override
         public void submitMovingBlock(PoseStack poseStack, CompatMovingBlock block) {
-            throw new UnsupportedOperationException("World effects draw geometry only");
+            throw new UnsupportedOperationException("World effects draw geometry and text only");
         }
 
         @Override
         public void submitBlockEntity(PoseStack poseStack, CompatBlockEntityRenderState blockEntity) {
-            throw new UnsupportedOperationException("World effects draw geometry only");
+            throw new UnsupportedOperationException("World effects draw geometry and text only");
         }
 
         @Override
@@ -363,7 +367,9 @@ public final class WorldEffects {
                                net.minecraft.util.FormattedCharSequence text, boolean shadow,
                                net.minecraft.client.gui.Font.DisplayMode mode, int light, int color,
                                int backgroundColor) {
-            throw new UnsupportedOperationException("World effects draw geometry only");
+            int argb = dev.golem.core.gui.GuiDraw.textColor(color);
+            submitBuffered(poseStack, order, (drawPose, buffers) -> buffers.text(font, text, x, y, argb, shadow,
+                    drawPose.last().pose(), mode, backgroundColor, light));
         }
     }
 

@@ -171,6 +171,9 @@ public final class JeiViewer {
             }
         });
         if (!Jei.showHiddenIngredients(runtime)) plugin.hidden(stacks -> Jei.removeItemStacks(runtime, stacks));
+        plugin.hiddenCategories(types -> {
+            for (ViewerType<?> type : types) runtime.getRecipeManager().hideRecipeCategory(type(type).unwrap());
+        });
     }
 
     private static <T> IFocus<T> fluidFocus(IJeiRuntime runtime, RecipeIngredientRole role,

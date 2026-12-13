@@ -37,7 +37,18 @@
     "MixinServerLevelWeather",
     "MixinWeatherCommand",
     "MixinSlotSyncDrop",
-    "MixinSlotSyncCreative"${entity_load_mixins}${gametest_mixins}${rail_mixins}${unload_mixins}${sky_mixins}${physics_mixins}${glider_mixins}
+    "MixinSlotSyncCreative",
+    "MixinAcceptedDamage",
+    "MixinAcceptedPlayerDamage",
+    "MixinEquipmentInventory",
+    "MixinCollisions",
+    "MixinNeighborUpdates",
+    "MixinBlockHooks",
+    "MixinFallingBlockTimeoutDrop",
+    "MixinFireBurnAttempt",
+    "CreativeModeTabAccess",
+    "MixinWorldFluidMedium",
+    "MixinStackRemainder"${entity_load_mixins}${event_mixins}${gametest_mixins}${rail_mixins}${unload_mixins}${sky_mixins}${physics_mixins}${glider_mixins}
   ],
   "client": [
     "MixinClientConnectionSession",
@@ -45,6 +56,7 @@
     "MixinCamera",
     "MixinLivingEntityRenderer",
     "MixinHumanoidModel",
+    "MixinCustomArmorModel",
     "MixinAtlasSources",
     "MixinHeldItemState",
     "MixinScreenEffects",
@@ -53,7 +65,19 @@
     "MixinLightmapTint"${legacy_item_owner_mixins}${world_effect_mixins}${sky_client_mixins}${cloud_mixins},
     "MixinGliderWings",
     "MixinChannelStereoFalloff",
-    "MixinGliderCape"${glider_client_mixins}${creative_echo_mixins}${sound_gain_mixins}
+    "MixinGliderCape",
+    "MixinContainerScreenSlots",
+    "MixinContainerScreenBackdrop",
+    "MixinEntityRenderHidden",
+    "MixinEntityRenderHiddenMount",
+    "MixinScreenshotGrab",
+    "MixinRainSplash",
+    "MixinGuiEffectIcons",
+    "MixinInventoryEffectIcons",
+    "MixinTooltipPlacement",
+    "MixinSplashPool",
+    "MixinLevelRendererHooks",
+    "MixinFrameEnd"${glider_client_mixins}${creative_echo_mixins}${sound_gain_mixins}${slot_widget_mixins}
   ],
   "server": [],
   "injectors": {

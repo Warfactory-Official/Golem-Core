@@ -56,16 +56,30 @@ public final class TexturePixels {
             int[] pixels = new int[w * h];
             for (int y = 0; y < h; y++) {
                 for (int x = 0; x < w; x++) {
-                    //? if >=1.21.11 {
-                    pixels[y * w + x] = image.getPixel(x, y);
-                    //?} else {
-                    /*int abgr = image.getPixelRGBA(x, y);
-                    pixels[y * w + x] = (abgr & 0xFF00FF00) | ((abgr >> 16) & 0xFF) | ((abgr & 0xFF) << 16);
-                    *///?}
+                    pixels[y * w + x] = argb(image, x, y);
                 }
             }
             return new TexturePixels(w, h, pixels);
         }
+    }
+
+    /** The pixel at {@code (x, y)} as {@code 0xAARRGGBB}; below 26.1 the stored ABGR is swizzled. */
+    public static int argb(NativeImage image, int x, int y) {
+        //? if >=1.21.11 {
+        return image.getPixel(x, y);
+        //?} else {
+        /*int abgr = image.getPixelRGBA(x, y);
+        return (abgr & 0xFF00FF00) | ((abgr >> 16) & 0xFF) | ((abgr & 0xFF) << 16);
+        *///?}
+    }
+
+    /** Stores {@code 0xAARRGGBB} at {@code (x, y)}; below 26.1 it is swizzled to the stored ABGR. */
+    public static void setArgb(NativeImage image, int x, int y, int argb) {
+        //? if >=1.21.11 {
+        image.setPixel(x, y, argb);
+        //?} else {
+        /*image.setPixelRGBA(x, y, (argb & 0xFF00FF00) | ((argb >> 16) & 0xFF) | ((argb & 0xFF) << 16));
+        *///?}
     }
 
     /** The texel at {@code (u, v)} with nearest filtering and repeat wrapping, as {@code 0xAARRGGBB}. */

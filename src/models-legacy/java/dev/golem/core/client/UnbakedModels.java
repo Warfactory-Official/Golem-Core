@@ -21,7 +21,7 @@ public final class UnbakedModels {
             new LinkedHashMap<>();
     private static final Map<ResourceLocation, Function<ResourceLocation, Geometry.Groups>> GROUPS = new LinkedHashMap<>();
     private static final Map<MeshKey, Geometry.Groups> MESHES = new LinkedHashMap<>();
-    private static final Map<PartKey, float[]> PARTS = new LinkedHashMap<>();
+    private static final Map<PartKey, Geometry> PARTS = new LinkedHashMap<>();
     private static final Gson JSON = new Gson();
     private static boolean initialized;
     private static boolean sealed;
@@ -58,12 +58,12 @@ public final class UnbakedModels {
         PARTS.clear();
     }
 
-    static synchronized float[] vertices(ResourceLocation loader, ResourceLocation source, List<String> names) {
+    static synchronized Geometry parts(ResourceLocation loader, ResourceLocation source, List<String> names) {
         var meshKey = new MeshKey(loader, source);
         var key = new PartKey(meshKey, List.copyOf(names));
         return PARTS.computeIfAbsent(key, ignored -> {
             var mesh = MESHES.computeIfAbsent(meshKey, input -> GROUPS.get(input.loader()).apply(input.source()));
-            return mesh.parts(names.toArray(String[]::new)).vertices();
+            return mesh.parts(names.toArray(String[]::new));
         });
     }
 

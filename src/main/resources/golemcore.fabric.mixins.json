@@ -15,7 +15,7 @@
     "MixinServerLevelSpawnCancel",
     "MixinBlockItemPlaced",
     "MixinFlintAndSteelPlaced",
-    "MixinFireChargePlaced"${legacy_explosion_mixins}
+    "MixinFireChargePlaced"${legacy_explosion_mixins}${legacy_shield_mixins}
   ],
   "client": [
     "MixinFrameStart",

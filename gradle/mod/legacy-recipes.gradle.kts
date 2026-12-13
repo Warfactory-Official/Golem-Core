@@ -33,11 +33,11 @@ val componentSmeltingType: String = golemBuild("legacyRecipes.componentSmeltingT
  * Rewrites crafting recipes into the pre-26.1 JSON shape, and restores the 1.20.x data-pack directory
  * layout where necessary.
  *
- * Vanilla's `Ingredient` codec changed shape, not meaning. In 26.1 an ingredient is written as a bare
+ * Vanilla's `Ingredient` codec changed shape, not meaning. From 1.21.2 an ingredient is written as a bare
  * string — `"mymod:ingot_lead"` for an item, `"#c:ingots/lead"` for a tag — while before that it
  * had to be an object: `{"item": "mymod:ingot_lead"}` or `{"tag": "c:ingots/lead"}`. Nothing else about
  * these recipes differs, so the mod keeps ONE set of recipe files, written in the 26.1 shape, and
- * converts them on the way into older nodes' resources.
+ * converts them on the way into older nodes' resources ([needsLegacyIngredients] says which).
  *
  * Applied only where it is needed; see [legacyRecipeIngredients] below for the gate. The conversion
  * runs over `processResources`' OUTPUT rather than the source tree, so `src/` is never touched and
@@ -70,6 +70,7 @@ fun Project.applyLegacyRecipeCompatibility(mcVersion: String, conventionNamespac
             var cookingStacksKept = 0
             // Whether this node's cooking serializer keeps a result's count/components (see the routing below).
             val cookingResultKeepsStack = vanillaCookingResultKeepsStack(mcVersion) || loaderKeepsCookingResultStack
+            val legacyIngredients = needsLegacyIngredients(mcVersion)
             root.walkTopDown()
                 .filter { it.isFile && it.extension == "json" && recipeFolderDepth(it) >= 0 }
                 .forEach { file ->
@@ -81,24 +82,36 @@ fun Project.applyLegacyRecipeCompatibility(mcVersion: String, conventionNamespac
                     if (isMachineTableRow(file, json["type"] as? String)) return@forEach
                     var changed = false
 
-                    (json["key"] as? MutableMap<String, Any?>)?.let { key ->
-                        key.keys.toList().forEach { symbol ->
-                            val old = key[symbol]
-                            val new = toLegacyIngredient(old)
-                            if (new !== old) { key[symbol] = new; changed = true }
+                    // Vanilla's shield decoration takes a banner, target and result only from 26.1.
+                    if (json["type"] == "minecraft:crafting_special_shielddecoration" &&
+                            listOf("banner", "target", "result").any { it in json }) {
+                        json["type"] = "golemcore:shield_decoration"
+                        if (legacyIngredients) {
+                            for (field in listOf("banner", "target")) json[field] = toLegacyIngredient(json[field])
                         }
+                        changed = true
                     }
-                    (json["ingredients"] as? List<Any?>)?.let { list ->
-                        val mapped = list.map { toLegacyIngredient(it) }
-                        if (mapped != list) { json["ingredients"] = mapped; changed = true }
-                    }
-                    json["ingredient"]?.let { old ->
-                        val new = toLegacyIngredient(old)
-                        if (new !== old) { json["ingredient"] = new; changed = true }
-                    }
-                    json["copy_from"]?.let { old ->
-                        val new = toLegacyIngredient(old)
-                        if (new !== old) { json["copy_from"] = new; changed = true }
+
+                    if (legacyIngredients) {
+                        (json["key"] as? MutableMap<String, Any?>)?.let { key ->
+                            key.keys.toList().forEach { symbol ->
+                                val old = key[symbol]
+                                val new = toLegacyIngredient(old)
+                                if (new !== old) { key[symbol] = new; changed = true }
+                            }
+                        }
+                        (json["ingredients"] as? List<Any?>)?.let { list ->
+                            val mapped = list.map { toLegacyIngredient(it) }
+                            if (mapped != list) { json["ingredients"] = mapped; changed = true }
+                        }
+                        json["ingredient"]?.let { old ->
+                            val new = toLegacyIngredient(old)
+                            if (new !== old) { json["ingredient"] = new; changed = true }
+                        }
+                        json["copy_from"]?.let { old ->
+                            val new = toLegacyIngredient(old)
+                            if (new !== old) { json["copy_from"] = new; changed = true }
+                        }
                     }
                     // Dejson's Crafting.legacyResultTag: another mod's item whose pre-component NBT is not its
                     // components under their ids (CC: Tweaked's treasure disk). Used in their place before 1.20.5,
@@ -513,13 +526,21 @@ fun toLegacyIngredient(value: Any?): Any? = when {
 }
 
 /**
- * Whether this Minecraft version uses object-form ingredients. 26.1 is the first supported node with
- * bare-string ingredients; 1.21.1 still uses the object form but already uses result ids.
+ * Whether this Minecraft version uses object-form ingredients. 1.21.2 introduced bare-string ingredients;
+ * 1.21.1 still uses the object form but already uses result ids.
  */
 fun needsLegacyIngredients(mcVersion: String): Boolean {
     val parts = mcVersion.split('.').map { it.toIntOrNull() ?: 0 }
     val major = parts.getOrElse(0) { 0 }
-    return major < 26
+    val minor = parts.getOrElse(1) { 0 }
+    val patch = parts.getOrElse(2) { 0 }
+    return major < 26 && (minor < 21 || minor == 21 && patch < 2)
+}
+
+/** Whether this Minecraft version reads any recipe, advancement or data shape older than 26.1's. */
+fun needsLegacyRecipeShapes(mcVersion: String): Boolean {
+    val parts = mcVersion.split('.').map { it.toIntOrNull() ?: 0 }
+    return parts.getOrElse(0) { 0 } < 26
 }
 
 /** 1.20.x uses the pre-data-component recipe result shape; 1.21.1 already uses result ids. */
@@ -639,7 +660,7 @@ fun stripSubPredicateNamespaces(node: Any?): Boolean {
 // The applying buildscript passes its node's Minecraft version; it is the only place that knows it.
 // `convention_namespace` is likewise the buildscript's to declare: it is a loader fact, not a version
 // fact, and only the Forge buildscript sets it to anything other than the modern default.
-if (needsLegacyIngredients(extra.properties["mc_version"] as String)) {
+if (needsLegacyRecipeShapes(extra.properties["mc_version"] as String)) {
     applyLegacyRecipeCompatibility(
         extra.properties["mc_version"] as String,
         extra.properties["convention_namespace"] as String? ?: "c",

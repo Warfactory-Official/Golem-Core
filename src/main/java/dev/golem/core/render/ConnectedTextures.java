@@ -456,7 +456,7 @@ public final class ConnectedTextures {
         model.collectParts(random, baseParts);
         if (spec == null || baseParts.isEmpty()) return null;
         net.minecraft.client.renderer.block.dispatch.BlockStateModelPart base = baseParts.get(0);
-        List<net.minecraft.client.resources.model.geometry.BakedQuad> faceQuads = base.getQuads(Direction.UP);
+        List<net.minecraft.client.resources.model.geometry.BakedQuad> faceQuads = PartQuads.quads(base, Direction.UP);
         TEMPLATE.set(faceQuads.isEmpty() ? null : faceQuads.get(0).materialInfo());
         try {
             return new Part26(base, QUADS26.quads(spec, state, fragments(level, pos, state, spec)));
@@ -637,7 +637,7 @@ public final class ConnectedTextures {
         model.collectParts(random, baseParts);
         if (spec == null || baseParts.isEmpty()) return null;
         net.minecraft.client.renderer.block.model.BlockModelPart base = baseParts.get(0);
-        List<net.minecraft.client.resources.model.geometry.BakedQuad> faceQuads = base.getQuads(Direction.UP);
+        List<net.minecraft.client.resources.model.geometry.BakedQuad> faceQuads = PartQuads.quads(base, Direction.UP);
         TEMPLATE.set(faceQuads.isEmpty() ? null : faceQuads.get(0));
         try {
             return new Part26(base, QUADS26.quads(spec, state, fragments(level, pos, state, spec)));

@@ -15,7 +15,7 @@
     "HarnessCreateWorldScreenAccessor",
     "HarnessContainerScreenAccessor",
     "MixinHarnessClientClock",
-    "MixinHarnessFramerate"${harness_frame_mixins}${render_validation_mixins}${client_gametest_mixins}
+    "MixinHarnessFramerate"${render_validation_mixins}${client_gametest_mixins}
   ],
   "injectors": {
     "defaultRequire": 1

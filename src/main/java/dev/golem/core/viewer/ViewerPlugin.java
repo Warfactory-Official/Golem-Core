@@ -28,6 +28,12 @@ public interface ViewerPlugin {
 
     void categories(Categories registration);
 
+    /**
+     * Categories left out of the viewer, another mod's included, such as those this mod's own categories replace:
+     * JEI hides them once its runtime is up, REI through a visibility predicate, EMI by removing their recipes.
+     */
+    default void hiddenCategories(HiddenCategories registration) {}
+
     void recipes(Recipes registration);
 
     /** The blocks that run each category (JEI's crafting stations, REI's workstations). */
@@ -48,6 +54,10 @@ public interface ViewerPlugin {
 
     interface Categories {
         void add(ViewerCategory<?>... categories);
+    }
+
+    interface HiddenCategories {
+        void hide(ViewerType<?>... types);
     }
 
     interface Recipes {

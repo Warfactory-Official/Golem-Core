@@ -231,6 +231,7 @@ public final class GolemNetwork {
         for (ServerPlayer player : PlayerLookup.tracking(level, pos)) ServerPlayNetworking.send(player, payload);
     }
 
+    /^* Sends to the players {@code entity}'s tracker sends its own updates to, which never include the entity itself. ^/
     public static <P extends GolemPayload> void sendToTracking(Entity entity, GolemCodec<P> codec, P payload) {
         for (ServerPlayer player : PlayerLookup.tracking(entity)) ServerPlayNetworking.send(player, payload);
     }
@@ -291,6 +292,7 @@ public final class GolemNetwork {
         for (ServerPlayer player : PlayerLookup.tracking(level, pos)) sendToPlayer(player, codec, payload);
     }
 
+    /^* Sends to the players {@code entity}'s tracker sends its own updates to, which never include the entity itself. ^/
     public static <P extends GolemPayload> void sendToTracking(Entity entity, GolemCodec<P> codec, P payload) {
         for (ServerPlayer player : PlayerLookup.tracking(entity)) sendToPlayer(player, codec, payload);
     }
@@ -414,6 +416,7 @@ public final class GolemNetwork {
         CHANNEL.send(PacketDistributor.TRACKING_CHUNK.with(() -> level.getChunkAt(pos)), payload);
     }
 
+    /^* Sends to the players {@code entity}'s tracker sends its own updates to, which never include the entity itself. ^/
     public static <P extends GolemPayload> void sendToTracking(Entity entity, GolemCodec<P> codec, P payload) {
         CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> entity), payload);
     }
@@ -507,10 +510,14 @@ public final class GolemNetwork {
         }
     }
 
-    // Everyone tracking the entity's chunk, a superset of its trackers: a client without the entity drops the
-    // payload, and gains the values when it starts tracking. NeoForge exposes no per-entity tracker list.
+    /**
+     * Sends to the players {@code entity}'s tracker sends its own updates to, which never include the entity itself.
+     * Through {@link #sendToPlayer}, as above, rather than {@code PacketDistributor.sendToPlayersTrackingEntity}.
+     */
     public static <P extends GolemPayload> void sendToTracking(Entity entity, GolemCodec<P> codec, P payload) {
-        if (entity.level() instanceof ServerLevel level) sendToTracking(level, entity.blockPosition(), codec, payload);
+        for (ServerPlayer player : ((ServerLevel) entity.level()).getChunkSource().chunkMap.getPlayersWatching(entity)) {
+            sendToPlayer(player, codec, payload);
+        }
     }
 
     // Delegated rather than inlined: this class is loaded on dedicated servers, and Minecraft.getInstance()

@@ -27,7 +27,9 @@ public interface Geometry {
     int FLOATS_PER_VERTEX = 8;
 
     /**
-     * Writes this lump's triangles into {@code buffer}.
+     * Writes this lump into {@code buffer} for a quads-mode render type: four corners per face, an authored quad as
+     * itself and a triangle repeating its last corner. Baked block models read their faces from here
+     * ({@link GeometryFaces}).
      *
      * @param color ARGB vertex tint, or {@code -1} for the untinted default
      */

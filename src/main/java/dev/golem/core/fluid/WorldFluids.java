@@ -45,9 +45,10 @@ import org.jspecify.annotations.Nullable;
  *       {@code quanta - 1} blocks on flat ground, never creates sources, and a finite fluid conserves its
  *       volume. Ticks are block ticks every {@link Spec#tickDelay} game ticks, as 1.7 scheduled them.</li>
  *   <li>{@link Physics} says how entities move inside it (1.7's {@code Material.water} / {@code Material.lava}).
- *       NeoForge and Forge move entities by {@code FluidType} (26.4 by the fluid), Fabric 26.1 to 26.3 by a
- *       {@code FluidBehavior} on {@code golemcore:water_like}, 26.4 by the fluid's travel hook; older Fabric only
- *       by the vanilla tags (see {@link #physicsTags}). Test for
+ *       NeoForge before 26.4 and Forge move entities by {@code FluidType}, so entities track the fluid as vanilla
+ *       water's or lava's type there ({@code entityMedium}); Fabric 26.1 to 26.3 by a {@code FluidBehavior} on
+ *       {@code golemcore:water_like}; 26.4 by the fluid's travel hook on both loaders; older Fabric only by the
+ *       vanilla tags (see {@link #physicsTags}). Test for
  *       1.7's water with {@link #isWater}. {@code NONE} is 1.7's custom liquid material: no swimming, no current,
  *       the entity falls and walks through as through air.</li>
  * </ul>
@@ -59,8 +60,17 @@ import org.jspecify.annotations.Nullable;
 public final class WorldFluids {
 
     //? if neoforge && >=1.21.11 && <26.1 {
-    /*/^* Moves {@code entity} by the first world fluid it is in that moves entities itself, as 26.1 NeoForge does. ^/
+    /*/^*
+     * Moves {@code entity} by the first world fluid it is in that moves entities itself, as 26.1 NeoForge does. A
+     * lava-physics fluid is tracked as vanilla lava's type ({@link #entityMedium}), so it is found by the fluid at the
+     * entity's feet: 21.11's own travel would run vanilla lava travel after the fluid's type had moved it.
+     ^/
     public static boolean travel(LivingEntity entity, net.minecraft.world.phys.Vec3 input, double gravity) {
+        if (entity.level().getFluidState(entity.blockPosition()).getType() instanceof WorldFluid fluid
+                && fluid.handle.spec.physics() == Physics.LAVA) {
+            return FluidMotion.move(Physics.LAVA, entity, input, gravity,
+                    entity.getFluidTypeHeight(NeoForgeMod.LAVA_TYPE.value()));
+        }
         return entity.isInFluidType((type, height) -> type instanceof WorldFluidType world
                 && FluidMotion.move(world.handle.spec.physics(), entity, input, gravity, height));
     }
@@ -79,6 +89,46 @@ public final class WorldFluids {
 
     /** How an entity moves inside the fluid; see the class comment. */
     public enum Physics { WATER, LAVA, NONE }
+
+    //? if neoforge && <26.4 {
+    /**
+     * The fluid type entities track {@code type} as: vanilla water's or lava's for a fluid with that {@link Physics},
+     * so an entity swims, burns and drifts in it exactly as in the vanilla fluid; any other type as itself.
+     */
+    public static net.neoforged.neoforge.fluids.FluidType entityMedium(net.neoforged.neoforge.fluids.FluidType type) {
+        if (!(type instanceof WorldFluidType world)) return type;
+        return switch (world.handle.spec.physics()) {
+            case WATER -> NeoForgeMod.WATER_TYPE.value();
+            case LAVA -> NeoForgeMod.LAVA_TYPE.value();
+            case NONE -> type;
+        };
+    }
+
+    //? if >=26.3 {
+    /*/^* {@link #entityMedium(net.neoforged.neoforge.fluids.FluidType)} for the fluid 26.3 files an entity's fluid contact under. ^/
+    public static net.minecraft.core.Holder<Fluid> entityMedium(net.minecraft.core.Holder<Fluid> fluid) {
+        if (!(fluid.value().getFluidType() instanceof WorldFluidType world)) return fluid;
+        return switch (world.handle.spec.physics()) {
+            case WATER -> net.minecraft.world.level.material.Fluids.WATER.builtInRegistryHolder();
+            case LAVA -> net.minecraft.world.level.material.Fluids.LAVA.builtInRegistryHolder();
+            case NONE -> fluid;
+        };
+    }
+    *///?}
+    //?} elif forge {
+    /*/^*
+     * The fluid type entities track {@code type} as: vanilla water's or lava's for a fluid with that {@link Physics},
+     * so an entity swims, burns and drifts in it exactly as in the vanilla fluid; any other type as itself.
+     ^/
+    public static net.minecraftforge.fluids.FluidType entityMedium(net.minecraftforge.fluids.FluidType type) {
+        if (!(type instanceof WorldFluidType world)) return type;
+        return switch (world.handle.spec.physics()) {
+            case WATER -> ForgeMod.WATER_TYPE.get();
+            case LAVA -> ForgeMod.LAVA_TYPE.get();
+            case NONE -> type;
+        };
+    }
+    *///?}
 
     /**
      * One world fluid, with 1.7 Forge's defaults: density 1000, viscosity 1000, temperature 295 K, no light,
@@ -269,10 +319,23 @@ public final class WorldFluids {
         DeferredRegister<Fluid> fluids = FLUIDS.computeIfAbsent(namespace,
                 ns -> DeferredRegister.create(() -> Registries.FLUID, ns));
         Handle[] self = new Handle[1];
-        //? if >=26.4 {
+        //? if fabric {
+        /*var attributes = new FabricFluidAttributes(spec.descriptionId(), spec.fallbackName(), spec.temperature(),
+                spec.viscosity(), false);
+        *///?}
+        //? if fabric && >=26.4 {
+        /*RegistryObject<WorldFluid> source = fluids.register(spec.name, () -> attributes.register(new WorldFluid.Source(self[0])));
+        fluids.alias("flowing_" + spec.name, spec.name);
+        Handle handle = new Handle(namespace, spec, block, bucket, source, source);
+        *///?} elif >=26.4 {
         /*RegistryObject<WorldFluid> source = fluids.register(spec.name, () -> new WorldFluid.Source(self[0]));
         fluids.alias("flowing_" + spec.name, spec.name);
         Handle handle = new Handle(namespace, spec, block, bucket, source, source);
+        *///?} elif fabric {
+        /*RegistryObject<WorldFluid> source = fluids.register(spec.name, () -> attributes.register(new WorldFluid.Source(self[0])));
+        RegistryObject<WorldFluid> flowing = fluids.register("flowing_" + spec.name,
+                () -> attributes.register(new WorldFluid.Flowing(self[0])));
+        Handle handle = new Handle(namespace, spec, block, bucket, source, flowing);
         *///?} else {
         RegistryObject<WorldFluid> source = fluids.register(spec.name, () -> new WorldFluid.Source(self[0]));
         RegistryObject<WorldFluid> flowing = fluids.register("flowing_" + spec.name, () -> new WorldFluid.Flowing(self[0]));

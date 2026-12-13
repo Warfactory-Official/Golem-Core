@@ -91,11 +91,13 @@ public abstract class MixinFogRendererModifiers {
                                           boolean thickFog, float partialTick,
                                           org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
         Entity entity = Minecraft.getInstance().getCameraEntity();
-        float far = Fogs.far(entity, farPlaneDistance);
-        if (Float.isNaN(far)) return;
-        com.mojang.blaze3d.systems.RenderSystem.setShaderFogStart(0.0F);
-        com.mojang.blaze3d.systems.RenderSystem.setShaderFogEnd(far);
-        com.mojang.blaze3d.systems.RenderSystem.setShaderFogShape(com.mojang.blaze3d.shaders.FogShape.SPHERE);
+        float[] out = Fogs.legacy(entity, mode == net.minecraft.client.renderer.FogRenderer.FogMode.FOG_TERRAIN,
+                com.mojang.blaze3d.systems.RenderSystem.getShaderFogStart(),
+                com.mojang.blaze3d.systems.RenderSystem.getShaderFogEnd(), farPlaneDistance);
+        if (out == null) return;
+        com.mojang.blaze3d.systems.RenderSystem.setShaderFogStart(out[0]);
+        com.mojang.blaze3d.systems.RenderSystem.setShaderFogEnd(out[1]);
+        if (out[2] != 0.0F) com.mojang.blaze3d.systems.RenderSystem.setShaderFogShape(com.mojang.blaze3d.shaders.FogShape.SPHERE);
     }
 }
 *///?}

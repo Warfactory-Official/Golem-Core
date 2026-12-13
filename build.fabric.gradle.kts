@@ -283,7 +283,7 @@ tasks.processResources {
         // Sounds.setCategoryGain: 1.21.11 added SoundEngine's per-category gain; older nodes get it from these.
         "sound_gain_mixins" to if (!modern) ", \"MixinLegacySoundGain\", \"SoundManagerAccess\"" else "",
         "legacy_item_owner_mixins" to if (!modern)
-            ", \"MixinItemRenderer\"" else "",
+            ", \"MixinItemRenderer\", \"MixinItemModelShaper\"" else "",
         // EntityTicks: NeoForge's EntityTickEvent.Post has no Fabric or Forge counterpart.
         "entity_tick_mixins" to ", \"MixinEntityTicks\"",
         // Respawns: 1.20.1 picks the point in PlayerList.respawn, 1.21+ in ServerPlayer (MixinRespawnSelection).
@@ -302,8 +302,12 @@ tasks.processResources {
         // Gliders: fabric-api's EntityElytraEvents.CUSTOM grants the flight; only the wings mixins (always listed) apply.
         "glider_mixins" to "",
         "glider_client_mixins" to "",
+        // 26.4 slots are widgets: CompatContainerScreen.extractSlotCompat dispatches from them.
+        "slot_widget_mixins" to if (stonecutter.eval(mcVersion, ">=26.4")) ", \"MixinSlotWidgetDispatch\", \"SlotWidgetAccess\"" else "",
         // SlotSync: from 26.1 the client echoes server slot pushes from the creative screen.
         "creative_echo_mixins" to if (modern) ", \"MixinCreativeEchoPush\", \"MixinCreativeEchoListener\"" else "",
+        // Equipment and client-load seams: 1.21.11 hooks EntityEquipment and the accept-player-load packet; older nodes hook Player.setItemSlot.
+        "event_mixins" to if (modern) ", \"MixinEquipmentStore\", \"MixinClientLoaded\"" else ", \"MixinEquipmentPlayerSlot\"",
         // 26.3 has neither the GL encoder hook nor Iris.
         "frame_start_mixins" to "",
         "offscreen_gui_mixins" to if (modern) ", \"MixinOffscreenGui\", \"GameRendererAccess\"" else "",
@@ -312,18 +316,19 @@ tasks.processResources {
         // Dev-only, listed in the harness mixin config that releaseJar strips.
         "client_gametest_mixins" to if (modern) ", \"MixinClientTestTimeout\"" else "",
         "render_validation_mixins" to if (modern) ", \"MixinGlValidation\"" else "",
-        // 1.21 paces the server through its tick-rate manager; only Fabric lacks a render-end event.
+        // 1.21 paces the server through its tick-rate manager.
         "harness_clock_mixins" to if (stonecutter.eval(mcVersion, "<1.21")) ", \"MixinHarnessServerClock\"" else "",
-        "harness_frame_mixins" to ", \"MixinHarnessFrames\"",
         // Skies.Modifier: 26.1 appends environment-attribute layers; older nodes wrap the sky darkening and the
         // client colour getters (the mixin classes are empty stubs on the other era).
         "sky_mixins" to if (modern) ", \"MixinEnvironmentSkyLayers\"" else ", \"MixinLevelSkyDarken\"",
         "sky_client_mixins" to if (modern) "" else
             ", \"MixinClientLevelSky\", \"MixinDimensionEffectsSky\", \"MixinOverworldFogColor\"",
         // Older replacements use DimensionRenderingRegistry; additions append after the native renderer on both eras.
-        "cloud_mixins" to if (modern) ", \"MixinCloudRender\", \"MixinWeatherRender\"" else ", \"MixinLegacyCloudRender\"",
+        "cloud_mixins" to (if (modern) ", \"MixinCloudRender\", \"MixinWeatherRender\"" else ", \"MixinLegacyCloudRender\"") +
+            (if (stonecutter.eval(mcVersion, ">=26.1")) ", \"MixinRainColumns\"" else ""),
         // Fabric has no debug-screen entry registry, so the F3 lines are appended by a mixin there.
         "debug_line_mixins" to if (modern) ", \"MixinDebugScreenLines\"" else "",
+        "legacy_shield_mixins" to if (stonecutter.eval(mcVersion, "<1.21.11")) ", \"MixinShieldWear\"" else "",
         // 1.20.1 has no pre-removal explosion hook for blocks (1.21 added onExplosionHit); see CompatBlock.
         // MixinLegacyStackLimit: no per-stack stack size before the 1.20.5 component; see ItemStacks.setMaxStackSize.
         "legacy_explosion_mixins" to if (mcVersion.startsWith("1.20.")) ", \"MixinExplosionBlockHook\", \"MixinLegacyStackLimit\", \"MixinLegacySlotMerge\"" else "",
@@ -405,6 +410,10 @@ tasks.processResources {
         from(shaders263)
     }
     exclude("META-INF/neoforge.mods.toml", "META-INF/mods.toml")
+    // Below 1.21 the item tag folder is plural.
+    if (mcVersion.split('.').let { it[0] == "1" && it[1].toInt() < 21 }) {
+        filesMatching("data/*/tags/item/**") { path = path.replace("/tags/item/", "/tags/items/") }
+    }
     // Golem Core's KubeJS plugin list names classes that exist only where the `kubejs` constant holds.
     if ((findProperty("deps.kubejs") as String?).isNullOrBlank()) exclude("kubejs.plugins.txt")
 }
@@ -553,6 +562,14 @@ tasks.test {
 
 // The uploaded copy of this node's jar, without the test harness.
 apply(from = rootProject.file("gradle/release-jar.gradle.kts"))
+
+// Identical inputs give byte-identical archives (no entry timestamps, a fixed entry order), so a node rebuilt from
+// unchanged sources, from this checkout or any composite that includes it, leaves its jars as they were.
+tasks.withType<AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
 apply(from = rootProject.file("gradle/gemrender-api.gradle.kts"))
 apply(from = rootProject.file("gradle/mod/mixin-validation.gradle.kts"))
 // Launch capture for the in-game harness (harness.json, harness/scenarios); inert without -Pharness.spec.

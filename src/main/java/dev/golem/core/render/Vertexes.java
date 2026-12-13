@@ -2,31 +2,32 @@ package dev.golem.core.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import org.joml.Vector3f;
 
 /** Stable vertex emission for the render API changes between supported Minecraft versions. */
 public final class Vertexes {
 
     private Vertexes() {}
 
-    /** Emits a fully attributed entity-format vertex. */
+    /**
+     * Emits a fully attributed entity-format vertex as one packed call, with the pose applied to its position and
+     * normal here, so a buffer with a fast path for the packed form (vanilla's {@code BufferBuilder}) takes it.
+     */
     public static void vertex(VertexConsumer buffer, PoseStack.Pose pose,
                               float x, float y, float z, int color, float u, float v,
                               int overlay, int light, float normalX, float normalY, float normalZ) {
+        Vector3f position = pose.pose().transformPosition(x, y, z, new Vector3f());
         //? if >=1.21 {
-        buffer.addVertex(pose, x, y, z)
-                .setColor(color)
-                .setUv(u, v)
-                .setOverlay(overlay)
-                .setLight(light)
-                .setNormal(pose, normalX, normalY, normalZ);
+        Vector3f normal = pose.transformNormal(normalX, normalY, normalZ, new Vector3f());
+        buffer.addVertex(position.x, position.y, position.z, color, u, v, overlay, light, normal.x, normal.y, normal.z);
         //?} else {
-        /*buffer.vertex(pose.pose(), x, y, z)
-                .color(color)
-                .uv(u, v)
-                .overlayCoords(overlay)
-                .uv2(light)
-                .normal(pose.normal(), normalX, normalY, normalZ)
-                .endVertex();
+        /*Vector3f normal = pose.normal().transform(normalX, normalY, normalZ, new Vector3f());
+        buffer.vertex(position.x, position.y, position.z,
+                net.minecraft.util.FastColor.ARGB32.red(color) / 255F,
+                net.minecraft.util.FastColor.ARGB32.green(color) / 255F,
+                net.minecraft.util.FastColor.ARGB32.blue(color) / 255F,
+                net.minecraft.util.FastColor.ARGB32.alpha(color) / 255F,
+                u, v, overlay, light, normal.x, normal.y, normal.z);
         *///?}
     }
 
@@ -91,20 +92,13 @@ public final class Vertexes {
                               float x, float y, float z, float red, float green, float blue, float alpha,
                               float u, float v, int overlay, int light, float normalX, float normalY, float normalZ) {
         //? if >=1.21 {
-        buffer.addVertex(pose, x, y, z)
-                .setColor(red, green, blue, alpha)
-                .setUv(u, v)
-                .setOverlay(overlay)
-                .setLight(light)
-                .setNormal(pose, normalX, normalY, normalZ);
+        vertex(buffer, pose, x, y, z, dev.golem.core.client.Colors.colorFromFloat(alpha, red, green, blue), u, v,
+                overlay, light, normalX, normalY, normalZ);
         //?} else {
-        /*buffer.vertex(pose.pose(), x, y, z)
-                .color(red, green, blue, alpha)
-                .uv(u, v)
-                .overlayCoords(overlay)
-                .uv2(light)
-                .normal(pose.normal(), normalX, normalY, normalZ)
-                .endVertex();
+        /*Vector3f position = pose.pose().transformPosition(x, y, z, new Vector3f());
+        Vector3f normal = pose.normal().transform(normalX, normalY, normalZ, new Vector3f());
+        buffer.vertex(position.x, position.y, position.z, red, green, blue, alpha, u, v, overlay, light,
+                normal.x, normal.y, normal.z);
         *///?}
     }
 
@@ -116,33 +110,31 @@ public final class Vertexes {
                             float x, float y, float z, int color,
                             float normalX, float normalY, float normalZ) {
         //? if >=1.21.11 {
-        buffer.addVertex(pose, x, y, z)
-                .setColor(color)
-                .setNormal(pose, normalX, normalY, normalZ)
-                .setLineWidth(lineWidth());
-        //?} elif >=1.21 {
-        /*buffer.addVertex(pose, x, y, z)
-                .setColor(color)
-                .setNormal(pose, normalX, normalY, normalZ);
-        *///?} else {
-        /*buffer.vertex(pose.pose(), x, y, z)
-                .color(color)
-                .normal(pose.normal(), normalX, normalY, normalZ)
-                .endVertex();
+        line(buffer, pose, x, y, z, color, normalX, normalY, normalZ, lineWidth());
+        //?} else {
+        /*Vector3f position = pose.pose().transformPosition(x, y, z, new Vector3f());
+        //? if >=1.21 {
+        Vector3f normal = pose.transformNormal(normalX, normalY, normalZ, new Vector3f());
+        buffer.addVertex(position.x, position.y, position.z).setColor(color).setNormal(normal.x, normal.y, normal.z);
+        //?} else {
+        /^Vector3f normal = pose.normal().transform(normalX, normalY, normalZ, new Vector3f());
+        buffer.vertex(position.x, position.y, position.z).color(color).normal(normal.x, normal.y, normal.z).endVertex();
+        ^///?}
         *///?}
     }
 
     /**
      * A line vertex at an explicit pixel width, for {@link LineRenderTypes#lines(float)} of the same width: 26.1
-     * writes it into the vertex, older versions carry it in the render type and ignore it here.
+     * writes it into the vertex, older versions carry it in the render type and ignore it here. Like
+     * {@link #color}, the position and normal are posed here and each attribute goes through its own call.
      */
     public static void line(VertexConsumer buffer, PoseStack.Pose pose,
                             float x, float y, float z, int color,
                             float normalX, float normalY, float normalZ, float width) {
         //? if >=1.21.11 {
-        buffer.addVertex(pose, x, y, z)
-                .setColor(color)
-                .setNormal(pose, normalX, normalY, normalZ)
+        Vector3f position = pose.pose().transformPosition(x, y, z, new Vector3f());
+        Vector3f normal = pose.transformNormal(normalX, normalY, normalZ, new Vector3f());
+        buffer.addVertex(position.x, position.y, position.z).setColor(color).setNormal(normal.x, normal.y, normal.z)
                 .setLineWidth(width);
         //?} else {
         /*line(buffer, pose, x, y, z, color, normalX, normalY, normalZ);
@@ -161,23 +153,28 @@ public final class Vertexes {
     }
     //?}
 
-    /** Emits a position/color vertex for render types that do not consume texture or light attributes. */
+    /**
+     * Emits a position/color vertex for render types that do not consume texture or light attributes: the position
+     * posed here, then exactly the position and colour calls, which a consumer that rewrites colours intercepts.
+     */
     public static void color(VertexConsumer buffer, PoseStack.Pose pose,
                              float x, float y, float z, int color) {
+        Vector3f position = pose.pose().transformPosition(x, y, z, new Vector3f());
         //? if >=1.21 {
-        buffer.addVertex(pose, x, y, z).setColor(color);
+        buffer.addVertex(position.x, position.y, position.z).setColor(color);
         //?} else {
-        /*buffer.vertex(pose.pose(), x, y, z).color(color).endVertex();
+        /*buffer.vertex(position.x, position.y, position.z).color(color).endVertex();
         *///?}
     }
 
     /** Float-channel counterpart of {@link #color(VertexConsumer, PoseStack.Pose, float, float, float, int)}. */
     public static void color(VertexConsumer buffer, PoseStack.Pose pose,
                              float x, float y, float z, float red, float green, float blue, float alpha) {
+        Vector3f position = pose.pose().transformPosition(x, y, z, new Vector3f());
         //? if >=1.21 {
-        buffer.addVertex(pose, x, y, z).setColor(red, green, blue, alpha);
+        buffer.addVertex(position.x, position.y, position.z).setColor(red, green, blue, alpha);
         //?} else {
-        /*buffer.vertex(pose.pose(), x, y, z).color(red, green, blue, alpha).endVertex();
+        /*buffer.vertex(position.x, position.y, position.z).color(red, green, blue, alpha).endVertex();
         *///?}
     }
 }

@@ -1,5 +1,7 @@
 package dev.golem.core.player;
 
+import dev.golem.core.hook.Hook;
+import java.util.function.BiConsumer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -33,7 +35,23 @@ public final class SlotSync {
      */
     public static boolean echoSuppressed;
 
+    /** Every creative-write listener, in phase order; register through {@link #onCreativeWrite} or directly, with a phase. */
+    public static final Hook<BiConsumer<ServerPlayer, ItemStack>> CREATIVE_WRITES = Hook.notifying();
+
     private SlotSync() {}
+
+    /**
+     * Registers a listener for the stack a creative client writes into a slot (or drops), called with the packet's own
+     * stack before vanilla validates, stores or broadcasts it: changing it changes what vanilla accepts.
+     */
+    public static void onCreativeWrite(BiConsumer<ServerPlayer, ItemStack> handler) {
+        CREATIVE_WRITES.register(handler);
+    }
+
+    /** Called from the creative slot handler when it reads the packet's stack. */
+    public static void creativeWrite(ServerPlayer player, ItemStack stack) {
+        for (var handler : CREATIVE_WRITES) handler.accept(player, stack);
+    }
 
     /**
      * Forgets what the client is assumed to hold in {@code slot}: the remote copy is set to a stack that cannot

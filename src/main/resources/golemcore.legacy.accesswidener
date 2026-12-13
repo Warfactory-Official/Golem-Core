@@ -1,4 +1,13 @@
 accessWidener v2 named
+# TestChunks.countTickets
+accessible field net/minecraft/server/level/DistanceManager tickets Lit/unimi/dsi/fastutil/longs/Long2ObjectOpenHashMap;
+
+# Single mob conversion transfers the passenger and transient state before spawning its replacement.
+accessible field net/minecraft/world/entity/Entity boardingCooldown I
+accessible method net/minecraft/world/entity/Entity setSharedFlag (IZ)V
+accessible field net/minecraft/world/entity/LivingEntity lastHurtByPlayerTime I
+accessible field net/minecraft/world/entity/AgeableMob forcedAge I
+accessible field net/minecraft/world/entity/AgeableMob forcedAgeTimer I
 # PlayerInputs.useDelay: the held-use cooldown has no getter.
 accessible field net/minecraft/client/Minecraft rightClickDelay I
 # Teleports: whether the server still waits for a teleport acknowledgement; no getter.
@@ -69,3 +78,8 @@ accessible method net/minecraft/world/entity/animal/Fox$FoxBehaviorGoal alertabl
 # Slots.move: screens that lay their slots out at run time place vanilla's slots where they draw them.
 mutable field net/minecraft/world/inventory/Slot x I
 mutable field net/minecraft/world/inventory/Slot y I
+# Tracking.forEachTrackedBy: no per-player tracked-entity iteration before 26.1.
+accessible class net/minecraft/server/level/ChunkMap$TrackedEntity
+accessible field net/minecraft/server/level/ChunkMap entityMap Lit/unimi/dsi/fastutil/ints/Int2ObjectMap;
+accessible field net/minecraft/server/level/ChunkMap$TrackedEntity seenBy Ljava/util/Set;
+accessible field net/minecraft/server/level/ChunkMap$TrackedEntity entity Lnet/minecraft/world/entity/Entity;

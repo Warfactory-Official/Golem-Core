@@ -149,6 +149,11 @@ public abstract class EmiViewerPlugin implements EmiPlugin {
             for (ItemStack stack : stacks) hidden.add(EmiStack.of(stack));
             registry.removeEmiStacks(hidden::contains);
         });
+        plugin.hiddenCategories(types -> {
+            Set<ResourceLocation> hidden = new HashSet<>();
+            for (ViewerType<?> type : types) hidden.add(Ids.of(type.namespace(), type.path()));
+            registry.removeRecipes(recipe -> hidden.contains(recipe.getCategory().getId()));
+        });
         plugin.transfers(new ViewerPlugin.Transfers() {
             @Override
             public <C extends AbstractContainerMenu, R> void add(Class<? extends C> menuClass, MenuType<C> menuType,

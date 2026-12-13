@@ -7,6 +7,8 @@
 // (laid out as resources, e.g. `assets/<ns>/shaders/core/<name>.fsh`) replaces the shared file of the same path,
 // as Golem Core does for its own shaders. Golem's 26.3 `sky_shader.vsh` writes `texCoord0` at location 0 and
 // `localPos` at 1, so a `Sky.Shader` fragment declares those inputs and `layout(location = 0) out` for its colour.
+// A `PostPasses` fragment begins `#version 330`, `#extension GL_ARB_separate_shader_objects : require` and
+// `#include <golemcore:post_pass.glsl>` (26.3 has no `#moj_import`); Golem's 26.3 include declares its located interface.
 //
 // Parameters (project properties, see legacy-assets.gradle.kts):
 //   golem.build.shaders263.dir   the overlay folder, relative to the root project. Default: src/shaders-26.3

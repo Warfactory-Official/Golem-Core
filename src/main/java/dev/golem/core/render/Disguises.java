@@ -2,6 +2,7 @@ package dev.golem.core.render;
 
 import dev.golem.core.Ids;
 import dev.golem.core.render.gem.Geometry;
+import dev.golem.core.render.gem.GeometryFaces;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -61,17 +62,32 @@ public final class Disguises {
 
     @FunctionalInterface
     public interface Meshes {
-        /** The triangles of {@code geometry} moved by {@code transform}, on a block-atlas sprite (UVs 0..1 of it). */
-        void add(Geometry geometry, String sprite, int tintIndex, Matrix4fc transform);
+        /** The faces of {@code geometry} moved by {@code transform}, on a block-atlas sprite (UVs 0..1 of it). */
+        void add(Geometry geometry, String sprite, int tintIndex, Matrix4fc transform, Finish finish);
+
+        default void add(Geometry geometry, String sprite, int tintIndex, Matrix4fc transform) {
+            add(geometry, sprite, tintIndex, transform, Finish.PLAIN);
+        }
 
         default void add(Geometry geometry, String sprite, int tintIndex) {
             add(geometry, sprite, tintIndex, IDENTITY);
         }
     }
 
+    /**
+     * How a mesh's faces are drawn, as a grouped model's part options: {@code color} (ARGB) multiplies the sprite and
+     * the tint, an {@code emissive} face is drawn at full light, a face without {@code shade} skips the world's
+     * directional shading, and a {@code tiled} face repeats the sprite where its UVs leave the sprite's square, cut
+     * along the sprite's grid ({@link GeometryFaces#tile}).
+     */
+    public record Finish(int color, boolean emissive, boolean shade, boolean tiled) {
+        public static final Finish PLAIN = new Finish(WHITE, false, true, false);
+        public static final Finish TILED = new Finish(WHITE, false, true, true);
+    }
+
     /** One quad in block space, before it becomes a loader's quad; {@code cull} is the face that hides it, if any. */
     record Quad(Direction direction, @Nullable Direction cull, float[][] positions, float[][] uvs,
-                TextureAtlasSprite sprite, int tintIndex) {}
+                TextureAtlasSprite sprite, int tintIndex, int color, boolean emissive, boolean shade) {}
 
     private record Pending(Supplier<? extends Block> block, Look look) {}
 
@@ -82,6 +98,7 @@ public final class Disguises {
     private record BuiltKey(Quad quad, boolean ao) {}
 
     private static final Matrix4fc IDENTITY = new Matrix4f();
+    private static final int WHITE = 0xFFFFFFFF;
     /** How far an overlay sits outside the cube: the 0.02 pixel of HBM's own overlay models. */
     private static final float OUTSET = 0.02F / 16F;
     private static final float EDGE = 1.0E-4F;
@@ -155,44 +172,42 @@ public final class Disguises {
                     z + face.getStepZ() * OUTSET};
             uvs[i] = atlasUv(sprite, uv[0], uv[1]);
         }
-        return new Quad(face, face, positions, uvs, sprite, tintIndex);
+        return new Quad(face, face, positions, uvs, sprite, tintIndex, WHITE, false, true);
     }
 
-    /** A look's mesh as quads: each triangle pair sharing an edge becomes one quad, a lone triangle a degenerate one. */
+    /** A look's mesh as quads, one per face it draws ({@link GeometryFaces}). */
     private static List<Quad> mesh(Look look, Object key) {
         List<Quad> quads = new ArrayList<>();
-        look.mesh(key, (geometry, spriteId, tint, transform) -> {
+        look.mesh(key, (geometry, spriteId, tint, transform, finish) -> {
             TextureAtlasSprite sprite = sprite(spriteId);
-            float[] v = geometry.vertices();
-            int[] index = geometry.indices();
-            for (int t = 0; t + 2 < index.length; t += 3) {
-                int[] corners;
-                if (t + 5 < index.length && index[t + 3] == index[t] && index[t + 4] == index[t + 2]) {
-                    corners = new int[]{index[t], index[t + 1], index[t + 2], index[t + 5]};
-                    t += 3;
+            for (float[] face : GeometryFaces.faces(geometry)) {
+                if (finish.tiled()) {
+                    GeometryFaces.tile(face, piece -> quads.add(meshQuad(piece, sprite, tint, transform, finish)));
                 } else {
-                    corners = new int[]{index[t], index[t + 1], index[t + 2], index[t + 2]};
+                    quads.add(meshQuad(face, sprite, tint, transform, finish));
                 }
-                quads.add(meshQuad(v, corners, sprite, tint, transform));
             }
         });
         return List.copyOf(quads);
     }
 
-    private static Quad meshQuad(float[] v, int[] corners, TextureAtlasSprite sprite, int tint, Matrix4fc transform) {
+    private static Quad meshQuad(float[] face, TextureAtlasSprite sprite, int tint, Matrix4fc transform,
+                                 Finish finish) {
         float[][] positions = new float[4][];
         float[][] uvs = new float[4][];
         for (int i = 0; i < 4; i++) {
-            int at = corners[i] * Geometry.FLOATS_PER_VERTEX;
-            Vector3f p = transform.transformPosition(new Vector3f(v[at], v[at + 1], v[at + 2]));
+            int at = i * Geometry.FLOATS_PER_VERTEX;
+            Vector3f p = transform.transformPosition(new Vector3f(face[at], face[at + 1], face[at + 2]));
             positions[i] = new float[]{p.x, p.y, p.z};
-            uvs[i] = atlasUv(sprite, v[at + 3], v[at + 4]);
+            uvs[i] = atlasUv(sprite, GeometryFaces.uv(face, i, 0, sprite.contents().width()),
+                    GeometryFaces.uv(face, i, 1, sprite.contents().height()));
         }
         Vector3f a = new Vector3f(positions[1][0] - positions[0][0], positions[1][1] - positions[0][1], positions[1][2] - positions[0][2]);
         Vector3f b = new Vector3f(positions[2][0] - positions[0][0], positions[2][1] - positions[0][1], positions[2][2] - positions[0][2]);
         Vector3f normal = a.cross(b);
         Direction direction = nearest(normal);
-        return new Quad(direction, onFace(positions, direction) ? direction : null, positions, uvs, sprite, tint);
+        return new Quad(direction, onFace(positions, direction) ? direction : null, positions, uvs, sprite, tint,
+                finish.color(), finish.emissive(), finish.shade());
     }
 
     private static Direction nearest(Vector3f normal) {
@@ -224,6 +239,51 @@ public final class Disguises {
         return net.minecraft.client.Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state);
     }
 
+    private static net.minecraft.client.resources.model.geometry.BakedQuad quad26(Quad quad, boolean ao) {
+        return (net.minecraft.client.resources.model.geometry.BakedQuad) BUILT.computeIfAbsent(new BuiltKey(quad, ao), k -> {
+            float[][] p = quad.positions();
+            float[][] uv = quad.uvs();
+            net.minecraft.client.renderer.chunk.ChunkSectionLayer layer =
+                    net.minecraft.client.renderer.chunk.ChunkSectionLayer.CUTOUT;
+            net.minecraft.client.renderer.rendertype.RenderType item = net.minecraft.client.renderer.Sheets.cutoutBlockItemSheet();
+            int emission = quad.emissive() ? 15 : 0;
+            //? if neoforge && >=26.3 {
+            /*var material = new net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo(quad.sprite(), layer, item,
+                    net.minecraft.client.renderer.Sheets.cutoutBlockItemGlintSheet(),
+                    net.minecraft.client.renderer.Sheets.cutoutBlockItemGlintSpecialSheet(), quad.tintIndex(),
+                    quad.shade() ? null : Direction.UP, emission, ao);
+            *///?} elif >=26.3 {
+            /*var material = new net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo(quad.sprite(), layer, item,
+                    net.minecraft.client.renderer.Sheets.cutoutBlockItemGlintSheet(),
+                    net.minecraft.client.renderer.Sheets.cutoutBlockItemGlintSpecialSheet(), quad.tintIndex(),
+                    quad.shade() ? null : Direction.UP, emission);
+            *///?} elif neoforge {
+            net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo material =
+                    new net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo(quad.sprite(), layer, item,
+                            quad.tintIndex(), quad.shade(), emission, ao);
+            //?} else {
+            /*net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo material =
+                    new net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo(quad.sprite(), layer, item,
+                            quad.tintIndex(), quad.shade(), emission);
+            *///?}
+            return new net.minecraft.client.resources.model.geometry.BakedQuad(
+                    new Vector3f(p[0][0], p[0][1], p[0][2]), new Vector3f(p[1][0], p[1][1], p[1][2]),
+                    new Vector3f(p[2][0], p[2][1], p[2][2]), new Vector3f(p[3][0], p[3][1], p[3][2]),
+                    net.minecraft.client.model.geom.builders.UVPair.pack(uv[0][0], uv[0][1]),
+                    net.minecraft.client.model.geom.builders.UVPair.pack(uv[1][0], uv[1][1]),
+                    net.minecraft.client.model.geom.builders.UVPair.pack(uv[2][0], uv[2][1]),
+                    net.minecraft.client.model.geom.builders.UVPair.pack(uv[3][0], uv[3][1]),
+                    //? if neoforge {
+                    quad.direction(), material, net.neoforged.neoforge.client.model.quad.BakedNormals.UNSPECIFIED,
+                    net.neoforged.neoforge.client.model.quad.BakedColors.of(quad.color()));
+                    //?} else {
+                    /*quad.direction(), material);
+                    *///?}
+        });
+    }
+    //?}
+
+    //? if >=26.1 && neoforge {
     /** The overlays and mesh of one position as one part; null for none. */
     static net.minecraft.client.renderer.block.dispatch.@Nullable BlockStateModelPart extraPart26(
             net.minecraft.client.renderer.block.dispatch.BlockStateModel own, Look look, BlockGetter level, BlockPos pos,
@@ -240,44 +300,6 @@ public final class Disguises {
             flags |= baked.materialInfo().flags();
         }
         return new ExtraPart26(own.particleMaterial(), byCull, look.ambientOcclusion(), flags);
-    }
-
-    private static net.minecraft.client.resources.model.geometry.BakedQuad quad26(Quad quad, boolean ao) {
-        return (net.minecraft.client.resources.model.geometry.BakedQuad) BUILT.computeIfAbsent(new BuiltKey(quad, ao), k -> {
-            float[][] p = quad.positions();
-            float[][] uv = quad.uvs();
-            net.minecraft.client.renderer.chunk.ChunkSectionLayer layer =
-                    net.minecraft.client.renderer.chunk.ChunkSectionLayer.CUTOUT;
-            net.minecraft.client.renderer.rendertype.RenderType item = net.minecraft.client.renderer.Sheets.cutoutBlockItemSheet();
-            // 26.3 names shading by an override direction: none is the face's own shade, as shade true was.
-            //? if neoforge && >=26.3 {
-            /*net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo material =
-                    new net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo(quad.sprite(), layer, item,
-                            net.minecraft.client.renderer.Sheets.cutoutBlockItemGlintSheet(),
-                            net.minecraft.client.renderer.Sheets.cutoutBlockItemGlintSpecialSheet(), quad.tintIndex(), null, 0, ao);
-            *///?} elif >=26.3 {
-            /*net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo material =
-                    new net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo(quad.sprite(), layer, item,
-                            net.minecraft.client.renderer.Sheets.cutoutBlockItemGlintSheet(),
-                            net.minecraft.client.renderer.Sheets.cutoutBlockItemGlintSpecialSheet(), quad.tintIndex(), null, 0);
-            *///?} elif neoforge {
-            net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo material =
-                    new net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo(quad.sprite(), layer, item,
-                            quad.tintIndex(), true, 0, ao);
-            //?} else {
-            /*net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo material =
-                    new net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo(quad.sprite(), layer, item,
-                            quad.tintIndex(), true, 0);
-            *///?}
-            return new net.minecraft.client.resources.model.geometry.BakedQuad(
-                    new Vector3f(p[0][0], p[0][1], p[0][2]), new Vector3f(p[1][0], p[1][1], p[1][2]),
-                    new Vector3f(p[2][0], p[2][1], p[2][2]), new Vector3f(p[3][0], p[3][1], p[3][2]),
-                    net.minecraft.client.model.geom.builders.UVPair.pack(uv[0][0], uv[0][1]),
-                    net.minecraft.client.model.geom.builders.UVPair.pack(uv[1][0], uv[1][1]),
-                    net.minecraft.client.model.geom.builders.UVPair.pack(uv[2][0], uv[2][1]),
-                    net.minecraft.client.model.geom.builders.UVPair.pack(uv[3][0], uv[3][1]),
-                    quad.direction(), material);
-        });
     }
 
     static final class ExtraPart26 implements net.minecraft.client.renderer.block.dispatch.BlockStateModelPart {
@@ -315,9 +337,7 @@ public final class Disguises {
             return flags;
         }
     }
-    //?}
 
-    //? if >=26.1 && neoforge {
     static final class Model26 extends net.neoforged.neoforge.client.model.DelegateBlockStateModel
             implements net.neoforged.neoforge.client.model.DynamicBlockStateModel {
 
@@ -399,8 +419,18 @@ public final class Disguises {
             if (disguise != null) model26(disguise).emitQuads(emitter, level, pos, disguise, random, cullTest);
             else delegate.emitQuads(emitter, level, pos, state, random, cullTest);
             if (look == null) return;
-            net.minecraft.client.renderer.block.dispatch.BlockStateModelPart extras = extraPart26(delegate, look, level, pos, state);
-            if (extras != null) extras.emitQuads(emitter, cullTest);
+            // A vanilla quad carries no colour, so the extras are emitted with theirs rather than through a part.
+            net.fabricmc.fabric.api.util.TriState ao = look.ambientOcclusion()
+                    ? net.fabricmc.fabric.api.util.TriState.DEFAULT : net.fabricmc.fabric.api.util.TriState.FALSE;
+            for (Quad quad : extras(look, level, pos, state)) {
+                if (cullTest.test(quad.cull())) continue;
+                emitter.cullFace(quad.cull());
+                emitter.fromBakedQuad(quad26(quad, look.ambientOcclusion()));
+                if (quad.color() != WHITE) emitter.color(quad.color(), quad.color(), quad.color(), quad.color());
+                emitter.ambientOcclusion(ao);
+                emitter.shadeMode(net.fabricmc.fabric.api.client.renderer.v1.mesh.ShadeMode.VANILLA);
+                emitter.emit();
+            }
         }
     }
 
@@ -449,11 +479,11 @@ public final class Disguises {
                     net.minecraft.client.model.geom.builders.UVPair.pack(uv[2][0], uv[2][1]),
                     net.minecraft.client.model.geom.builders.UVPair.pack(uv[3][0], uv[3][1]),
                     //? if neoforge {
-                    quad.tintIndex(), quad.direction(), quad.sprite(), true, 0,
+                    quad.tintIndex(), quad.direction(), quad.sprite(), quad.shade(), quad.emissive() ? 15 : 0,
                     net.neoforged.neoforge.client.model.quad.BakedNormals.UNSPECIFIED,
-                    net.neoforged.neoforge.client.model.quad.BakedColors.DEFAULT, ao);
+                    net.neoforged.neoforge.client.model.quad.BakedColors.of(quad.color()), ao);
                     //?} else {
-                    /^quad.tintIndex(), quad.direction(), quad.sprite(), true, 0);
+                    /^quad.tintIndex(), quad.direction(), quad.sprite(), quad.shade(), quad.emissive() ? 15 : 0);
                     ^///?}
         });
     }
@@ -598,9 +628,18 @@ public final class Disguises {
 
     private static net.minecraft.client.resources.model.geometry.BakedQuad legacyQuad(Quad quad) {
         return (net.minecraft.client.resources.model.geometry.BakedQuad) BUILT.computeIfAbsent(new BuiltKey(quad, true),
-                k -> new net.minecraft.client.resources.model.geometry.BakedQuad(ConnectedTextures.legacyVertices(
-                        new ConnectedTextures.Quarter(quad.direction(), quad.positions(), quad.uvs())),
-                        quad.tintIndex(), quad.direction(), quad.sprite(), true));
+                k -> {
+                    int[] vertices = ConnectedTextures.legacyVertices(
+                            new ConnectedTextures.Quarter(quad.direction(), quad.positions(), quad.uvs()));
+                    int color = quad.color();
+                    for (int at = 0; at < vertices.length; at += 8) {
+                        // ABGR in the baked format; a baked lightmap is a floor the world's light is raised to.
+                        vertices[at + 3] = color & 0xFF00FF00 | color >> 16 & 0xFF | (color & 0xFF) << 16;
+                        vertices[at + 6] = quad.emissive() ? 0x00F000F0 : 0;
+                    }
+                    return new net.minecraft.client.resources.model.geometry.BakedQuad(vertices, quad.tintIndex(),
+                            quad.direction(), quad.sprite(), quad.shade());
+                });
     }
 
     private static java.util.Set<Object> modelIds() {

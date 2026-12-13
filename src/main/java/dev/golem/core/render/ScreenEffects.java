@@ -474,6 +474,11 @@ public final class ScreenEffects {
             com.mojang.blaze3d.shaders.Uniform.uploadInteger(location, i);
         }
         RenderSystem.activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
+        screenTriangle(time);
+    }
+
+    /^* The screen triangle, {@code time} in each vertex's z, drawn with the bound program into the bound framebuffer. ^/
+    static void screenTriangle(float time) {
         //? if >=1.21 {
         var builder = CompatTesselator.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION);
         builder.addVertex(-1F, -1F, time);

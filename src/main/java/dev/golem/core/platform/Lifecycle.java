@@ -5,6 +5,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.chunk.LevelChunk;
 
@@ -66,6 +67,44 @@ public final class Lifecycle {
         for (BiConsumer<net.minecraft.world.entity.Entity, ServerLevel> listener : ENTITY_LOAD) listener.accept(entity, level);
     }
 
+    private static final Hook<Consumer<ServerPlayer>> CLIENT_LOADED = Hook.notifying();
+    //? if <1.21.11 {
+    /*private static boolean clientLoadedHooked;
+    *///?}
+
+    /**
+     * Runs when a player's client reports it has loaded the level it was just placed in: after joining, after
+     * respawning and after changing dimension, from 1.21.11's {@code ServerboundPlayerLoadedPacket}. Before 1.21.11 there
+     * is no such handshake and the handler runs when the player entity is added to a level instead.
+     */
+    public static synchronized void onClientLoaded(Consumer<ServerPlayer> handler) {
+        CLIENT_LOADED.register(handler);
+        //? if <1.21.11 {
+        /*if (clientLoadedHooked) return;
+        clientLoadedHooked = true;
+        onEntityLoad((entity, _level) -> {
+            if (entity instanceof ServerPlayer player) notifyClientLoaded(player);
+        });
+        *///?}
+    }
+
+    /** Called from the load acknowledgement handler (1.21.11 on) or the entity-load edge (older versions). */
+    public static void notifyClientLoaded(ServerPlayer player) {
+        for (var handler : CLIENT_LOADED) handler.accept(player);
+    }
+
+    /**
+     * Whether the player's client has finished loading its current level; always true before 1.21.11, which has no
+     * such handshake.
+     */
+    public static boolean clientLoaded(ServerPlayer player) {
+        //? if >=1.21.11 {
+        return player.connection.hasClientLoaded();
+        //?} else {
+        /*return true;
+        *///?}
+    }
+
     private static final Hook<Consumer<MinecraftServer>> BEFORE_LEVEL_TICKS = Hook.notifying();
 
     /** Before levels tick, after vanilla has computed this tick's simulation/step eligibility. */
@@ -75,6 +114,7 @@ public final class Lifecycle {
 
     /** Called from the tickChildren entry; every loader's start-of-tick event precedes TickRateManager.tick. */
     public static void beforeLevelTicks(MinecraftServer server) {
+        dev.golem.core.world.Compat.runNextTick(server);
         for (var handler : BEFORE_LEVEL_TICKS) handler.accept(server);
     }
 

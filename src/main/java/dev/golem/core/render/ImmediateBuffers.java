@@ -2,6 +2,7 @@ package dev.golem.core.render;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.gui.Font;
+import net.minecraft.util.FormattedCharSequence;
 import org.joml.Matrix4f;
 //? if >=1.21.11 {
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -48,16 +49,31 @@ public final class ImmediateBuffers {
     public void text(Font font, String text, float x, float y, int color, boolean shadow, Matrix4f pose,
                      Font.DisplayMode mode, int backgroundColor, int light) {
         //? if >=26.2 {
-        /*font.prepareText(text, x, y, color, shadow, backgroundColor).visit(new Font.GlyphVisitor() {
-            @Override
-            public void acceptRenderable(TextRenderable renderable) {
-                renderable.render(pose, getBuffer(renderable.renderType(mode)), light, false);
-            }
-        });
+        /*font.prepareText(text, x, y, color, shadow, backgroundColor).visit(glyphs(pose, mode, light));
         *///?} else {
         font.drawInBatch(text, x, y, color, shadow, pose, source, mode, backgroundColor, light);
         //?}
     }
+
+    public void text(Font font, FormattedCharSequence text, float x, float y, int color, boolean shadow, Matrix4f pose,
+                     Font.DisplayMode mode, int backgroundColor, int light) {
+        //? if >=26.2 {
+        /*font.prepareText(text, x, y, color, shadow, false, backgroundColor).visit(glyphs(pose, mode, light));
+        *///?} else {
+        font.drawInBatch(text, x, y, color, shadow, pose, source, mode, backgroundColor, light);
+        //?}
+    }
+
+    //? if >=26.2 {
+    /*private Font.GlyphVisitor glyphs(Matrix4f pose, Font.DisplayMode mode, int light) {
+        return new Font.GlyphVisitor() {
+            @Override
+            public void acceptRenderable(TextRenderable renderable) {
+                renderable.render(pose, getBuffer(renderable.renderType(mode)), light, false);
+            }
+        };
+    }
+    *///?}
 
     public void endBatch() {
         //? if >=26.2 {

@@ -236,9 +236,7 @@ public class CompatItem extends Item implements HeldItemState {
                                                                         InteractionHand hand) {
         InteractionResult result = compatUse(level, player, hand);
         ItemStack held = player.getItemInHand(hand);
-        return result == InteractionResult.SUCCESS ? net.minecraft.world.InteractionResultHolder.success(held)
-                : result == InteractionResult.CONSUME ? net.minecraft.world.InteractionResultHolder.consume(held)
-                : net.minecraft.world.InteractionResultHolder.pass(held);
+        return new net.minecraft.world.InteractionResultHolder<>(result, held);
     }
 
     @Override
