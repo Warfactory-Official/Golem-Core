@@ -129,6 +129,8 @@ public final class Menus {
                 return provider.createMenu(containerId, inventory, p);
             }
         });
+        *///?} elif neoforge && >=26.4 {
+        /*player.openMenu(withData(provider, buffer -> buffer.writeNbt(data)));
         *///?} elif neoforge {
         player.openMenu(provider, buffer -> buffer.writeNbt(data));
         //?} elif forge {
@@ -263,6 +265,8 @@ public final class Menus {
                 return provider.createMenu(containerId, inventory, p);
             }
         });
+        *///?} elif neoforge && >=26.4 {
+        /*player.openMenu(withData(provider, buffer -> buffer.writeBlockPos(pos)));
         *///?} elif neoforge {
         player.openMenu(provider, pos);
         //?} elif forge {
@@ -317,6 +321,8 @@ public final class Menus {
                 return provider.createMenu(containerId, inventory, p);
             }
         });
+        *///?} elif neoforge && >=26.4 {
+        /*player.openMenu(withData(provider, buffer -> buffer.writeVarInt(value)));
         *///?} elif neoforge {
         player.openMenu(provider, buffer -> buffer.writeVarInt(value));
         //?} elif forge {
@@ -372,6 +378,8 @@ public final class Menus {
                 return provider.createMenu(containerId, inventory, p);
             }
         });
+        *///?} elif neoforge && >=26.4 {
+        /*player.openMenu(withData(provider, buffer -> buffer.writeVarInt(value)));
         *///?} elif neoforge {
         player.openMenu(provider, buffer -> buffer.writeVarInt(value));
         //?} elif forge {
@@ -388,4 +396,32 @@ public final class Menus {
         /*menu.clicked(slotId, button, net.minecraft.world.inventory.ContainerInput.valueOf(action.name()), player);
         *///?}
     }
+
+    //? if neoforge && >=26.4 {
+    /*/^* Delegates to {@code provider}; NeoForge sends {@code extra} after the provider's own client-side data. ^/
+    private static MenuProvider withData(MenuProvider provider,
+                                         java.util.function.Consumer<net.minecraft.network.RegistryFriendlyByteBuf> extra) {
+        return new MenuProvider() {
+            @Override
+            public Component getDisplayName() { return provider.getDisplayName(); }
+
+            @Override
+            public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player p) {
+                return provider.createMenu(containerId, inventory, p);
+            }
+
+            @Override
+            public boolean shouldTriggerClientSideContainerClosingOnOpen() {
+                return provider.shouldTriggerClientSideContainerClosingOnOpen();
+            }
+
+            @Override
+            public void writeClientSideData(ServerPlayer p, AbstractContainerMenu menu,
+                                            net.minecraft.network.RegistryFriendlyByteBuf buffer) {
+                provider.writeClientSideData(p, menu, buffer);
+                extra.accept(buffer);
+            }
+        };
+    }
+    *///?}
 }

@@ -307,6 +307,10 @@ stonecutter parameters {
             replace("vanilla.extractRenderState(graphics, deltaTracker)", "vanilla.extractRenderState(graphics)")
             replace("(graphics, deltaTracker) ->", "(graphics) ->")
             replace("(graphics, delta) ->", "(var graphics) ->")
+            // NeoForge 26.4 renamed its GUI layers to HUD layers; members and order are unchanged.
+            replace("VanillaGuiLayers", "VanillaHudLayers")
+            replace("RegisterGuiLayersEvent", "RegisterHudLayersEvent")
+            replace("RenderGuiLayerEvent", "RenderHudLayerEvent")
         }
         // 1.21.11 moved these vanilla entity classes into per-animal/per-vehicle packages. The old
         // spellings cannot occur in 1.21.11+ code and the new ones cannot occur below it, so the rename

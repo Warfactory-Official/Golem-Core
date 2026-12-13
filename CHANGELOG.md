@@ -3,6 +3,27 @@
 Each release has a `## <version>` section; the release workflow uploads only the section matching
 `mod.version` in gradle.properties.
 
+## 1.0.9
+
+### Added
+- `CompatSlot`: a menu slot with 26.4's section (screen group and keyboard order); nodes before 26.4 ignore it.
+- `FormattedTexts.visit`: a text's styled runs, across 26.4's rename of that `visit` to `visitUnbounded`.
+- `Gpu.finish`: waits for the GPU for timing; returns at once on 26.4, which has no OpenGL context.
+
+### Changed
+- NeoForge 26.4 builds on 26.4.0.25-beta and requires it: HUD layers are its renamed `HudLayer` API, menus send
+  extra open data through the provider, fire odds answer `getBurnOdds`/`getIgniteOdds`, and entity types track
+  deltas through vanilla. NeoForge 26.3 builds on 26.3.0.119 and 26.1 on 26.1.2.130.
+
+### Fixed
+- `CompatContainerScreen` on 26.4: its `extractBackground(graphics, mouseX, mouseY, partialTick)` hook is called
+  again (26.4's background hook takes only the graphics, so subclass backgrounds were never drawn), and slot widgets
+  follow slots moved after `init` (`Slots.move`, `setContainerBox`), so moved slots are drawn and clicked where they are.
+- Harness on 26.3 and newer: the client is minimized only once vanilla has shown its window, which before
+  stayed visible and active on Fabric, and the window cannot be focused, so it never takes the keyboard or the cursor.
+- Weather on 26.3 and newer: the draw takes the shared quad index buffer when it runs, not when the frame is
+  prepared, so a buffer grown in between no longer crashes the client ("Index buffer has been closed").
+
 ## 1.0.8
 
 ### Added

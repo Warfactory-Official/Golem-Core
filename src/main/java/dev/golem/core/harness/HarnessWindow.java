@@ -45,9 +45,13 @@ final class HarnessWindow {
     }
 
     static void tick(Minecraft minecraft) {
-        if (!applied && minecraft.options != null && minecraft.getWindow() != null) {
+        if (!applied && minecraft.options != null && minecraft.getWindow() != null && shown(minecraft)) {
             applied = true;
             minecraft.options.pauseOnLostFocus = false;
+            // SDL can still activate the window despite the creation hint; an unfocusable one never takes the keyboard.
+            //? if >=26.3 {
+            /*org.lwjgl.sdl.SDLVideo.SDL_SetWindowFocusable(handle(minecraft), false);
+            *///?}
             //? if >=1.21.11 {
             // "minimized" would drop the loop to 10 fps for a client that is always minimized.
             minecraft.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.AFK);
@@ -58,6 +62,15 @@ final class HarnessWindow {
         if (autoUnpause && minecraft.screen instanceof PauseScreen && minecraft.level != null) {
             minecraft.setScreen(null);
         }
+    }
+
+    /** 26.3+ creates the window hidden and shows it after loading, which would undo an earlier minimize. */
+    static boolean shown(Minecraft minecraft) {
+        //? if >=26.3 {
+        /*return (org.lwjgl.sdl.SDLVideo.SDL_GetWindowFlags(handle(minecraft)) & org.lwjgl.sdl.SDLVideo.SDL_WINDOW_HIDDEN) == 0;
+        *///?} else {
+        return true;
+        //?}
     }
 
     static void setMinimized(Minecraft minecraft, boolean minimized) {

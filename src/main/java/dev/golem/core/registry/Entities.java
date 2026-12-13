@@ -44,9 +44,11 @@ public final class Entities {
         *///?}
     }
 
-    /** Keeps moving entities' velocity packets enabled on loaders that expose that builder option. */
+    /** Keeps moving entities' velocity packets enabled; Fabric and NeoForge 26.4 track deltas by default. */
     public static <T extends Entity> EntityType.Builder<T> trackDeltas(EntityType.Builder<T> builder) {
-        //? if neoforge || forge {
+        //? if neoforge && >=26.4 {
+        /*return builder;
+        *///?} elif neoforge || forge {
         return builder.setShouldReceiveVelocityUpdates(true);
         //?} else {
         /*return builder;

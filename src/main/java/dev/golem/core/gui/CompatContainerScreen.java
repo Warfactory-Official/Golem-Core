@@ -11,6 +11,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
+//? if >=26.4 {
+/*import net.minecraft.client.gui.components.inventory.SlotGroup;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
+*///?}
 //? if >=1.21.11 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.CharacterEvent;
@@ -160,9 +164,25 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
         this.prepareFrame(graphics.mouseX(), graphics.mouseY());
+        this.placeSlotWidgets();
         GuiDraw.beginOwnTooltips();
         this.extractOwnTooltip(graphics, graphics.mouseX(), graphics.mouseY());
         super.extractRenderState(graphics);
+    }
+
+    /^* 26.4's background hook takes only the graphics; it calls 26.1's, which subclasses override. ^/
+    @Override
+    public void extractBackground(GuiGraphicsExtractor graphics) {
+        this.extractBackground(graphics, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks());
+    }
+
+    /^* A slot widget copies its slot's position when built, so slots moved by {@link Slots#move} or the box move it here. ^/
+    private void placeSlotWidgets() {
+        for (GuiEventListener child : super.children()) {
+            if (!(child instanceof SlotGroup group)) continue;
+            for (SlotWidget widget : group.children()) widget.setY(widget.slot().y + topPos - 1);
+        }
+        this.updateScreenPositions();
     }
 
     @Override

@@ -488,11 +488,25 @@ public class CompatBlock extends Block {
     }
     *///?}
 
-    //? if forgelike {
     /**
      * Forge-like loaders read fire odds from the block (vanilla's table is private there), so the values
      * stated through {@link Fires#setFlammable} are answered here. Fabric reads its registry instead.
      */
+    //? if neoforge && >=26.4 {
+    /*@Override
+    public int getBurnOdds(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos,
+                           net.minecraft.core.Direction direction) {
+        int value = Fires.statedFlammability(this);
+        return value >= 0 ? value : super.getBurnOdds(state, level, pos, direction);
+    }
+
+    @Override
+    public int getIgniteOdds(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos,
+                             net.minecraft.core.Direction direction) {
+        int value = Fires.statedEncouragement(this);
+        return value >= 0 ? value : super.getIgniteOdds(state, level, pos, direction);
+    }
+    *///?} elif forgelike {
     @Override
     public int getFlammability(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos,
                                net.minecraft.core.Direction direction) {
