@@ -99,10 +99,14 @@ public final class Chunks {
     /**
      * Holds a chunk in memory, loading or generating it in the background, <b>without making it tick</b>.
      *
-     * <p>Returns immediately. The chunk shows up in {@code getChunkNow} once the chunk system has
+     * <p>Returns immediately; from a region worker the ticket op is queued to main. The chunk shows up in {@code getChunkNow} once the chunk system has
      * produced it; callers poll for that rather than waiting. Balanced by {@link #releaseForLoading}.
      */
-    public static synchronized void claimForLoading(ServerLevel level, int chunkX, int chunkZ) {
+    public static void claimForLoading(ServerLevel level, int chunkX, int chunkZ) {
+        Regions.onMain(level, null, () -> claimForLoadingNow(level, chunkX, chunkZ));
+    }
+
+    private static void claimForLoadingNow(ServerLevel level, int chunkX, int chunkZ) {
         long key = pack(chunkX, chunkZ);
         Map<Long, Integer> refs = LOAD_REFS.computeIfAbsent(level, ignored -> new HashMap<>());
         Integer previous = refs.put(key, refs.getOrDefault(key, 0) + 1);
@@ -136,6 +140,10 @@ public final class Chunks {
      * {@code setChunkForced}). Not counted: the caller counts its own holders.
      */
     public static void claimTicking(ServerLevel level, int chunkX, int chunkZ) {
+        Regions.onMain(level, null, () -> claimTickingNow(level, chunkX, chunkZ));
+    }
+
+    private static void claimTickingNow(ServerLevel level, int chunkX, int chunkZ) {
         ChunkPos pos = new ChunkPos(chunkX, chunkZ);
         //? if >=1.21.11 {
         level.getChunkSource().addTicketWithRadius(TICKING, pos, TICKING_RADIUS);
@@ -146,6 +154,10 @@ public final class Chunks {
 
     /** Drops the claim taken by {@link #claimTicking}. */
     public static void releaseTicking(ServerLevel level, int chunkX, int chunkZ) {
+        Regions.onMain(level, null, () -> releaseTickingNow(level, chunkX, chunkZ));
+    }
+
+    private static void releaseTickingNow(ServerLevel level, int chunkX, int chunkZ) {
         ChunkPos pos = new ChunkPos(chunkX, chunkZ);
         //? if >=1.21.11 {
         level.getChunkSource().removeTicketWithRadius(TICKING, pos, TICKING_RADIUS);
@@ -155,6 +167,7 @@ public final class Chunks {
     }
     /** Waits until a caller-held chunk ticks entities and has read its stored ones; takes and releases no claim. */
     public static void loadEntityTicking(ServerLevel level, int chunkX, int chunkZ) {
+        Regions.assertMainOrExclusive("Chunks.loadEntityTicking");
         var cache = level.getChunkSource();
         // A FULL chunk can already be cached while its newly claimed entity-ticking future is still unloaded.
         cache.runDistanceManagerUpdates();
@@ -188,6 +201,7 @@ public final class Chunks {
 
     /** Waits for a caller-held chunk's native send dependencies, including lighting, before a player send. */
     public static LevelChunk loadForSending(ServerLevel level, int chunkX, int chunkZ) {
+        Regions.assertMainOrExclusive("Chunks.loadForSending");
         loadEntityTicking(level, chunkX, chunkZ);
         var cache = level.getChunkSource();
         var holder = cache.getVisibleChunkIfPresent(pack(chunkX, chunkZ));
@@ -209,6 +223,7 @@ public final class Chunks {
 
     /** Runs queued chunk-system work on the server thread until none is left or {@code deadline} (nanoTime) passes. */
     public static void runPending(ServerLevel level, long deadline) {
+        Regions.assertMainOrExclusive("Chunks.runPending");
         var cache = level.getChunkSource();
         cache.runDistanceManagerUpdates();
         boolean more = true;
@@ -220,6 +235,7 @@ public final class Chunks {
      * chunk. The synchronous fallback for a claim the chunk system does not answer.
      */
     public static LevelChunk loadNow(ServerLevel level, int chunkX, int chunkZ) {
+        Regions.assertMainOrExclusive("Chunks.loadNow");
         //? if >=1.21 {
         net.minecraft.world.level.chunk.ChunkAccess chunk = level.getChunkSource().getChunk(chunkX, chunkZ,
                 net.minecraft.world.level.chunk.status.ChunkStatus.FULL, true);
@@ -231,7 +247,11 @@ public final class Chunks {
     }
 
     /** Drops a claim taken by {@link #claimForLoading}. */
-    public static synchronized void releaseForLoading(ServerLevel level, int chunkX, int chunkZ) {
+    public static void releaseForLoading(ServerLevel level, int chunkX, int chunkZ) {
+        Regions.onMain(level, null, () -> releaseForLoadingNow(level, chunkX, chunkZ));
+    }
+
+    private static void releaseForLoadingNow(ServerLevel level, int chunkX, int chunkZ) {
         long key = pack(chunkX, chunkZ);
         Map<Long, Integer> refs = LOAD_REFS.get(level);
         Integer count = refs == null ? null : refs.get(key);

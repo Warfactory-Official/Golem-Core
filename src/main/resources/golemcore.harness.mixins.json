@@ -5,7 +5,8 @@
   "refmap": "golemcore.refmap.json",
   "compatibilityLevel": "${mixin_compatibility}",
   "mixins": [
-    "MixinGameTestDimensions"${harness_clock_mixins}
+    "MixinGameTestDimensions",
+    "MixinGameTestTicker"${harness_clock_mixins}
   ],
   "client": [
     "MixinHarnessWindow",

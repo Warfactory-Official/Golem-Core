@@ -3,10 +3,13 @@ package dev.golem.core.opencomputers;
 //? if opencomputers {
 /*import dev.golem.core.computer.ComponentMethods;
 import dev.golem.core.computer.ComputerComponent;
+import dev.golem.core.world.Regions;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 import li.cil.oc.api.Network;
 import li.cil.oc.api.driver.NamedBlock;
 import li.cil.oc.api.machine.Arguments;
@@ -17,11 +20,13 @@ import li.cil.oc.api.network.SidedEnvironment;
 import li.cil.oc.api.network.Visibility;
 import li.cil.oc.api.prefab.AbstractManagedEnvironment;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jspecify.annotations.Nullable;
 
 /^*
  * A {@link ComputerComponent} as an OpenComputers component. OC runs these calls on the server thread (a
- * {@code ManagedPeripheral} method is never direct), so main-thread methods need nothing extra. OC passes strings as
+ * {@code ManagedPeripheral} method is never direct). OC passes strings as
  * byte arrays and has no Java list conversion, so arguments and results are translated here.
  ^/
 final class ComponentEnvironment extends AbstractManagedEnvironment
@@ -51,11 +56,60 @@ final class ComponentEnvironment extends AbstractManagedEnvironment
         if (index < 0) throw new NoSuchMethodException(method);
         Object[] raw = arguments.toArray();
         for (int i = 0; i < raw.length; i++) raw[i] = fromLua(raw[i]);
-        Object[] values = methods.call(component, index, raw);
+        Object[] values = Regions.hosted() ? callOnOwner(index, raw) : methods.call(component, index, raw);
         if (values == null) return new Object[0];
         Object[] out = new Object[values.length];
         for (int i = 0; i < values.length; i++) out[i] = toLua(values[i]);
         return out;
+    }
+
+    /^* Never leases: a call whose region is busy fails and the script retries, because blocking main on a region deadlocks the tick. ^/
+    private @Nullable Object[] callOnOwner(int index, Object[] raw) throws Exception {
+        if (!(component.target() instanceof BlockEntity be && be.getLevel() instanceof ServerLevel level)) {
+            return methods.call(component, index, raw);
+        }
+        OwnerCall call = new OwnerCall(index, raw);
+        Regions.onOwner(level, be.getBlockPos(), call);
+        return call.result();
+    }
+
+    private final class OwnerCall implements Runnable {
+
+        private static final int QUEUED = 0;
+        private static final int STARTED = 1;
+        private static final int ABANDONED = 2;
+
+        private final int index;
+        private final Object[] raw;
+        private final AtomicInteger state = new AtomicInteger(QUEUED);
+        private final CountDownLatch done = new CountDownLatch(1);
+        private @Nullable Object[] values;
+        private @Nullable Throwable failure;
+
+        OwnerCall(int index, Object[] raw) {
+            this.index = index;
+            this.raw = raw;
+        }
+
+        @Override
+        public void run() {
+            if (!state.compareAndSet(QUEUED, STARTED)) return;
+            try {
+                values = methods.call(component, index, raw);
+            } catch (Throwable t) {
+                failure = t;
+            } finally {
+                done.countDown();
+            }
+        }
+
+        @Nullable Object[] result() throws Exception {
+            if (state.compareAndSet(QUEUED, ABANDONED)) throw new IllegalStateException("component region busy, retry");
+            done.await();
+            if (failure instanceof Exception e) throw e;
+            if (failure instanceof Error e) throw e;
+            return values;
+        }
     }
 
     private static @Nullable Object fromLua(@Nullable Object value) {

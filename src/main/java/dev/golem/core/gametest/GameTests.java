@@ -210,7 +210,11 @@ public final class GameTests {
 
     public static Function function(String namespace, String name, int timeoutTicks, int padding,
                                     String structure, boolean skyAccess, String environment,
-                                    Supplier<Consumer<GameTestHelper>> body) {
+                                    Supplier<Consumer<GameTestHelper>> declared) {
+        Supplier<Consumer<GameTestHelper>> body = () -> {
+            Consumer<GameTestHelper> test = declared.get();
+            return helper -> dev.golem.core.world.Regions.quiesced(() -> test.accept(helper));
+        };
         var function = new Function(namespace, name, timeoutTicks, padding, structure, skyAccess, environment, body);
         //? if >=1.21.11 {
         REGISTERS.computeIfAbsent(namespace, ns -> DeferredRegister.create(Registries.TEST_FUNCTION, ns))

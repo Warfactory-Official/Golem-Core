@@ -38,6 +38,7 @@ public final class Teleports {
      * level by vanilla, exactly as {@code /tp} does. Returns whether vanilla accepted the move.
      */
     public static boolean toLevel(Entity entity, ServerLevel level, double x, double y, double z) {
+        Regions.assertMainOrExclusive("Teleports.toLevel");
         //? if >=1.21.11 {
         return entity.teleportTo(level, x, y, z, java.util.Set.of(), entity.getYRot(), entity.getXRot(), true);
         //?} else {
@@ -74,6 +75,7 @@ public final class Teleports {
      */
     public static boolean transferRoot(Entity root, ServerLevel target, Vec3 pos,
                                        Consumer<Entity> afterPassengers) {
+        Regions.assertMainOrExclusive("Teleports.transferRoot");
         //? if >=1.21.11 {
         root.teleport(new TeleportTransition(target, pos, root.getDeltaMovement(),
                 root.getYRot(), root.getXRot(), afterPassengers::accept));
@@ -89,6 +91,12 @@ public final class Teleports {
 
     /** Cross-level move that keeps velocity and leaves a portal ticket at the arrival. */
     public static void transferWithTicket(Entity entity, ServerLevel destination, Vec3 pos) {
+        if (Regions.onRegionThread()) {
+            Regions.onMain((ServerLevel) entity.level(), entity.blockPosition(), () -> {
+                if (!entity.isRemoved()) transferWithTicket(entity, destination, pos);
+            });
+            return;
+        }
         //? if >=1.21.11 {
         entity.teleport(new TeleportTransition(destination, pos, entity.getDeltaMovement(),
                 entity.getYRot(), entity.getXRot(),

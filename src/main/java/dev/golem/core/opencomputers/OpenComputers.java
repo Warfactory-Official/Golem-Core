@@ -8,10 +8,10 @@ import dev.golem.core.computer.ComputerPorts;
 import dev.golem.core.platform.Lifecycle;
 import dev.golem.core.platform.NeoForgeEntrypoint;
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import li.cil.oc.api.Driver;
 import li.cil.oc.api.Network;
@@ -56,8 +56,8 @@ public final class OpenComputers {
             return true;
         }
     };
-    // server thread only
-    private static final Map<ComputerComponent, ComponentEnvironment> CABLED = new IdentityHashMap<>();
+    // capability lookups arrive from region workers: lock-free read, create+join and remove under the monitor
+    private static final Map<ComputerComponent, ComponentEnvironment> CABLED = new ConcurrentHashMap<>();
 
     private OpenComputers() {}
 
@@ -74,8 +74,10 @@ public final class OpenComputers {
         });
         Lifecycle.onServerTick(server -> dropRemoved());
         Lifecycle.onServerStopping(server -> {
-            for (ComponentEnvironment environment : CABLED.values()) environment.node().remove();
-            CABLED.clear();
+            synchronized (CABLED) {
+                for (ComponentEnvironment environment : CABLED.values()) environment.node().remove();
+                CABLED.clear();
+            }
         });
     }
 
@@ -101,17 +103,24 @@ public final class OpenComputers {
 
     private static @Nullable ComponentEnvironment cabled(@Nullable ComputerComponent component) {
         if (component == null) return null;
-        return CABLED.computeIfAbsent(component, c -> {
-            ComponentEnvironment environment = new ComponentEnvironment(c);
-            Network.joinNewNetwork(environment.node());
+        ComponentEnvironment environment = CABLED.get(component);
+        if (environment != null) return environment;
+        synchronized (CABLED) {
+            environment = CABLED.get(component);
+            if (environment == null) {
+                environment = new ComponentEnvironment(component);
+                Network.joinNewNetwork(environment.node());
+                CABLED.put(component, environment);
+            }
             return environment;
-        });
+        }
     }
 
     private static void dropRemoved() {
         for (Iterator<ComponentEnvironment> it = CABLED.values().iterator(); it.hasNext(); ) {
             ComponentEnvironment environment = it.next();
-            if (environment.component().target() instanceof BlockEntity be && be.isRemoved()) {
+            if (!(environment.component().target() instanceof BlockEntity be) || !be.isRemoved()) continue;
+            synchronized (CABLED) {
                 environment.node().remove();
                 it.remove();
             }
