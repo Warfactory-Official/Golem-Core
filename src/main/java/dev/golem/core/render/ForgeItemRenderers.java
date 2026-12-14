@@ -49,6 +49,10 @@ public final class ForgeItemRenderers {
         if (extension != null) consumer.accept(extension);
     }
 
+    public static BlockEntityWithoutLevelRenderer customRenderer() {
+        return extension != null ? extension.getCustomRenderer() : Minecraft.getInstance().getItemRenderer().getBlockEntityRenderer();
+    }
+
     @FunctionalInterface
     public interface Renderer {
         void render(ItemStack stack, ItemDisplayContext context, PoseStack poseStack,

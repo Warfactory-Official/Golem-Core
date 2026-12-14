@@ -31,7 +31,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *
  * <p>{@link CameraHooks#PITCH}, {@link CameraHooks#YAW} and {@link CameraHooks#TRANSFORM} turn and move the placed
  * camera at the end of the method that placed it. Rung 2: NeoForge and Forge {@code ComputeCameraAngles} cannot move the
- * camera and fabric-api has no camera event, so one TAIL inject serves all six nodes.
+ * camera and fabric-api has no camera event, so one TAIL inject serves all six nodes. On 1.20.1 the view is built from
+ * the angles, so a transform also sets them and leaves its roll in {@link CameraHooks#legacyRoll}.
  */
 @Mixin(net.minecraft.client.Camera.class)
 public abstract class MixinCamera {
@@ -89,6 +90,14 @@ public abstract class MixinCamera {
     private int matrixPropertiesDirty;
     //?}
 
+    //? if <1.21.1 {
+    /*@Shadow
+    private float xRot;
+
+    @Shadow
+    private float yRot;
+    *///?}
+
     /**
      * Runs {@link CameraHooks#TRANSFORM} after the pitch offset: the orientation vectors are rebuilt from the changed
      * quaternion because {@code setRotation} would drop its roll.
@@ -96,6 +105,9 @@ public abstract class MixinCamera {
     @Unique
     private void golem$transform(Entity entity, Vec3 position) {
         var offset = new Vector3d();
+        //? if <1.21.1 {
+        /*CameraHooks.setLegacyRoll(0F);
+        *///?}
         if (!CameraHooks.transform(entity, rotation, offset)) return;
         //? if >=1.21.1 {
         forwards.set(0F, 0F, -1F).rotate(rotation);
@@ -105,6 +117,11 @@ public abstract class MixinCamera {
         /*forwards.set(0F, 0F, 1F).rotate(rotation);
         up.set(0F, 1F, 0F).rotate(rotation);
         left.set(1F, 0F, 0F).rotate(rotation);
+        // 1.20.1 builds the view from the angles: rotation is rotationYXZ(-yRot, xRot, -roll) in radians.
+        Vector3f angles = rotation.getEulerAnglesYXZ(new Vector3f());
+        yRot = (float) -Math.toDegrees(angles.y);
+        xRot = (float) Math.toDegrees(angles.x);
+        CameraHooks.setLegacyRoll((float) -Math.toDegrees(angles.z));
         *///?}
         setPosition(position.add(offset.x, offset.y, offset.z));
         //? if >=26.1 {

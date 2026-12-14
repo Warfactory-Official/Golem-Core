@@ -82,6 +82,7 @@ public final class Harness {
         HarnessLog.install();
         HarnessCommands.registerDefaults();
         HarnessParticles.register();
+        HarnessCameraTransform.register();
         HarnessHooks.install(HarnessInput::keyHeld, HarnessInput::mouseHeld);
         Lifecycle.onServerStarted(HarnessPacing::serverStarted);
         ClientTicks.onEndTick(Harness::onTick);

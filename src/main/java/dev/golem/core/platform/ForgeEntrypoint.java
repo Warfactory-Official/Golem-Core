@@ -27,6 +27,7 @@ public final class ForgeEntrypoint {
         if (Platform.isClient()) ProfilerCommands.initClient();
         if (Platform.isClient()) dev.golem.core.data.DataFiles.initClient();
         if (Platform.isClient()) UnbakedModels.initialize();
+        if (Platform.isClient()) dev.golem.core.client.CameraHooks.installLegacyRoll();
         if (Platform.isClient()) dev.golem.core.world.RecipeTables.initClient();
         if (Platform.isClient()) dev.golem.core.net.GolemNetwork.flushClientRegistrations();
         // Every Golem-based mod's registers and payloads, filled once by Golem Core (see ModEntries). Payloads wait

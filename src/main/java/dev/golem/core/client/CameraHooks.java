@@ -88,6 +88,25 @@ public final class CameraHooks {
     /** Every {@link Transform} listener, in phase order. */
     public static final dev.golem.core.hook.Hook<Transform> TRANSFORM = dev.golem.core.hook.Hook.notifying();
 
+    private static volatile float legacyRoll;
+
+    /** 1.20.1 only: the roll of the last {@link #TRANSFORM}, in degrees, which the view applies before the pitch. */
+    public static float legacyRoll() {
+        return legacyRoll;
+    }
+
+    public static void setLegacyRoll(float roll) {
+        legacyRoll = roll;
+    }
+
+    //? if forge {
+    /*/^* Forge 1.20.1 applies its {@code ComputeCameraAngles} roll before the pitch; the transform's roll joins it. ^/
+    public static void installLegacyRoll() {
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST,
+                (net.minecraftforge.client.event.ViewportEvent.ComputeCameraAngles event) -> event.setRoll(event.getRoll() + legacyRoll));
+    }
+    *///?}
+
     /** Runs every {@link #TRANSFORM} listener; false (nothing touched) without one. */
     public static boolean transform(Entity entity, Quaternionf rotation, Vector3d offset) {
         if (TRANSFORM.isEmpty()) return false;

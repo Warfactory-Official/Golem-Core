@@ -38,6 +38,7 @@ public class NeoForgeEntrypoint {
         ProfilerCommands.init();
         if (Platform.isClient()) ProfilerCommands.initClient();
         if (Platform.isClient()) UnbakedModels.initialize();
+        if (Platform.isClient()) dev.golem.core.client.WornModels.install();
         if (Platform.isClient()) dev.golem.core.data.DataFiles.initClient();
         if (Platform.isClient()) dev.golem.core.world.RecipeTables.initClient();
         // The GUI scene renderer must be registered before the game renderer builds its PiP list.

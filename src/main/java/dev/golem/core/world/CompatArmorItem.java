@@ -1,6 +1,7 @@
 package dev.golem.core.world;
 
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -34,6 +35,8 @@ public class CompatArmorItem extends
 
     public enum WornAppearance { MATERIAL, CUSTOM_MODEL }
 
+    private static final List<CompatArmorItem> CUSTOM_MODELS = new CopyOnWriteArrayList<>();
+
     private final ArmorSlot armorSlot;
     private final WornAppearance wornAppearance;
 
@@ -56,6 +59,12 @@ public class CompatArmorItem extends
         *///?}
         this.armorSlot = slot;
         this.wornAppearance = appearance;
+        if (appearance == WornAppearance.CUSTOM_MODEL) CUSTOM_MODELS.add(this);
+    }
+
+    /** Every item drawn by its own worn model, for the loaders' armour hooks below 1.21.11. */
+    public static List<CompatArmorItem> customModels() {
+        return CUSTOM_MODELS;
     }
 
     public final WornAppearance wornAppearance() {
@@ -106,7 +115,7 @@ public class CompatArmorItem extends
      ^/
     @Override
     public void initializeClient(java.util.function.Consumer<net.minecraftforge.client.extensions.common.IClientItemExtensions> consumer) {
-        dev.golem.core.render.ForgeItemRenderers.initialize(consumer);
+        consumer.accept(dev.golem.core.client.WornModels.forgeArmor());
     }
     *///?}
 
@@ -191,7 +200,10 @@ public class CompatArmorItem extends
         }
         var equippable = net.minecraft.world.item.equipment.Equippable.builder(type.getSlot())
                 .setEquipSound(material.equipSound());
-        if (appearance == WornAppearance.MATERIAL) equippable.setAsset(material.assetId());
+        // An asset id with no file: vanilla keeps the stack as worn armour and draws nothing for it.
+        equippable.setAsset(appearance == WornAppearance.MATERIAL ? material.assetId()
+                : net.minecraft.resources.ResourceKey.create(net.minecraft.world.item.equipment.EquipmentAssets.ROOT_ID,
+                        dev.golem.core.Ids.of("golemcore", "none")));
         return properties.component(net.minecraft.core.component.DataComponents.EQUIPPABLE, equippable.build());
     }
     //?} else {

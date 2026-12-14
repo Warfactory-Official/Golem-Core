@@ -307,6 +307,8 @@ tasks.processResources {
         // SlotSync: from 26.1 the client echoes server slot pushes from the creative screen.
         "creative_echo_mixins" to if (modern) ", \"MixinCreativeEchoPush\", \"MixinCreativeEchoListener\"" else "",
         // Equipment and client-load seams: 1.21.11 hooks EntityEquipment and the accept-player-load packet; older nodes hook Player.setItemSlot.
+        "stack_template_mixins" to if (stonecutter.eval(mcVersion, ">=26.1")) ", \"MixinStackScratchTemplate\"" else "",
+        "camera_roll_mixins" to if (stonecutter.eval(mcVersion, "<1.21.1")) ", \"MixinLegacyCameraRoll\"" else "",
         "event_mixins" to if (modern) ", \"MixinEquipmentStore\", \"MixinClientLoaded\"" else ", \"MixinEquipmentPlayerSlot\"",
         // 26.3 has neither the GL encoder hook nor Iris.
         "frame_start_mixins" to "",

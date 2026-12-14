@@ -21,6 +21,9 @@ public final class ProbeGameTests {
     public static final GameTests.Function FUEL_FAST_FURNACES =
             TESTS.function("fuel_halved_in_fast_furnaces", 40, () -> ProbeGameTests::fuelHalvedInFastFurnaces);
 
+    public static final GameTests.Function STACK_SCRATCH =
+            TESTS.function("stack_scratch_copy_and_save", 20, () -> ProbeStackGameTests::scratch);
+
     // World fluids; bodies in ProbeFluidGameTests
     public static final GameTests.Function FLUID_CLASSIC_FLOW =
             TESTS.function("world_fluid_classic_flow", 400, 16, () -> ProbeFluidGameTests::classicFlow);

@@ -130,6 +130,8 @@ tasks.processResources {
         "frame_start_mixins" to "",
         "offscreen_gui_mixins" to "",
         // Equipment seam: Player.setItemSlot.
+        "stack_template_mixins" to "",
+        "camera_roll_mixins" to "",
         "event_mixins" to ", \"MixinEquipmentPlayerSlot\"",
         "world_effect_mixins" to "",
         // Dev-only, listed in the harness mixin config that releaseJar strips.
