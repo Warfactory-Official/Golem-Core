@@ -7,8 +7,8 @@ package dev.golem.core.client;
  * model-level layer: every block draws on the solid layer unless something registers it with Fabric API's
  * {@code BlockRenderLayerMap}, or a cutout torch or grate draws its transparent texels as a coloured plate.
  * {@link #install} reads the namespace's blockstates after every client resource reload, follows each model up
- * its parent chain to the first {@code render_type} (a grouped mesh model's {@code translucent} counts as the
- * translucent one), and registers the most transparent layer the block's models
+ * its parent chain to the first {@code render_type} (a grouped mesh model's {@code translucent} asks for translucent,
+ * its {@code overlay} for cutout), and registers the most transparent layer the block's models
  * ask for (Fabric's layer is per block, not per model). Elsewhere it does nothing. Logs
  * {@code Render layers from render_type: N <namespace> block(s)}.
  */
@@ -73,9 +73,11 @@ public final class BlockLayers {
                 String type = json.get("render_type").getAsString();
                 return type.contains(":") ? type : "minecraft:" + type;
             }
-            // A grouped mesh model's translucent key asks for the translucent layer.
             if (json.has("golem:loader") && json.has("translucent") && json.get("translucent").getAsBoolean()) {
                 return "minecraft:translucent";
+            }
+            if (json.has("golem:loader") && json.has("overlay") && json.get("overlay").getAsBoolean()) {
+                return "minecraft:cutout";
             }
             String parent = json.has("parent") ? json.get("parent").getAsString() : null;
             current = parent == null ? null : parent.contains(":") ? parent : "minecraft:" + parent;

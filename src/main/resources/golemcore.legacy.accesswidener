@@ -1,5 +1,5 @@
 accessWidener v2 named
-# TestChunks.countTickets
+# TestChunks.countTickets: reads ticket levels without taking a ticket; no getter.
 accessible field net/minecraft/server/level/DistanceManager tickets Lit/unimi/dsi/fastutil/longs/Long2ObjectOpenHashMap;
 
 # Single mob conversion transfers the passenger and transient state before spawning its replacement.
@@ -78,8 +78,13 @@ accessible method net/minecraft/world/entity/animal/Fox$FoxBehaviorGoal alertabl
 # Slots.move: screens that lay their slots out at run time place vanilla's slots where they draw them.
 mutable field net/minecraft/world/inventory/Slot x I
 mutable field net/minecraft/world/inventory/Slot y I
-# Tracking.forEachTrackedBy: no per-player tracked-entity iteration before 26.1.
+# Tracking.forEachTrackedBy: no per-player tracked-entity iteration before 1.21.11.
 accessible class net/minecraft/server/level/ChunkMap$TrackedEntity
 accessible field net/minecraft/server/level/ChunkMap entityMap Lit/unimi/dsi/fastutil/ints/Int2ObjectMap;
 accessible field net/minecraft/server/level/ChunkMap$TrackedEntity seenBy Ljava/util/Set;
 accessible field net/minecraft/server/level/ChunkMap$TrackedEntity entity Lnet/minecraft/world/entity/Entity;
+# Explosions.hitBlock: vanilla's per-block step reads the decay radius; 1.20.1 has no getters.
+accessible field net/minecraft/world/level/Explosion radius F
+accessible field net/minecraft/world/level/Explosion blockInteraction Lnet/minecraft/world/level/Explosion$BlockInteraction;
+# Tools.digs: the mineable tag a DiggerItem was built with; no getter.
+accessible field net/minecraft/world/item/DiggerItem blocks Lnet/minecraft/tags/TagKey;

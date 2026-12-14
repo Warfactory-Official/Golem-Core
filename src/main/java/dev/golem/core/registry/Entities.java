@@ -44,34 +44,6 @@ public final class Entities {
         *///?}
     }
 
-    /** The builder's passenger attachment height (1.20.5+); 1.20.1 derives it from the hitbox. */
-    public static <T extends Entity> EntityType.Builder<T> passengerAttachments(EntityType.Builder<T> builder,
-                                                                                float height) {
-        //? if >=1.20.5 {
-        return builder.passengerAttachments(height);
-        //?} else {
-        /*return builder;
-        *///?}
-    }
-
-    /** The builder's riding offset (1.20.5+); 1.20.1 derives it from the entity's {@code getMyRidingOffset}. */
-    public static <T extends Entity> EntityType.Builder<T> ridingOffset(EntityType.Builder<T> builder, float offset) {
-        //? if >=1.20.5 {
-        return builder.ridingOffset(offset);
-        //?} else {
-        /*return builder;
-        *///?}
-    }
-
-    /** Despawns the type in peaceful difficulty; 1.21.11's builder option, a no-op below it (the entity's own check applies). */
-    public static <T extends Entity> EntityType.Builder<T> notInPeaceful(EntityType.Builder<T> builder) {
-        //? if >=1.21.11 {
-        return builder.notInPeaceful();
-        //?} else {
-        /*return builder;
-        *///?}
-    }
-
     /** Keeps moving entities' velocity packets enabled; Fabric and NeoForge 26.4 track deltas by default. */
     public static <T extends Entity> EntityType.Builder<T> trackDeltas(EntityType.Builder<T> builder) {
         //? if neoforge && >=26.4 {

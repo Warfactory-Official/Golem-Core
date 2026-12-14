@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.golem.core.GolemCore;
+import dev.golem.core.gui.GuiDraw;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -277,7 +278,7 @@ public final class WorldEffects {
     public static void submitText(PoseStack pose, int order, net.minecraft.client.gui.Font font, String text, float x,
                                   float y, int color, boolean shadow, net.minecraft.client.gui.Font.DisplayMode mode,
                                   int backgroundColor, int light) {
-        int argb = dev.golem.core.gui.GuiDraw.textColor(color);
+        int argb = GuiDraw.textColor(color);
         submitBuffered(pose, order, (drawPose, buffers) -> buffers.text(font, text, x, y, argb, shadow,
                 drawPose.last().pose(), mode, backgroundColor, light));
     }
@@ -367,7 +368,7 @@ public final class WorldEffects {
                                net.minecraft.util.FormattedCharSequence text, boolean shadow,
                                net.minecraft.client.gui.Font.DisplayMode mode, int light, int color,
                                int backgroundColor) {
-            int argb = dev.golem.core.gui.GuiDraw.textColor(color);
+            int argb = GuiDraw.textColor(color);
             submitBuffered(poseStack, order, (drawPose, buffers) -> buffers.text(font, text, x, y, argb, shadow,
                     drawPose.last().pose(), mode, backgroundColor, light));
         }

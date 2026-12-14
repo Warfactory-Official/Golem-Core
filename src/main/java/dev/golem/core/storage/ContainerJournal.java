@@ -6,11 +6,8 @@ import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Rollback state for a slot container that loaders' item transfers move items through. The owner supplies a snapshot of
- * whatever the transfer may stage, a restore for aborted transactions and a commit for the outermost successful one.
- * NeoForge from 1.21.11 has {@code SnapshotJournal} and calls {@link Host} with the transaction; Fabric has
- * {@code SnapshotParticipant} but its container wrapper calls the plain setter, which {@link #deferSetter} detects.
- * NeoForge 1.21.1 and Forge 1.20.1 have no transactions: every query is false and joining does nothing.
+ * Rollback state for a slot container that loader item transfers move items through. NeoForge passes the transaction
+ * to {@link Host}; Fabric's wrapper calls the plain setter ({@link #deferSetter}). Inert without loader transactions.
  */
 public final class ContainerJournal<S> {
 
@@ -42,11 +39,8 @@ public final class ContainerJournal<S> {
     }
 
     /**
-     * For a setter that receives no transaction (Fabric). Outside any transaction returns false and the caller sets the
-     * slot normally. Inside one, runs {@code write}, which must store the stack without side effects (the loader replays
-     * setters while rolling back and committing), and returns true. When {@code joins} and the transaction is still
-     * open for changes, joins it first so a rollback restores the state {@code write} is about to change.
-     * Always false on NeoForge, which passes the transaction to {@link Host#setItemInTransaction}.
+     * Fabric's setter: false outside a transaction, else joins it (if {@code joins}) and runs {@code write}, which must
+     * have no side effects because Fabric replays setters on rollback and commit. Always false on NeoForge.
      */
     public boolean deferSetter(boolean joins, Runnable write) {
         //? if fabric {
@@ -60,23 +54,17 @@ public final class ContainerJournal<S> {
         //?}
     }
 
-    /**
-     * A transaction handed to {@link Host#transferred}: wraps NeoForge's {@code TransactionContext} (1.21.11 on), and
-     * is never created on other nodes.
-     */
+    /** Wraps NeoForge's {@code TransactionContext} for {@link Host#transferred}. */
     public record Scope(Object context) {}
 
-    /** Joins the transaction a NeoForge container (1.21.11 on) reports a transfer in. */
+    /** Joins the transaction a NeoForge container reports a transfer in. */
     public void join(Scope scope) {
         //? if neoforge && >=1.21.11 {
         participant.updateSnapshots((net.neoforged.neoforge.transfer.transaction.TransactionContext) scope.context());
         //?}
     }
 
-    /**
-     * A container whose slots change inside NeoForge transactions (1.21.11 on). Its two transactional hooks (which carry
-     * the {@code TransactionContext}) exist only there; elsewhere the defaults apply and nothing calls them.
-     */
+    /** A container whose slots change inside NeoForge transactions; elsewhere nothing calls its two hooks. */
     public interface Host extends Container {
 
         /** The slot is set inside a transaction: store the stack without side effects, the journal rolls it back. */

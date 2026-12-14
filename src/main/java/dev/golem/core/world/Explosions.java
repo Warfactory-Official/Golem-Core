@@ -9,12 +9,14 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.ExplosionDamageCalculator;
 import net.minecraft.world.level.Level;
+import java.util.function.BiConsumer;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -93,15 +95,12 @@ public final class Explosions {
     }
 
     /**
-     * An explosion reaching one block: the block's own hook first, then vanilla's removal with the drops handed to
-     * {@code drops}. 26.1 and 1.21 route this through {@code BlockState.onExplosionHit}; Forge 1.20.1 through
-     * {@code onBlockExploded}; Fabric 1.20.1 has no per-block hook, so the removal is spelled out.
-     *
-     * <p>Before 1.21 vanilla has no drop consumer: the drops are read from the state before it goes, and a
-     * {@link CompatBlock} that owns its removal receives the call without any.
+     * Vanilla's step for one block an explosion reaches, with the drops handed to {@code drops}: 1.21's
+     * {@code onExplosionHit}, spelled out as 1.20.1's {@code finalizeExplosion} before it. Before 1.21 a
+     * {@link CompatBlock} drops into the world instead.
      */
     public static void hitBlock(ServerLevel level, BlockPos pos, BlockState state, Explosion explosion,
-                                java.util.function.BiConsumer<net.minecraft.world.item.ItemStack, BlockPos> drops) {
+                                BiConsumer<ItemStack, BlockPos> drops) {
         //? if >=1.21 {
         state.onExplosionHit(level, pos, explosion, drops);
         //?} else {
@@ -109,14 +108,36 @@ public final class Explosions {
             compat.forwardExplosionHit(state, level, pos, explosion, drops);
             return;
         }
-        if (state.getBlock().dropFromExplosion(explosion)) {
-            net.minecraft.world.level.block.Block.getDrops(state, level, pos, level.getBlockEntity(pos))
-                    .forEach(stack -> drops.accept(stack, pos));
+        if (state.isAir()) return;
+        //? if forge {
+        /^boolean dropping = state.canDropFromExplosion(level, pos, explosion);
+        ^///?} else {
+        boolean dropping = state.getBlock().dropFromExplosion(explosion);
+        //?}
+        if (dropping) {
+            net.minecraft.world.level.storage.loot.LootParams.Builder loot =
+                    new net.minecraft.world.level.storage.loot.LootParams.Builder(level)
+                            .withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
+                            .withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.TOOL, ItemStack.EMPTY)
+                            .withOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.BLOCK_ENTITY,
+                                    state.hasBlockEntity() ? level.getBlockEntity(pos) : null)
+                            .withOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.THIS_ENTITY,
+                                    explosion.getDirectSourceEntity());
+            // The radius is what makes survives_explosion keep 1 in r of the drops. A Context answers its own values.
+            Context context = explosion instanceof Context own ? own : null;
+            Explosion.BlockInteraction interaction = context != null ? context.getBlockInteraction() : explosion.blockInteraction;
+            if (interaction == Explosion.BlockInteraction.DESTROY_WITH_DECAY) {
+                loot.withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.EXPLOSION_RADIUS,
+                        context != null ? context.radius() : explosion.radius);
+            }
+            state.spawnAfterBreak(level, pos, ItemStack.EMPTY,
+                    explosion.getIndirectSourceEntity() instanceof net.minecraft.world.entity.player.Player);
+            state.getDrops(loot).forEach(stack -> drops.accept(stack, pos));
         }
         //? if forge {
         /^state.onBlockExploded(level, pos, explosion);
         ^///?} else {
-        level.destroyBlock(pos, false);
+        level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
         state.getBlock().wasExploded(level, pos, explosion);
         //?}
         *///?}

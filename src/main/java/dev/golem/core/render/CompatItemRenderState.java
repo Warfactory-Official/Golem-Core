@@ -1,6 +1,7 @@
 package dev.golem.core.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.golem.core.world.ItemModels;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.level.Level;
@@ -96,7 +97,7 @@ public final class CompatItemRenderState {
 
     /**
      * {@link #extract} for a copy of {@code stack} drawn with the item model {@code model} instead of its own
-     * (see {@link dev.golem.core.world.ItemModels#setModel}; below 1.21.2 the id names a registered item or a model
+     * (see {@link ItemModels#setModel}; below 1.21.2 the id names a registered item or a model
      * loaded by {@link dev.golem.core.client.ClientRegistrations#standaloneItemModel}).
      */
     public void extractWithModel(@Nullable Level level, ItemStack stack, ItemDisplayContext context,
@@ -107,7 +108,7 @@ public final class CompatItemRenderState {
                                  *///?}
     ) {
         var copy = stack.copy();
-        dev.golem.core.world.ItemModels.setModel(copy, model);
+        ItemModels.setModel(copy, model);
         extract(level, copy, context);
     }
 

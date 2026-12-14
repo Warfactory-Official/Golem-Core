@@ -132,9 +132,8 @@ final class NeoTransferFluids {
         @Override protected void onRootCommit(FluidStaging.Saved originalState) { staging.commit(); }
     }
 
-    // TODO: insert/extract here and in ItemHandler ignore the resource's components and report FluidResource.of(fluid),
-    // so a component-carrying fluid loses its data across native transfer (FluidMachine, FluidContainer and FluidView
-    // carry a bare Fluid).
+    // TODO(fluid): insert/extract here and in ItemHandler ignore the resource's components (FluidMachine carries a
+    // bare Fluid), so a component-carrying fluid loses its data across native transfer.
     private static final class BlockHandler implements ResourceHandler<FluidResource> {
 
         private final FluidMachine face;

@@ -9,6 +9,7 @@ import net.minecraft.resources.Identifier;
 /*import net.minecraft.resources.ResourceLocation;
 *///?}
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.block.Block;
 import org.jspecify.annotations.Nullable;
 
 /** Registry-holder resolution whose lookup spelling changed across the supported range. */
@@ -44,7 +45,7 @@ public final class RegistryLookups {
     }
 
     /** The block registered as {@code id} (1.21.11 renamed {@code Registry.get(id)} to {@code getValue}). */
-    public static net.minecraft.world.level.block.Block block(
+    public static Block block(
             //? if >=1.21.11 {
             Identifier
             //?} else {

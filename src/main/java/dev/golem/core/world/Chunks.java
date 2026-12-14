@@ -7,6 +7,9 @@ import dev.golem.core.GolemCore;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.jspecify.annotations.Nullable;
 
@@ -31,12 +34,9 @@ public final class Chunks {
                 net.minecraft.world.level.chunk.ChunkStatus.FULL, false);
         *///?}
     }
-    /**
-     * The chunk at the given coordinates at the earliest status ({@code EMPTY}), without loading or generating it;
-     * null when none is resident. {@code ChunkStatus} moved package in 1.21.
-     */
-    public static net.minecraft.world.level.chunk.@Nullable ChunkAccess anyStatus(LevelReader level, int chunkX,
-                                                                                  int chunkZ) {
+
+    /** The resident chunk at the given coordinates at any status, without loading or generating it; else null. */
+    public static @Nullable ChunkAccess anyStatus(LevelReader level, int chunkX, int chunkZ) {
         //? if >=1.21 {
         return level.getChunk(chunkX, chunkZ, net.minecraft.world.level.chunk.status.ChunkStatus.EMPTY, false);
         //?} else {
@@ -44,10 +44,8 @@ public final class Chunks {
         *///?}
     }
 
-    /** Sets a block directly in a chunk; 26.1 dropped the {@code moved} flag that earlier versions take. */
-    public static void setBlockState(net.minecraft.world.level.chunk.ChunkAccess chunk,
-                                     net.minecraft.core.BlockPos pos,
-                                     net.minecraft.world.level.block.state.BlockState state) {
+    /** Sets a block directly in a chunk; 1.21.11 dropped the {@code moved} flag that earlier versions take. */
+    public static void setBlockState(ChunkAccess chunk, BlockPos pos, BlockState state) {
         //? if >=1.21.11 {
         chunk.setBlockState(pos, state);
         //?} else {

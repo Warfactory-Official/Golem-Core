@@ -4,14 +4,9 @@ import java.util.function.Function;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 
 /**
- * Plant block that owns the version-specific parent and codec contract.
- *
- * <p>1.21.11 has {@code BushBlock} split into an abstract {@code VegetationBlock} base and a concrete bush; before
- * it {@code BushBlock} is the base. From 1.21.1 to 26.2 a block also declares a {@code MapCodec} and overrides
- * {@code codec()}, and outside that range neither exists. Handing the constructor reference here moves all of it
- * into this class, as {@link CompatFallingBlock} does.
- *
- * <p>Safe for leaf classes only; see {@link CompatFireBlock} for why.
+ * A plant block that owns the parent ({@code VegetationBlock} from 1.21.11, {@code BushBlock} before) and the
+ * {@code codec()} required from 1.21.1 until 26.3, built from the constructor reference. Leaf classes only (see
+ * {@link CompatFireBlock}).
  */
 //? if >=1.21.11 {
 public abstract class CompatVegetationBlock extends net.minecraft.world.level.block.VegetationBlock {

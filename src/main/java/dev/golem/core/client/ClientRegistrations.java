@@ -2,6 +2,7 @@ package dev.golem.core.client;
 
 import dev.golem.core.render.CompatBERProvider;
 import dev.golem.core.render.CompatRenderState;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -78,11 +79,7 @@ public final class ClientRegistrations {
 
         <T extends Entity> void entity(EntityType<? extends T> type, EntityRendererProvider<T> provider);
 
-        /**
-         * Replaces another mod's renderer for {@code type}: wins over every {@link #entity} registration for it,
-         * whichever mod registered first, on every loader. A mod registering through its loader directly, after
-         * Golem's registrations, still wins over it.
-         */
+        /** Beats every {@link #entity} renderer for {@code type}, but not one a mod registers on its loader later. */
         <T extends Entity> void overrideEntity(EntityType<? extends T> type, EntityRendererProvider<T> provider);
     }
 
@@ -156,10 +153,9 @@ public final class ClientRegistrations {
         //?}
     }
 
+    // Fabric binds a renderer as it is registered, so it gets a chooser that takes any override at build time.
     //? if fabric {
-    /*// Fabric binds a renderer when it is registered, in client entrypoint order, so the registry gets a provider that
-    // picks an override, if any, when the renderer is built.
-    private static final Map<EntityType<?>, EntityRendererProvider<?>> ENTITY_RENDERERS =
+    /*private static final Map<EntityType<?>, EntityRendererProvider<?>> ENTITY_RENDERERS =
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final Map<EntityType<?>, EntityRendererProvider<?>> ENTITY_OVERRIDES =
             new java.util.concurrent.ConcurrentHashMap<>();
@@ -182,10 +178,7 @@ public final class ClientRegistrations {
     }
     *///?}
 
-    /**
-     * Binds a model layer to its definition at the loader's layer-registration moment; {@code definition} runs
-     * once per model (re)bake.
-     */
+    /** {@code definition} runs at the loader's layer registration, once per model (re)bake. */
     public static void modelLayer(ModelLayerLocation layer, Supplier<LayerDefinition> definition) {
         //? if fabric && >=26.1 {
         /*net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry.registerModelLayer(layer, definition::get);
@@ -211,9 +204,7 @@ public final class ClientRegistrations {
 
     /**
      * Makes {@code model} usable with {@link dev.golem.core.world.ItemModels#setModel} when no item is registered
-     * under it. From 1.21.2 vanilla loads the item definition {@code assets/<ns>/items/<path>.json} itself; below it
-     * the model {@code <ns>:item/<path>} is baked standalone at NeoForge's or Forge's
-     * {@code ModelEvent.RegisterAdditional}, or by a Fabric model-loading plugin.
+     * under it. Below 1.21.2, which has no item definitions, {@code <ns>:item/<path>} is baked standalone.
      */
     public static void standaloneItemModel(
             //? if >=1.21.11 {
@@ -355,7 +346,7 @@ public final class ClientRegistrations {
             for (var declarations : PARTICLES) declarations.accept(event::registerSpecial);
         });
         bus.addListener((net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) -> {
-            List<Runnable> overrides = new java.util.ArrayList<>();
+            List<Runnable> overrides = new ArrayList<>();
             Renderers sink = new Renderers() {
                 @Override
                 public <T extends BlockEntity, S extends CompatRenderState> void blockEntity(
@@ -394,7 +385,7 @@ public final class ClientRegistrations {
             for (var declarations : PARTICLES) declarations.accept(event::registerSpecial);
         });
         bus.addListener((net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers event) -> {
-            List<Runnable> overrides = new java.util.ArrayList<>();
+            List<Runnable> overrides = new ArrayList<>();
             Renderers sink = new Renderers() {
                 @Override
                 public <T extends BlockEntity, S extends CompatRenderState> void blockEntity(

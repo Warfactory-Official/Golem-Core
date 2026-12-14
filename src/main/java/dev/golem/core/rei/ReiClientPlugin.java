@@ -3,6 +3,7 @@ package dev.golem.core.rei;
 //? if rei {
 
 import com.google.gson.JsonObject;
+import dev.architectury.event.EventResult;
 import dev.golem.core.Ids;
 import dev.golem.core.viewer.Subtypes;
 import dev.golem.core.viewer.TransferAction;
@@ -229,7 +230,7 @@ public abstract class ReiClientPlugin implements REIClientPlugin {
             Set<CategoryIdentifier<?>> hidden = new HashSet<>();
             for (ViewerType<?> type : types) hidden.add(Rei.id(type));
             registry.registerVisibilityPredicate(category -> hidden.contains(category.getCategoryIdentifier())
-                    ? dev.architectury.event.EventResult.interruptFalse() : dev.architectury.event.EventResult.pass());
+                    ? EventResult.interruptFalse() : EventResult.pass());
         });
     }
 

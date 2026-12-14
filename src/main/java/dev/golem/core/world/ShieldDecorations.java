@@ -73,10 +73,10 @@ public final class ShieldDecorations {
     }
 
     //? if >=1.21.11 {
-    // Vanilla narrows the type to its own recipe's serializer; this one only ever receives the instances it decodes.
     @Override
     @SuppressWarnings({"unchecked", "rawtypes"})
     public RecipeSerializer<ShieldDecorationRecipe> getSerializer() {
+        // Vanilla narrows the type to its own recipe's serializer; this one only receives the instances it decodes.
         return (RecipeSerializer) SERIALIZER;
     }
     //?} else {
@@ -133,8 +133,7 @@ public final class ShieldDecorations {
 *///?}
 
 //? if <1.21.1 {
-/*    // A constructed damageable stack already carries Damage:0 on 1.20.1.
-    private final CompoundTag resultTag;
+/*    private final CompoundTag resultTag; // a constructed damageable stack already carries Damage:0 on 1.20.1
 
     private ConfiguredDecoration(ResourceLocation id, Ingredient banner, Ingredient target, ItemStack result, CompoundTag resultTag) {
         super(id, CraftingBookCategory.MISC);

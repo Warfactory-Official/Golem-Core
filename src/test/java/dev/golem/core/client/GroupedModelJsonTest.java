@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 
 final class GroupedModelJsonTest {
 
-    private static final String SKINS = "\"model\": \"leafia:models/a.obj\", \"skins\": {\"all\": [\"FrameSide\"], "
+    private static final String SKINS = "\"model\": \"example:models/a.obj\", \"skins\": {\"all\": [\"FrameSide\"], "
             + "\"end\": [\"FrameEnd\", \"Cap\"]}";
 
     private static GroupedModelJson.Spec read(String json) {
@@ -28,7 +28,7 @@ final class GroupedModelJsonTest {
         var spec = read(SKINS + ", \"smooth\": false");
         assertEquals(2, spec.groups().size());
         var end = spec.groups().get(1);
-        assertEquals("leafia:models/a.obj", end.model());
+        assertEquals("example:models/a.obj", end.model());
         assertEquals("end", end.slot());
         assertEquals(List.of("FrameEnd", "Cap"), end.parts());
         assertNull(end.matrix());
@@ -59,15 +59,16 @@ final class GroupedModelJsonTest {
     @Test
     void rejectsUnknownKeys() {
         assertThrows(IllegalArgumentException.class, () -> read(SKINS + ", \"emisive\": [\"Cap\"]"));
+        assertThrows(IllegalArgumentException.class, () -> read(SKINS + ", \"hidden\": [\"Cap\"]"));
     }
 
     @Test
     void readsGroupsWithARowMajorMatrix() {
-        // ntm-next's wreck item: half a turn about x.
-        var spec = read("\"model\": \"leafia:models/wreck.obj\", \"groups\": [{\"parts\": [\"Cube\"], \"texture\": \"all\","
+        // Half a turn about x.
+        var spec = read("\"model\": \"example:models/wreck.obj\", \"groups\": [{\"parts\": [\"Cube\"], \"texture\": \"all\","
                 + " \"smooth\": false, \"color\": \"#336699\", \"matrix\": [1, 0, 0, 0.5, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1]}]");
         var group = spec.groups().get(0);
-        assertEquals("leafia:models/wreck.obj", group.model());
+        assertEquals("example:models/wreck.obj", group.model());
         assertEquals(0xFF336699, group.color());
         assertFalse(group.smooth());
         var moved = group.matrix().transformPosition(new Vector3f(0.25F, 0.75F, 0.5F));

@@ -7,6 +7,7 @@ import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.UseItemGoal;
 import net.minecraft.world.item.ItemStack;
+import org.jspecify.annotations.Nullable;
 //? if >=1.21.11 {
 import net.minecraft.world.entity.animal.fox.Fox;
 //?} else {
@@ -45,8 +46,7 @@ public final class Mobs {
      * Its post event and {@code after} observe the transferred state before the replacement enters the world.
      * Returns null on veto, for a removed source, or when the replacement cannot be created.
      */
-    public static <T extends Mob> @org.jspecify.annotations.Nullable T convert(Mob original, EntityType<T> type,
-                                                                            Consumer<T> after) {
+    public static <T extends Mob> @Nullable T convert(Mob original, EntityType<T> type, Consumer<T> after) {
         //? if neoforge {
         if (!net.neoforged.neoforge.event.EventHooks.canLivingConvert(original, type, ignored -> {})) return null;
         //?} elif forge {

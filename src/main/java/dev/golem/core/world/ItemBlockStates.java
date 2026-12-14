@@ -12,11 +12,8 @@ import net.minecraft.world.item.component.BlockItemStateProperties;
 //?}
 
 /**
- * Block-state properties an item stack carries, across the 1.20.5 component split: the {@code BLOCK_STATE}
- * component from 1.20.5, the {@code BlockStateTag} compound (string values) below it.
- *
- * <p>Unlike {@link dev.golem.core.data.CarriedState}, which keeps one boolean in the {@code BlockEntityTag}
- * below 1.21.1, this is the vanilla block-item state channel that {@code BlockItem} applies on placement.
+ * Block-state properties an item stack carries: vanilla's channel that {@code BlockItem} applies on placement
+ * ({@code BlockStateTag} string values below 1.20.5), unlike {@link dev.golem.core.data.CarriedState}.
  */
 public final class ItemBlockStates {
 
@@ -47,7 +44,7 @@ public final class ItemBlockStates {
         *///?}
     }
 
-    /** The carried value of {@code property}, or null when the stack does not carry it. */
+    /** The carried value of {@code property}, or null when absent; below 1.20.5 a {@link #withDefault} value is not. */
     public static <T extends Comparable<T>> @Nullable T get(ItemStack stack, Property<T> property) {
         //? if >=1.20.5 {
         return stack.getOrDefault(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY).get(property);
@@ -83,8 +80,8 @@ public final class ItemBlockStates {
     }
 
     /**
-     * Item properties whose stacks carry {@code property=value} by default. Below 1.20.5 there is no default
-     * component, and an absent tag already reads as the block's default state, so the properties are unchanged.
+     * Item properties whose stacks carry {@code property=value} by default. Below 1.20.5 they carry nothing, so pass
+     * only the block's default value and read a null {@link #get} as it.
      */
     public static <T extends Comparable<T>> Item.Properties withDefault(Item.Properties properties, Property<T> property,
                                                                          T value) {

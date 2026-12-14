@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** No loader event covers the level renderer releasing and rebuilding its resources. */
+/** Vanilla and the loaders have no callback for the level renderer releasing and rebuilding its resources. */
 @Mixin(LevelRenderer.class)
 public abstract class MixinLevelRendererHooks {
 

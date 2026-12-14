@@ -18,15 +18,14 @@ import org.jspecify.annotations.Nullable;
  * cannot move or duplicate items. On a face, the hopper's rules for pipes and storage networks. Fabric's transfer API
  * already reads {@code Container} block entities and {@code WorldlyContainerHolder} blocks by itself.
  *
- * <p>On NeoForge and Forge a handler stays bound to the container its resolver gave. Every operation asks the resolver
- * again, and once it answers a container that is not {@code equals} to that one (the machine retired, or its cell now
- * leads elsewhere), the handler shows no slots and moves nothing, so a cache that holds it cannot reach a retired
- * container.
+ * <p>On NeoForge and Forge a handler stays bound to the container its resolver gave: once the resolver answers one
+ * that is not {@code equals} to it, the handler shows no slots and moves nothing.
  */
 public final class ItemExposure {
 
     private ItemExposure() {}
 
+    /** Answers the same container, or an {@code equals} one, while it stays valid; bound handlers go empty otherwise. */
     @FunctionalInterface
     public interface ContentsAt {
         @Nullable Container at(Level level, BlockPos pos, BlockState state, @Nullable BlockEntity be);
@@ -124,10 +123,10 @@ public final class ItemExposure {
     }
 
     /**
-     * Exposes {@code owner}'s container on every face and side-less for a block whose block entity hands its items to
-     * another block entity (stacked multiblock cells); a null owner hides the block. Forge-likes register both
-     * {@link #exposeContents} and {@link #exposeAutomation}, so call during mod construction there. Fabric registers
-     * its transfer lookup for the carrier blocks directly, so call after the block registry is filled.
+     * Exposes {@code owner}'s container on every face, and side-less on NeoForge, for a block whose block entity hands
+     * its items to another block entity (stacked multiblock cells); a null owner hides the block. Forge-likes go
+     * through {@link #exposeAutomation} and {@link #exposeContents}, so call during mod construction there (1.20.1
+     * Forge has no side-less view). Fabric registers for the carrier blocks directly: call after blocks register.
      */
     public static void exposeOwner(Predicate<Block> carriers, ContentsAt owner) {
         //? if forgelike {

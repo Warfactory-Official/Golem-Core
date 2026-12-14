@@ -3,7 +3,14 @@ package dev.golem.core.mixin;
 import dev.golem.core.client.CameraHooks;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -22,10 +29,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * event, and 26.1's {@code camera_distance} attribute is server-synced entity state, not a client view setting; one
  * argument modifier here serves all six nodes the same way.
  *
- * <p>{@link CameraHooks#PITCH} and {@link CameraHooks#YAW} turn the placed camera by re-setting its rotation at the end
- * of the method that placed it, through vanilla's protected {@code setRotation}. Rung 2: NeoForge and Forge have
- * {@code ComputeCameraAngles}, fabric-api has no camera-angle event; the TAIL inject serves all six nodes the same way and
- * leaves the position alone.
+ * <p>{@link CameraHooks#PITCH}, {@link CameraHooks#YAW} and {@link CameraHooks#TRANSFORM} turn and move the placed
+ * camera at the end of the method that placed it. Rung 2: NeoForge and Forge {@code ComputeCameraAngles} cannot move the
+ * camera and fabric-api has no camera event, so one TAIL inject serves all six nodes.
  */
 @Mixin(net.minecraft.client.Camera.class)
 public abstract class MixinCamera {
@@ -64,22 +70,22 @@ public abstract class MixinCamera {
     }
     *///?}
 
-    @org.spongepowered.asm.mixin.Shadow
+    @Shadow
     protected abstract void setRotation(float yRot, float xRot);
 
-    @org.spongepowered.asm.mixin.Shadow
-    protected abstract void setPosition(net.minecraft.world.phys.Vec3 position);
+    @Shadow
+    protected abstract void setPosition(Vec3 position);
 
-    @org.spongepowered.asm.mixin.Shadow
-    @org.spongepowered.asm.mixin.Final
-    private org.joml.Quaternionf rotation;
+    @Shadow
+    @Final
+    private Quaternionf rotation;
 
-    @org.spongepowered.asm.mixin.Shadow
-    @org.spongepowered.asm.mixin.Final
-    private org.joml.Vector3f forwards, up, left;
+    @Shadow
+    @Final
+    private Vector3f forwards, up, left;
 
     //? if >=26.1 {
-    @org.spongepowered.asm.mixin.Shadow
+    @Shadow
     private int matrixPropertiesDirty;
     //?}
 
@@ -87,8 +93,9 @@ public abstract class MixinCamera {
      * Runs {@link CameraHooks#TRANSFORM} after the pitch offset: the orientation vectors are rebuilt from the changed
      * quaternion because {@code setRotation} would drop its roll.
      */
-    private void golem$transform(Entity entity, net.minecraft.world.phys.Vec3 position) {
-        var offset = new org.joml.Vector3d();
+    @Unique
+    private void golem$transform(Entity entity, Vec3 position) {
+        var offset = new Vector3d();
         if (!CameraHooks.transform(entity, rotation, offset)) return;
         //? if >=1.21.1 {
         forwards.set(0F, 0F, -1F).rotate(rotation);

@@ -14,10 +14,8 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A bucket whose emptying hook takes the user as a {@link LivingEntity} on every version. 1.21.11 widened the user
- * of {@code emptyContents}, {@code playEmptySound} and {@code LiquidBlockContainer.canPlaceLiquid} from
- * {@code Player}; 1.20.1's {@code canPlaceLiquid} has no user at all. A user that is not a player reads as none
- * below 1.21.11.
+ * A bucket whose emptying hook takes the user as a {@link LivingEntity} on every version (1.21.11 widened it from
+ * {@code Player}). Below 1.21.11 a user that is not a player reads as none.
  */
 public class CompatBucketItem extends BucketItem {
 
@@ -25,13 +23,13 @@ public class CompatBucketItem extends BucketItem {
         super(fluid, properties);
     }
 
-    /** Empties the bucket at {@code pos}; vanilla's own by default. */
+    /** Empties the bucket at {@code pos}; vanilla's own by default. {@code container} is null on Fabric. */
     protected boolean onEmptyContents(@Nullable LivingEntity user, Level level, BlockPos pos,
-                                      @Nullable BlockHitResult hit) {
+                                      @Nullable BlockHitResult hit, @Nullable ItemStack container) {
         //? if forgelike && >=1.21.11 {
-        return super.emptyContents(user, level, pos, hit, null);
+        return super.emptyContents(user, level, pos, hit, container);
         //?} elif forgelike {
-        /*return super.emptyContents(user instanceof Player player ? player : null, level, pos, hit, null);
+        /*return super.emptyContents(user instanceof Player player ? player : null, level, pos, hit, container);
         *///?} elif >=1.21.11 {
         /*return super.emptyContents(user, level, pos, hit);
         *///?} else {
@@ -44,13 +42,13 @@ public class CompatBucketItem extends BucketItem {
     @Override
     public final boolean emptyContents(@Nullable LivingEntity user, Level level, BlockPos pos,
                                        @Nullable BlockHitResult hit, @Nullable ItemStack container) {
-        return onEmptyContents(user, level, pos, hit);
+        return onEmptyContents(user, level, pos, hit, container);
     }
     //?} elif forgelike {
     /*@Override
     public final boolean emptyContents(@Nullable Player user, Level level, BlockPos pos,
                                        @Nullable BlockHitResult hit, @Nullable ItemStack container) {
-        return onEmptyContents(user, level, pos, hit);
+        return onEmptyContents(user, level, pos, hit, container);
     }
     *///?}
 
@@ -62,10 +60,9 @@ public class CompatBucketItem extends BucketItem {
     /*public final boolean emptyContents(@Nullable Player user, Level level, BlockPos pos,
                                        @Nullable BlockHitResult hit) {
     *///?}
-        return onEmptyContents(user, level, pos, hit);
+        return onEmptyContents(user, level, pos, hit, null);
     }
 
-    /** Plays the fluid's empty sound at {@code pos}. */
     protected final void compatPlayEmptySound(@Nullable LivingEntity user, LevelAccessor level, BlockPos pos) {
         //? if >=1.21.11 {
         playEmptySound(user, level, pos);

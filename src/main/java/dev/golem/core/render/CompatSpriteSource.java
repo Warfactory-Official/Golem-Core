@@ -13,13 +13,7 @@ import net.minecraft.resources.Identifier;
 /*import net.minecraft.resources.ResourceLocation;
 *///?}
 
-/**
- * Base for an atlas sprite source whose type was registered through {@link Sprites#registerSourceType}.
- *
- * <p>26.1 identifies a source by its codec; below it by a {@code SpriteSourceType} object. This class owns that
- * override, the {@code Output.add} supplier shape (a loader lambda from 1.21, a plain supplier on 1.20.1) and the
- * {@code SpriteContents} constructor's metadata argument. Client only.
- */
+/** Base for a client atlas sprite source whose type was registered through {@link Sprites#registerSourceType}. */
 public abstract class CompatSpriteSource implements SpriteSource {
 
     private final Sprites.SourceType type;

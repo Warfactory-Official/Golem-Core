@@ -91,9 +91,8 @@ final class NeoLegacyFluids {
         }
     }
 
-    // TODO: fill/drain here and in ItemHandler ignore the stack's components and report new FluidStack(fluid, amount),
-    // so a component-carrying fluid loses its data across native transfer (FluidMachine, FluidContainer and FluidView
-    // carry a bare Fluid).
+    // TODO(fluid): fill/drain here and in ItemHandler ignore the stack's components (FluidMachine carries a bare
+    // Fluid), so a component-carrying fluid loses its data across native transfer.
     private static final class BlockHandler implements IFluidHandler {
 
         private final FluidMachine face;

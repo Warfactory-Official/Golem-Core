@@ -1,55 +1,43 @@
 package dev.golem.core.render;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
 import org.jspecify.annotations.Nullable;
-
-import java.util.function.Consumer;
-import java.util.function.IntConsumer;
-
 //? if >=26.1 {
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.BlockModelLighter;
 import net.minecraft.world.level.CardinalLighting;
 //?} else {
-/*import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.core.Direction;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.BlockAndTintGetter;
-import com.mojang.blaze3d.vertex.PoseStack;
+/*import net.minecraft.world.level.BlockAndTintGetter;
 *///?}
-
 //? if fabric && >=26.1 {
 /*import net.fabricmc.fabric.api.client.renderer.v1.Renderer;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 *///?}
 
 /**
- * One block model tessellated into a vertex consumer, for baking geometry rather than drawing a frame.
- *
- * <p>26.1 moved the block renderer to a quad-output callback with its own level interface and lighting
- * object; Fabric additionally redirects tessellation through its renderer API, so a direct vanilla call
- * would miss contextual meshes. Below 26.1 the renderer writes into a {@code VertexConsumer} against a pose
- * stack and the level supplies per-face shade. Each call builds its renderer, which is cheap next to the bake
- * it serves.
+ * One block model tessellated for baking geometry, not for a frame. On Fabric it goes through the renderer API: a
+ * direct vanilla call would miss contextual meshes.
  */
 public final class BlockTessellation {
 
     private BlockTessellation() {}
 
     /**
-     * Tessellates {@code state}'s model as if placed at {@code pos} in {@code view}, with vertices in
-     * block-local units.
-     *
-     * @param emission receives the block-light emission (0..15) of each quad before its vertices; never
-     *                 called below 26.1, where the renderer folds any emission into the vertex light
+     * Tessellates {@code state}'s model as if placed at {@code pos} in {@code view}, in block-local units.
+     * {@code emission} receives each quad's block-light emission (0..15) before its vertices, from 26.1 only.
      */
     public static void tessellate(View view, BlockPos pos, BlockState state, CompatVertexConsumer out,
                                   IntConsumer emission) {
@@ -58,7 +46,7 @@ public final class BlockTessellation {
         //? if fabric && >=26.1 {
         /*var model = minecraft.getModelManager().getBlockStateModelSet().get(state);
         //? if >=26.4 {
-        /^var identity = new com.mojang.blaze3d.vertex.PoseStack().last();
+        /^var identity = new PoseStack().last();
         ^///?}
         BlockModelLighter.enableCaching();
         try {
@@ -78,7 +66,7 @@ public final class BlockTessellation {
         *///?} elif >=26.1 {
         var model = minecraft.getModelManager().getBlockStateModelSet().get(state);
         //? if >=26.4 {
-        /*var pose = new com.mojang.blaze3d.vertex.PoseStack();
+        /*var pose = new PoseStack();
         *///?}
         BlockModelLighter.enableCaching();
         try {
@@ -120,7 +108,7 @@ public final class BlockTessellation {
         /*var model = minecraft.getBlockRenderer().getBlockModel(state);
         ModelBlockRenderer.enableCaching();
         try {
-            // TODO: per-quad light emission below 1.21.11 (BakedQuad carries none; Forge bakes it into the lighter)
+            // TODO(render): quad light emission below 26.1 (BakedQuad carries none; Forge bakes it into the lighter)
             minecraft.getBlockRenderer().getModelRenderer().tesselateBlock(view, model, state, pos, new PoseStack(),
                     out, true, RandomSource.create(), state.getSeed(pos), OverlayTexture.NO_OVERLAY);
         } finally {

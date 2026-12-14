@@ -8,11 +8,8 @@ import net.minecraft.core.Direction;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The quads a block model part draws, as vanilla quads, whatever the part keeps them as. On Fabric a part may keep a
- * renderer mesh (a {@code MeshQuadCollection}, {@code MeshBakedGeometry} before 26.1, or its own {@code emitQuads})
- * whose {@code getQuads} lists are empty; such a part is emitted into a mesh and every quad converted, its sprite found
- * by the atlas's sprite finder. The converted quads keep position, UVs, sprite, tint index, shading and emission, but
- * not vertex colours or normals.
+ * A block model part's quads as vanilla quads. A Fabric part may keep a renderer mesh with empty {@code getQuads}
+ * lists; it is emitted and converted, losing vertex colours and normals.
  */
 final class PartQuads {
 
@@ -70,9 +67,9 @@ final class PartQuads {
         for (Direction cull : CULL_FACES) for (BakedQuad quad : part.getQuads(cull)) out.accept(cull, quad);
     }
 
+    // A part whose getQuads lists are all it draws: a plain model's, with no mesh behind it.
     //? if fabric {
-    /*// A part whose getQuads lists are all it draws: a plain model's, with no mesh behind it.
-    //? if >=26.1 {
+    /*//? if >=26.1 {
     private static boolean vanilla(net.minecraft.client.renderer.block.dispatch.BlockStateModelPart part) {
         return part instanceof net.minecraft.client.resources.model.SimpleModelWrapper simple
                 && !(simple.quads() instanceof net.fabricmc.fabric.api.client.renderer.v1.model.MeshQuadCollection);

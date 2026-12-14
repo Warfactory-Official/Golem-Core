@@ -2,6 +2,7 @@ package dev.golem.core.world;
 
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -75,12 +76,8 @@ public final class BlockSets {
         *///?}
     }
 
-    /**
-     * A vanilla glass-like block: transparent, full-brightness, skylight passing through, hidden faces against
-     * the same block. 1.21.1 and 26.1 have {@code TransparentBlock}; 1.20.1 has no such class and its
-     * {@code GlassBlock} carries the same visual shape, shade and skylight behavior.
-     */
-    public static net.minecraft.world.level.block.Block transparent(BlockBehaviour.Properties properties) {
+    /** A vanilla glass-like block ({@code TransparentBlock}; 1.20.1's {@code GlassBlock} behaves the same). */
+    public static Block transparent(BlockBehaviour.Properties properties) {
         //? if >=1.21.1 {
         return new net.minecraft.world.level.block.TransparentBlock(properties);
         //?} else {
@@ -88,7 +85,7 @@ public final class BlockSets {
         *///?}
     }
 
-    /** Properties copied from {@code block}, every setting included: {@code ofFullCopy} from 1.20.5, {@code copy} before. */
+    /** Properties copied from {@code block}, every setting included ({@code ofFullCopy}, or {@code copy} on 1.20.1). */
     public static BlockBehaviour.Properties copyOf(BlockBehaviour block) {
         //? if >=1.21.1 {
         return BlockBehaviour.Properties.ofFullCopy(block);

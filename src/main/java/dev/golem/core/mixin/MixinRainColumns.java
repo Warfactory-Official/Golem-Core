@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.systems.RenderPass;
+import dev.golem.core.Ids;
 import dev.golem.core.client.Precipitation;
 import java.util.Objects;
 import net.minecraft.client.Minecraft;
@@ -22,11 +23,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * 26.1's half of {@link Precipitation#onRainColumns}: vanilla's rain draw is split into runs of columns that share a
- * texture. Why a mixin: vanilla extracts every column into one list and draws it with one texture in one
- * {@code renderWeather} call, and neither loader has an event around that call; widening cannot split a draw. The rain
- * call is wrapped (the first {@code renderWeather} of {@code render}, snow is the second); nothing changes unless a
- * listener is registered.
+ * 26.1's half of {@link Precipitation#onRainColumns}: splits vanilla's rain draw into runs of columns sharing a texture.
+ * A mixin because vanilla draws all columns in one {@code renderWeather} call, no loader has an event around it, and
+ * widening cannot split a draw. The first {@code renderWeather} of {@code render} is rain, the second snow.
  */
 @Mixin(WeatherEffectRenderer.class)
 public abstract class MixinRainColumns {
@@ -91,7 +90,7 @@ public abstract class MixinRainColumns {
                                       //?}
                                       Operation<Void> original, String texture, int start, int count) {
         original.call(renderer, pass, texture == null ? ordinary : Minecraft.getInstance().getTextureManager()
-                .getTexture(dev.golem.core.Ids.parse(texture)), start, count);
+                .getTexture(Ids.parse(texture)), start, count);
     }
 }
 //?} else {

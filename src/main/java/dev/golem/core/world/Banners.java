@@ -7,7 +7,7 @@ import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The pattern layers and base colour of a banner or shield stack. 1.20.5 moved them into data components
+ * The pattern layers and base colour of a shield stack. 1.20.5 moved them into data components
  * ({@code BANNER_PATTERNS}, {@code BASE_COLOR}); 1.20.1 keeps them in the {@code BlockEntityTag} compound.
  */
 public final class Banners {
@@ -47,7 +47,8 @@ public final class Banners {
         //? if >=1.20.5 {
         return stack.get(net.minecraft.core.component.DataComponents.BASE_COLOR);
         //?} else {
-        /*return net.minecraft.world.item.ShieldItem.getColor(stack);
+        /*var tag = net.minecraft.world.item.BlockItem.getBlockEntityData(stack);
+        return tag == null || !tag.contains("Base") ? null : DyeColor.byId(tag.getInt("Base"));
         *///?}
     }
 }

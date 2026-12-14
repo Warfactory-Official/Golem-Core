@@ -1,9 +1,15 @@
 package dev.golem.core.world;
 
 import dev.golem.core.hook.Hook;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 
 /** Fire simulation rules whose vanilla entry point changed across eras. */
 public final class Fires {
@@ -23,9 +29,7 @@ public final class Fires {
      * Whether fire can catch on {@code state} from {@code face}: the loader's flammability registry, which
      * is what vanilla fire itself consults (Forge-like loaders extend the state, Fabric keeps a registry).
      */
-    public static boolean isFlammable(net.minecraft.world.level.BlockGetter level, BlockPos pos,
-                                      net.minecraft.world.level.block.state.BlockState state,
-                                      net.minecraft.core.Direction face) {
+    public static boolean isFlammable(BlockGetter level, BlockPos pos, BlockState state, Direction face) {
         //? if forgelike {
         return state.isFlammable(level, pos, face);
         //?} elif >=26.1 {
@@ -53,9 +57,7 @@ public final class Fires {
     }
 
     /** The chance fire spreads onto {@code state} from {@code face} (vanilla's ignite odds), from the same registry. */
-    public static int igniteOdds(net.minecraft.world.level.BlockGetter level, BlockPos pos,
-                                 net.minecraft.world.level.block.state.BlockState state,
-                                 net.minecraft.core.Direction face) {
+    public static int igniteOdds(BlockGetter level, BlockPos pos, BlockState state, Direction face) {
         //? if neoforge && >=26.4 {
         /*return state.getIgniteOdds(level, pos, face);
         *///?} elif forgelike {
@@ -70,9 +72,7 @@ public final class Fires {
     }
 
     /** The chance fire consumes {@code state} from {@code face} (vanilla's burn odds), from the same registry. */
-    public static int burnOdds(net.minecraft.world.level.BlockGetter level, BlockPos pos,
-                               net.minecraft.world.level.block.state.BlockState state,
-                               net.minecraft.core.Direction face) {
+    public static int burnOdds(BlockGetter level, BlockPos pos, BlockState state, Direction face) {
         //? if neoforge && >=26.4 {
         /*return state.getBurnOdds(level, pos, face);
         *///?} elif forgelike {
@@ -86,7 +86,7 @@ public final class Fires {
         *///?}
     }
 
-    private static final java.util.Map<net.minecraft.world.level.block.Block, int[]> STATED = new java.util.IdentityHashMap<>();
+    private static final Map<Block, int[]> STATED = new IdentityHashMap<>();
 
     /**
      * States a block's fire odds, vanilla's {@code FireBlock.setFlammable(block, igniteOdds, burnOdds)}:
@@ -95,7 +95,7 @@ public final class Fires {
      * {@link CompatBlock}'s fire hooks, so there it takes effect for {@code CompatBlock} subclasses only.
      * Safe to call from a block constructor.
      */
-    public static void setFlammable(net.minecraft.world.level.block.Block block, int encouragement, int flammability) {
+    public static void setFlammable(Block block, int encouragement, int flammability) {
         synchronized (STATED) {
             STATED.put(block, new int[] {encouragement, flammability});
         }
@@ -105,7 +105,7 @@ public final class Fires {
     }
 
     /** The encouragement stated through {@link #setFlammable}, or -1 when none was. */
-    public static int statedEncouragement(net.minecraft.world.level.block.Block block) {
+    public static int statedEncouragement(Block block) {
         synchronized (STATED) {
             int[] values = STATED.get(block);
             return values == null ? -1 : values[0];
@@ -113,7 +113,7 @@ public final class Fires {
     }
 
     /** The flammability stated through {@link #setFlammable}, or -1 when none was. */
-    public static int statedFlammability(net.minecraft.world.level.block.Block block) {
+    public static int statedFlammability(Block block) {
         synchronized (STATED) {
             int[] values = STATED.get(block);
             return values == null ? -1 : values[1];

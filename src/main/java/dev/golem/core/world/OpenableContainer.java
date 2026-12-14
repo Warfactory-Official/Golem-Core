@@ -10,10 +10,8 @@ import net.minecraft.world.entity.LivingEntity;
  */
 public interface OpenableContainer extends Container {
 
-    /** A viewer opened the container. */
     default void onOpened(LivingEntity viewer) {}
 
-    /** A viewer closed the container. */
     default void onClosed(LivingEntity viewer) {}
 
     //? if >=1.21.11 {

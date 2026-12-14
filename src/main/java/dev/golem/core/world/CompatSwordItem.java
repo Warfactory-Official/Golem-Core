@@ -202,11 +202,7 @@ public class CompatSwordItem extends
                                 net.minecraft.world.item.component.TooltipDisplay display,
                                 java.util.function.Consumer<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltip, flag);
-        appendCompatHoverText(stack, CompatTooltipContext.INSTANCE, new java.util.AbstractList<>() {
-            @Override public Component get(int index) { throw new UnsupportedOperationException(); }
-            @Override public int size() { return 0; }
-            @Override public void add(int index, Component component) { tooltip.accept(component); }
-        }, flag);
+        appendCompatHoverText(stack, CompatTooltipContext.INSTANCE, CompatTooltipContext.sink(tooltip), flag);
     }
 
     @Override

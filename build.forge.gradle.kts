@@ -129,7 +129,7 @@ tasks.processResources {
         "creative_echo_mixins" to "",
         "frame_start_mixins" to "",
         "offscreen_gui_mixins" to "",
-        // Equipment and client-load seams: 26.1 hooks EntityEquipment and the accept-player-load packet; older nodes hook Player.setItemSlot.
+        // Equipment seam: Player.setItemSlot.
         "event_mixins" to ", \"MixinEquipmentPlayerSlot\"",
         "world_effect_mixins" to "",
         // Dev-only, listed in the harness mixin config that releaseJar strips.
@@ -285,12 +285,8 @@ apply(from = rootProject.file("gradle/mod/maven.gradle.kts"))
 // The uploaded copy of this node's jar, without the test harness.
 apply(from = rootProject.file("gradle/release-jar.gradle.kts"))
 
-// Identical inputs give byte-identical archives (no entry timestamps, a fixed entry order), so a node rebuilt from
-// unchanged sources, from this checkout or any composite that includes it, leaves its jars as they were.
-tasks.withType<AbstractArchiveTask>().configureEach {
-    isPreserveFileTimestamps = false
-    isReproducibleFileOrder = true
-}
+// Byte-identical archives from identical inputs (no entry timestamps, a fixed entry order).
+apply(from = rootProject.file("gradle/reproducible-archives.gradle.kts"))
 
 apply(from = rootProject.file("gradle/mod/mixin-validation.gradle.kts"))
 

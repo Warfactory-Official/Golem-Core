@@ -60,9 +60,8 @@ public final class Tools {
 
     /**
      * Whether a stack's tool digs blocks of the {@code mineable} tag: a pickaxe for {@code mineable_with_pickaxe},
-     * and so on. 1.20.5 and later read the tool component's rules; 1.20.1 has no component and no accessor for the
-     * tag a {@code DiggerItem} was built with, so vanilla tools answer by class and {@link CompatToolItem} by its
-     * own tags.
+     * and so on. 1.20.5 and later read the tool component's rules; 1.20.1 reads the tag a {@code DiggerItem} was
+     * built with (the tag 1.20.5 turns into the rule) and {@link CompatToolItem}'s own tags.
      */
     public static boolean digs(ItemStack stack, TagKey<Block> mineable) {
         //? if >=1.20.5 {
@@ -75,11 +74,7 @@ public final class Tools {
         //?} else {
         /*Item item = stack.getItem();
         if (item instanceof CompatToolItem tool) return tool.mineable.contains(mineable);
-        if (mineable == BlockTags.MINEABLE_WITH_PICKAXE) return item instanceof net.minecraft.world.item.PickaxeItem;
-        if (mineable == BlockTags.MINEABLE_WITH_AXE) return item instanceof net.minecraft.world.item.AxeItem;
-        if (mineable == BlockTags.MINEABLE_WITH_SHOVEL) return item instanceof net.minecraft.world.item.ShovelItem;
-        if (mineable == BlockTags.MINEABLE_WITH_HOE) return item instanceof net.minecraft.world.item.HoeItem;
-        return false;
+        return item instanceof net.minecraft.world.item.DiggerItem digger && digger.blocks == mineable;
         *///?}
     }
 

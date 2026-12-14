@@ -15,21 +15,19 @@ import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A grouped mesh model's JSON, read the same way by both model eras: the schema of ntm-next's {@code hbm:obj} models.
- *
- * <p>A model states either one mesh worn by texture slots ({@code model} and {@code skins}) or a list of
- * {@code groups}, each a set of parts of a mesh under one slot and an optional matrix, beside optional {@code boxes}.
- * The single form is read as the group form it stands for, so the bakers know one shape.
+ * A grouped mesh model's JSON, read the same way by both model eras. A model states either one mesh worn by texture
+ * slots ({@code model} and {@code skins}) or a list of {@code groups}, each parts of a mesh under one slot, beside
+ * optional {@code boxes}. The single form is read as the group form it stands for, so the bakers know one shape.
  */
 final class GroupedModelJson {
     static final int WHITE = 0xFFFFFFFF;
 
     private static final Set<String> KNOWN_KEYS = Set.of("golem:loader", "loader", "fabric:type", "model", "skins",
-            "hidden", "offset_x", "offset_y", "offset_z", "overlay", "overlay_tint", "translucent", "emissive", "tiled",
+            "offset_x", "offset_y", "offset_z", "overlay", "overlay_tint", "translucent", "emissive", "tiled",
             "blackout", "double_sided", "groups", "boxes", "parent", "textures", "display", "ambientocclusion",
             "gui_light", "render_type", "smooth", "uv_scale", "shade");
     /** Keys only the grouped loader reads, kept out of the vanilla model the rest of the JSON is read as. */
-    static final List<String> OWN_KEYS = List.of("fabric:type", "loader", "golem:loader", "model", "skins", "hidden",
+    static final List<String> OWN_KEYS = List.of("fabric:type", "loader", "golem:loader", "model", "skins",
             "offset_x", "offset_y", "offset_z", "overlay", "overlay_tint", "translucent", "emissive", "tiled", "blackout",
             "double_sided", "groups", "boxes", "smooth", "uv_scale", "shade");
     /** Keys of the single form, which each group of the group form states for itself. */
@@ -40,43 +38,25 @@ final class GroupedModelJson {
     private GroupedModelJson() {}
 
     /**
-     * Parts of one mesh baked under one texture slot.
-     *
-     * @param model  the mesh
-     * @param matrix applied to the mesh's own coordinates, before the model's offset; null for none
-     * @param smooth the mesh's own vertex normals, or each face's last normal throughout (1.7's flat shading)
-     * @param color  the ARGB the vertices are multiplied by
+     * Parts of one mesh baked under one texture slot. {@code matrix} applies to the mesh's own coordinates, before the
+     * model's offset; {@code smooth} false gives each face its last normal throughout (1.7's flat shading).
      */
     record Group(String model, List<String> parts, String slot, @Nullable Matrix4f matrix, boolean smooth, int color) {}
 
-    /**
-     * An axis-aligned box in model pixels ({@code 0..16}), each drawn face under its own slot.
-     *
-     * @param uvs a face's {@code u0, v0, u1, v1} in pixels; a face absent here takes vanilla's default for its box
-     */
+    /** An axis-aligned box in model pixels, each face under its own slot; a face without {@code uvs} takes vanilla's. */
     record Box(float[] from, float[] to, Map<Direction, String> faces, Map<Direction, float[]> uvs, int color) {}
 
-    /**
-     * What a model asks of its parts beyond their groups, each part named one a group draws.
-     *
-     * @param doubleSided {@code double_sided}: parts baked a second time, wound the other way
-     * @param tiled       {@code tiled}: parts whose faces repeat their sprite, cut along its grid
-     * @param blackout    {@code blackout}: parts drawn opaque black whatever their sprite
-     * @param emissive    {@code emissive}: parts drawn at full brightness
-     * @param translucent {@code translucent}: the other parts blend on the translucent layer
-     * @param shade       {@code shade}: whether faces are shaded by their direction
-     */
+    /** Per-part keys, each naming parts a group draws; {@code tiled} parts repeat their sprite, cut along its grid. */
     record Options(Set<String> doubleSided, Set<String> tiled, Set<String> blackout, Set<String> emissive,
                    boolean translucent, boolean shade) {}
 
-    /**
-     * @param overlay     the slot of a second, coincident pass over every face (the single form's {@code overlay}),
-     *                    or null
-     * @param overlayTint the tint index that pass draws with
-     * @param uvScales    a slot's {@code u, v} scale: the share of its sprite the art occupies
-     */
+    /** {@code overlay}: the slot of a second pass over every face; a UV scale: the share of its sprite the art fills. */
     record Spec(List<Group> groups, List<Box> boxes, Options options, @Nullable String overlay, int overlayTint,
-                Map<String, float[]> uvScales) {}
+                Map<String, float[]> uvScales) {
+        float[] uvScale(String slot) {
+            return uvScales.getOrDefault(slot, new float[]{1F, 1F});
+        }
+    }
 
     static Spec read(JsonObject json) {
         List<String> unknown = json.keySet().stream().filter(key -> !KNOWN_KEYS.contains(key)).sorted().toList();

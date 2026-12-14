@@ -4,6 +4,9 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
+import java.util.Map;
+import java.util.Set;
+
 /**
  * Defaulted reads straight off a {@code CompoundTag}.
  *
@@ -112,7 +115,7 @@ public final class Tags {
         *///?}
     }
 
-    public static java.util.Set<String> keys(CompoundTag tag) {
+    public static Set<String> keys(CompoundTag tag) {
         //? if >=1.21.11 {
         return tag.keySet();
         //?} else {
@@ -171,112 +174,14 @@ public final class Tags {
         }
     }
 
-    /** Every entry of a compound; 1.21.11 {@code entrySet()}, below it a copy of the key set's entries. */
-    public static java.util.Set<java.util.Map.Entry<String, net.minecraft.nbt.Tag>> entries(CompoundTag tag) {
+    /** Every entry of a compound; below 1.21.11 a copy of the key set's entries. */
+    public static Set<Map.Entry<String, Tag>> entries(CompoundTag tag) {
         //? if >=1.21.11 {
         return tag.entrySet();
         //?} else {
-        /*var entries = new java.util.LinkedHashMap<String, net.minecraft.nbt.Tag>();
+        /*var entries = new java.util.LinkedHashMap<String, Tag>();
         for (var key : tag.getAllKeys()) entries.put(key, tag.get(key));
         return entries.entrySet();
-        *///?}
-    }
-
-    // Strictly typed reads, 26.1's contract on every node: a missing or wrongly typed element is empty.
-    // value(..) is the scalar's primitive: 1.21.11 value(), below it getAsX().
-
-    public static java.util.Optional<String> string(CompoundTag tag, String name) {
-        return tag.get(name) instanceof net.minecraft.nbt.StringTag value ? java.util.Optional.of(value(value)) : java.util.Optional.empty();
-    }
-
-    public static java.util.Optional<Integer> integer(CompoundTag tag, String name) {
-        return tag.get(name) instanceof net.minecraft.nbt.IntTag value ? java.util.Optional.of(value(value)) : java.util.Optional.empty();
-    }
-
-    public static java.util.Optional<Long> longValue(CompoundTag tag, String name) {
-        return tag.get(name) instanceof net.minecraft.nbt.LongTag value ? java.util.Optional.of(value(value)) : java.util.Optional.empty();
-    }
-
-    public static java.util.Optional<Float> floatValue(CompoundTag tag, String name) {
-        return tag.get(name) instanceof net.minecraft.nbt.FloatTag value ? java.util.Optional.of(value(value)) : java.util.Optional.empty();
-    }
-
-    public static java.util.Optional<Boolean> bool(CompoundTag tag, String name) {
-        return tag.get(name) instanceof net.minecraft.nbt.ByteTag value ? java.util.Optional.of(value(value) != 0) : java.util.Optional.empty();
-    }
-
-    public static java.util.Optional<byte[]> bytes(CompoundTag tag, String name) {
-        return tag.get(name) instanceof net.minecraft.nbt.ByteArrayTag value ? java.util.Optional.of(value.getAsByteArray()) : java.util.Optional.empty();
-    }
-
-    public static java.util.Optional<CompoundTag> compound(CompoundTag tag, String name) {
-        return tag.get(name) instanceof CompoundTag value ? java.util.Optional.of(value) : java.util.Optional.empty();
-    }
-
-    public static java.util.Optional<net.minecraft.nbt.ListTag> list(CompoundTag tag, String name) {
-        return tag.get(name) instanceof net.minecraft.nbt.ListTag value ? java.util.Optional.of(value) : java.util.Optional.empty();
-    }
-
-    public static java.util.Optional<String> string(net.minecraft.nbt.ListTag list, int index) {
-        return index >= 0 && index < list.size() && list.get(index) instanceof net.minecraft.nbt.StringTag value
-                ? java.util.Optional.of(value(value)) : java.util.Optional.empty();
-    }
-
-    public static java.util.Optional<Float> floatValue(net.minecraft.nbt.ListTag list, int index) {
-        return index >= 0 && index < list.size() && list.get(index) instanceof net.minecraft.nbt.FloatTag value
-                ? java.util.Optional.of(value(value)) : java.util.Optional.empty();
-    }
-
-    public static java.util.Optional<CompoundTag> compound(net.minecraft.nbt.ListTag list, int index) {
-        return index >= 0 && index < list.size() && list.get(index) instanceof CompoundTag value
-                ? java.util.Optional.of(value) : java.util.Optional.empty();
-    }
-
-    public static String value(net.minecraft.nbt.StringTag tag) {
-        //? if >=1.21.11 {
-        return tag.value();
-        //?} else {
-        /*return tag.getAsString();
-        *///?}
-    }
-
-    public static int value(net.minecraft.nbt.IntTag tag) {
-        //? if >=1.21.11 {
-        return tag.value();
-        //?} else {
-        /*return tag.getAsInt();
-        *///?}
-    }
-
-    public static long value(net.minecraft.nbt.LongTag tag) {
-        //? if >=1.21.11 {
-        return tag.value();
-        //?} else {
-        /*return tag.getAsLong();
-        *///?}
-    }
-
-    public static float value(net.minecraft.nbt.FloatTag tag) {
-        //? if >=1.21.11 {
-        return tag.value();
-        //?} else {
-        /*return tag.getAsFloat();
-        *///?}
-    }
-
-    public static double value(net.minecraft.nbt.DoubleTag tag) {
-        //? if >=1.21.11 {
-        return tag.value();
-        //?} else {
-        /*return tag.getAsDouble();
-        *///?}
-    }
-
-    public static byte value(net.minecraft.nbt.ByteTag tag) {
-        //? if >=1.21.11 {
-        return tag.value();
-        //?} else {
-        /*return tag.getAsByte();
         *///?}
     }
 }

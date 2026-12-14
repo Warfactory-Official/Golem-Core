@@ -1,6 +1,8 @@
 package dev.golem.core.world;
 
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 
 /** Server simulation state whose accessor changed across the supported range. */
 public final class Simulation {
@@ -20,7 +22,7 @@ public final class Simulation {
     }
 
     /** Whether tick-rate control has frozen the level. Always false below 1.20.5. */
-    public static boolean frozen(net.minecraft.world.level.Level level) {
+    public static boolean frozen(Level level) {
         //? if >=1.20.5 {
         return level.tickRateManager().isFrozen();
         //?} else {
@@ -29,7 +31,7 @@ public final class Simulation {
     }
 
     /** Whether tick-rate control freezes this entity. Always false below 1.20.5. */
-    public static boolean entityFrozen(net.minecraft.world.level.Level level, net.minecraft.world.entity.Entity entity) {
+    public static boolean entityFrozen(Level level, Entity entity) {
         //? if >=1.20.5 {
         return level.tickRateManager().isEntityFrozen(entity);
         //?} else {

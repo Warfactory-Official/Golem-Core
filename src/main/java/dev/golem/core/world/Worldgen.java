@@ -4,10 +4,10 @@ import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.NoiseRouter;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 
-/** World generation accessors that were renamed or added between 1.20.1 and 26.1. */
-public final class WorldgenCompat {
+/** World generation accessors whose names differ between versions. */
+public final class Worldgen {
 
-    private WorldgenCompat() {}
+    private Worldgen() {}
 
     /**
      * The router's preliminary surface level; below 1.21.2 it is {@code initialDensityWithoutJaggedness}, from 26.3

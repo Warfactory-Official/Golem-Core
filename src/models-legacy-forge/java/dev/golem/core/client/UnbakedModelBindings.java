@@ -49,12 +49,16 @@ final class UnbakedModelBindings {
                                Function<Material, TextureAtlasSprite> sprites, ModelState state, ItemOverrides overrides,
                                ResourceLocation location) {
             if (model instanceof GroupedModel groups) {
-                // A translucent grouped model is one whose render type is translucent.
-                var hint = groups.spec().options().translucent() ? Ids.parse("minecraft:translucent") : context.getRenderTypeHint();
+                var spec = groups.spec();
+                var hint = spec.options().translucent() ? Ids.parse("minecraft:translucent") : context.getRenderTypeHint();
+                // An overlay's transparent texels need cutout unless the model states its own render type.
+                if (hint == null && spec.overlay() != null) hint = Ids.parse("minecraft:cutout");
                 var renderTypes = hint == null ? RenderTypeGroup.EMPTY : context.getRenderType(hint);
                 var builder = IModelBuilder.of(context.useAmbientOcclusion(), context.useBlockLight(), context.isGui3d(),
                         context.getTransforms(), overrides, sprites.apply(context.getMaterial("particle")), renderTypes);
-                for (var quad : GroupedBaker.bake(groups, state, slot -> sprites.apply(context.getMaterial(slot)))) {
+                var quads = GroupedBaker.bake(groups, context.getModelName(), state,
+                        slot -> sprites.apply(context.getMaterial(slot)));
+                for (var quad : quads) {
                     builder.addUnculledFace(quad);
                 }
                 return builder.build();

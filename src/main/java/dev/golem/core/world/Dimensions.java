@@ -10,9 +10,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
+//? if <26.3 {
+import net.minecraft.util.KeyDispatchDataCodec;
+//?}
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.levelgen.DensityFunction;
 
 /**
  * A mod's dimensions. The dimension, its type and its biomes are authored JSON in the 26.1 shape
@@ -89,12 +93,12 @@ public final class Dimensions {
     }
 
     /**
-     * Registers {@code codec} as the density function type {@code <namespace>:<name>} (the {@code "type"} of a density
-     * function in JSON): a {@code MapCodec} from 1.20.5, the {@link #legacyCodec} instance below.
+     * Registers {@code codec} as the density function type {@code <namespace>:<name>} (the {@code "type"} in JSON). The
+     * function's {@code codec()} must return {@link #densityFunctionCodec} of the same codec.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static RegistryObject<?> densityFunctionType(String namespace, String name,
-            Supplier<? extends MapCodec<? extends net.minecraft.world.level.levelgen.DensityFunction>> codec) {
+            Supplier<? extends MapCodec<? extends DensityFunction>> codec) {
         DeferredRegister register;
         synchronized (DENSITY_FUNCTIONS) {
             register = DENSITY_FUNCTIONS.computeIfAbsent(namespace,
@@ -106,6 +110,21 @@ public final class Dimensions {
         /*return register.register(name, (Supplier) () -> legacyCodec(codec.get()));
         *///?}
     }
+
+    /** What a density function's {@code codec()} returns for {@code codec}: the instance {@link #densityFunctionType} registers. */
+    //? if >=26.3 {
+    /*public static <T extends DensityFunction> MapCodec<T> densityFunctionCodec(MapCodec<T> codec) {
+        return codec;
+    }
+    *///?} else {
+    public static <T extends DensityFunction> KeyDispatchDataCodec<T> densityFunctionCodec(MapCodec<T> codec) {
+        //? if >=1.20.5 {
+        return KeyDispatchDataCodec.of(codec);
+        //?} else {
+        /*return KeyDispatchDataCodec.of(legacyCodec(codec));
+        *///?}
+    }
+    //?}
 
     /**
      * Declares {@code <namespace>:<path>} as a mod dimension: a world that has it is not "experimental" (no confirmation

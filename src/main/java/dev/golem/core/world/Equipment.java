@@ -4,11 +4,10 @@ import dev.golem.core.hook.Hook;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Notification for a stack being written over another in an inventory or equipment slot, on every loader and version.
- *
- * <p>26.1 moved equipment into {@code EntityEquipment}, which {@code Inventory} writes through; before 26.1 the
- * inventory's lists are written directly and only {@code Inventory.setItem} and {@code Player.setItemSlot} cover a
- * player. Mobs' and armor stands' slots are only reported from 26.1.
+ * Notification for a stack being written over another through a slot setter: {@code Inventory.setItem} (plus
+ * {@code setSelectedItem} from 1.21.11) and the {@code setItemSlot} of players, mobs and armor stands (through
+ * {@code EntityEquipment.set} from 1.21.11). Inventory's own pickup, removal, pick-block and {@code dropAll} paths
+ * write its lists directly and are not reported, nor are in-place count changes.
  */
 public final class Equipment {
 
@@ -18,8 +17,7 @@ public final class Equipment {
         void replaced(ItemStack previous, ItemStack replacement);
     }
 
-    /** Every listener, in phase order; register through {@link #onReplace} or directly, with a phase. */
-    public static final Hook<Replacement> REPLACED = Hook.notifying();
+    private static final Hook<Replacement> REPLACED = Hook.notifying();
 
     private Equipment() {}
 
@@ -30,6 +28,6 @@ public final class Equipment {
 
     /** Called from the slot writers' heads. */
     public static void replaced(ItemStack previous, ItemStack replacement) {
-        for (var handler : REPLACED) handler.replaced(previous, replacement);
+        for (var handler : REPLACED.listeners()) handler.replaced(previous, replacement);
     }
 }

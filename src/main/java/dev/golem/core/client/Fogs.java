@@ -31,11 +31,8 @@ import net.minecraft.world.phys.Vec3;
  * {@code minecraft:shaders/include/fog.glsl} risks clashing with other mods and shader packs). A legacy exponential fog
  * ({@code GL_EXP}) is approximated by its caller with a linear fog ending where the exponential one is 95 % opaque
  * ({@code ln 20 / density}).
- *
- * <p>{@link Modifier#ranges} scales the distances vanilla chose instead of replacing them. On 26.1 they are the
- * {@code FogData} fields; below 26.1 the terrain pass's near and far are the nearer of the environmental and render
- * distance pair, the sky pass's far is {@link FogRanges#skyEnd}, and {@link FogRanges#cloudEnd} has no counterpart
- * (clouds use the terrain fog).
+ * <p>{@link Modifier#ranges} scales vanilla's distances instead. Below 26.1 the terrain pass takes the nearer of each
+ * environmental and render pair, and {@link FogRanges#cloudEnd} is unused (clouds use the terrain fog).
  */
 public final class Fogs {
 
@@ -63,10 +60,7 @@ public final class Fogs {
 
     }
 
-    /**
-     * Every modifier, in phase order: each one sees the colour and distances the modifiers before it left. Register
-     * through {@link #addModifier}; order a phase against another mod's with {@code MODIFIERS.addPhaseOrdering}.
-     */
+    /** In phase order: each modifier sees the colour and distances the ones before it left. */
     public static final Hook<Modifier> MODIFIERS = Hook.notifying();
     private static boolean hooked;
 
@@ -74,7 +68,6 @@ public final class Fogs {
         addModifier(Hook.DEFAULT_PHASE, modifier);
     }
 
-    /** A modifier in {@code phase}, so that it runs before or after another mod's ({@link #MODIFIERS}). */
     public static synchronized void addModifier(String phase, Modifier modifier) {
         MODIFIERS.register(phase, modifier);
         if (hooked) return;
@@ -95,12 +88,12 @@ public final class Fogs {
                     //? if >=1.21.11 {
                     applyDistances(event.getFogData(), camera, event.getFogData().renderDistanceEnd);
                     //?} else {
-                    /*float[] out = legacy(camera, event.getMode() == FogRenderer.FogMode.FOG_TERRAIN,
+                    /*LegacyFog out = legacy(camera, event.getMode() == FogRenderer.FogMode.FOG_TERRAIN,
                             event.getNearPlaneDistance(), event.getFarPlaneDistance());
                     if (out == null) return;
-                    event.setNearPlaneDistance(out[0]);
-                    event.setFarPlaneDistance(out[1]);
-                    if (out[2] != 0.0F) event.setFogShape(com.mojang.blaze3d.shaders.FogShape.SPHERE);
+                    event.setNearPlaneDistance(out.near());
+                    event.setFarPlaneDistance(out.far());
+                    if (out.sphere()) event.setFogShape(com.mojang.blaze3d.shaders.FogShape.SPHERE);
                     event.setCanceled(true);
                     *///?}
                 });
@@ -116,13 +109,13 @@ public final class Fogs {
                 });
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOW,
                 (net.minecraftforge.client.event.ViewportEvent.RenderFog event) -> {
-                    float[] out = legacy(net.minecraft.client.Minecraft.getInstance().getCameraEntity(),
+                    LegacyFog out = legacy(net.minecraft.client.Minecraft.getInstance().getCameraEntity(),
                             event.getMode() == FogRenderer.FogMode.FOG_TERRAIN,
                             event.getNearPlaneDistance(), event.getFarPlaneDistance());
                     if (out == null) return;
-                    event.setNearPlaneDistance(out[0]);
-                    event.setFarPlaneDistance(out[1]);
-                    if (out[2] != 0.0F) event.setFogShape(com.mojang.blaze3d.shaders.FogShape.SPHERE);
+                    event.setNearPlaneDistance(out.near());
+                    event.setFarPlaneDistance(out.far());
+                    if (out.sphere()) event.setFogShape(com.mojang.blaze3d.shaders.FogShape.SPHERE);
                     event.setCanceled(true);
                 });
         *///?}
@@ -138,16 +131,15 @@ public final class Fogs {
         return terrain ? Math.max(renderDistanceBlocks(), 32.0F) : renderDistanceBlocks();
     }
 
-    /**
-     * Below 26.1: the near and far of one fog pass after the active modifiers' {@link Modifier#ranges} and
-     * {@link Modifier#far}, as {@code {near, far, 1 when the shape must be a sphere}}; null when nothing changes.
-     */
-    public static float[] legacy(Entity camera, boolean terrain, float near, float far) {
+    public record LegacyFog(float near, float far, boolean sphere) {}
+
+    /** Below 26.1: one fog pass's near and far after the active modifiers; null when nothing changes. */
+    public static LegacyFog legacy(Entity camera, boolean terrain, float near, float far) {
         return legacy(camera, terrain, near, far, legacyFogDistance(terrain));
     }
 
     /** As {@link #legacy(Entity, boolean, float, float)} with the render distance the caller's vanilla pass used. */
-    public static float[] legacy(Entity camera, boolean terrain, float near, float far, float renderDistanceBlocks) {
+    public static LegacyFog legacy(Entity camera, boolean terrain, float near, float far, float renderDistanceBlocks) {
         if (!active(camera)) return null;
         FogRanges out = ranges(camera, new FogRanges(near, far, near, far, far, far));
         float outNear = terrain ? Math.min(out.envStart, out.renderStart) : near;
@@ -159,7 +151,7 @@ public final class Fogs {
             outFar = cap;
         }
         if (!sphere && outNear == near && outFar == far) return null;
-        return new float[] {outNear, outFar, sphere ? 1.0F : 0.0F};
+        return new LegacyFog(outNear, outFar, sphere);
     }
 
     //? if >=1.21.11 {
@@ -234,7 +226,6 @@ public final class Fogs {
         return out;
     }
 
-    /** The ranges after every active modifier, in phase order. */
     public static FogRanges ranges(Entity camera, FogRanges ranges) {
         if (MODIFIERS.isEmpty() || camera == null) return ranges;
         for (Modifier modifier : MODIFIERS) if (modifier.active(camera)) ranges = modifier.ranges(camera, ranges);

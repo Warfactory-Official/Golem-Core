@@ -304,9 +304,8 @@ public class FluidBlock extends LiquidBlock {
     }
 
     /**
-     * 1.7 {@code getDensity}: a fluid block's density; anything else counts as infinitely displaceable. A fluid that
-     * settles through vanilla or foreign liquids overrides this with their densities, which turns displacing them into
-     * swapping places.
+     * 1.7 {@code getDensity}: a fluid block's density, anything else infinitely displaceable. Override with other
+     * liquids' densities to swap places with them instead of displacing them.
      */
     protected int densityAt(BlockGetter level, BlockPos pos) {
         return level.getBlockState(pos).getBlock() instanceof FluidBlock other ? other.density : Integer.MAX_VALUE;

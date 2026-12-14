@@ -181,9 +181,8 @@ final class FabricTransferFluids {
         return FluidStaging.perOwner(JOURNALS, face, journal -> journal.staging.tanks(), Journal::new);
     }
 
-    // TODO: insert/extract here and in ItemStorage ignore the variant's components (NBT before 1.20.5) and report
-    // FluidVariant.of(fluid), so a component-carrying fluid loses its data across native transfer (FluidMachine,
-    // FluidContainer and FluidView carry a bare Fluid).
+    // TODO(fluid): insert/extract here and in ItemStorage ignore the variant's components, NBT before 1.20.5
+    // (FluidMachine carries a bare Fluid), so a component-carrying fluid loses its data across native transfer.
     private static final class BlockStorage implements Storage<FluidVariant> {
 
         private final FluidMachine face;

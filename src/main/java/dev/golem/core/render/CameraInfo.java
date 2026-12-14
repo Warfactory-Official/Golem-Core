@@ -1,7 +1,10 @@
 package dev.golem.core.render;
 
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 
 /**
@@ -32,10 +35,10 @@ public final class CameraInfo {
         var state = Minecraft.getInstance().gameRenderer.getGameRenderState().levelRenderState.cameraRenderState;
         return new CameraInfo(state.pos, state.yRot, state.orientation);
         //?} elif >=1.21.11 {
-        /*net.minecraft.client.Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        /*Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
         return new CameraInfo(camera.position(), camera.yRot(), camera.rotation());
         *///?} else {
-        /*net.minecraft.client.Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        /*Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
         return new CameraInfo(camera.getPosition(), camera.getYRot(), camera.rotation());
         *///?}
     }
@@ -51,8 +54,8 @@ public final class CameraInfo {
     }
     //?}
 
-    /** The camera's entity ({@code entity()} on 26.1, {@code getEntity()} before). */
-    public static net.minecraft.world.entity.Entity entity(net.minecraft.client.Camera camera) {
+    /** The camera's entity ({@code entity()} from 1.21.11, {@code getEntity()} before). */
+    public static Entity entity(Camera camera) {
         //? if >=1.21.11 {
         return camera.entity();
         //?} else {
@@ -60,8 +63,8 @@ public final class CameraInfo {
         *///?}
     }
 
-    /** The camera's world position ({@code position()} on 26.1, {@code getPosition()} before). */
-    public static Vec3 position(net.minecraft.client.Camera camera) {
+    /** The camera's world position ({@code position()} from 1.21.11, {@code getPosition()} before). */
+    public static Vec3 position(Camera camera) {
         //? if >=1.21.11 {
         return camera.position();
         //?} else {
@@ -69,8 +72,8 @@ public final class CameraInfo {
         *///?}
     }
 
-    /** The camera's block position ({@code blockPosition()} on 26.1, {@code getBlockPosition()} before). */
-    public static net.minecraft.core.BlockPos blockPosition(net.minecraft.client.Camera camera) {
+    /** The camera's block position ({@code blockPosition()} from 1.21.11, {@code getBlockPosition()} before). */
+    public static BlockPos blockPosition(Camera camera) {
         //? if >=1.21.11 {
         return camera.blockPosition();
         //?} else {

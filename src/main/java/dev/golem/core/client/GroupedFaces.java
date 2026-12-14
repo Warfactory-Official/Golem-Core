@@ -9,6 +9,10 @@ import org.jspecify.annotations.Nullable;
 
 /** The face geometry both model eras bake a grouped model from, four corners of {@link Geometry}'s layout each. */
 final class GroupedFaces {
+    static final int BLACK = 0xFF000000;
+    static final int[] FRONT = {0, 1, 2, 3};
+    /** A {@code double_sided} part's second copy, wound the other way. */
+    static final int[] BACK = {2, 1, 0, 3};
     private static final int STRIDE = Geometry.FLOATS_PER_VERTEX;
     /** Vanilla's corner order per face ({@code FaceInfo}): whether each corner lies at the box's max x, y and z. */
     private static final boolean[][][] CORNERS = {
@@ -48,9 +52,8 @@ final class GroupedFaces {
     }
 
     /**
-     * One face of a box as vanilla bakes it ({@code FaceBakery}): its corners in vanilla's order, positions in blocks,
-     * texture coordinates from {@code uvs} ({@code u0, v0, u1, v1} in pixels; null for vanilla's default for the box)
-     * and the face's direction as the normal.
+     * One face of a box as vanilla's {@code FaceBakery} bakes it, positions in blocks; {@code uvs} is
+     * {@code u0, v0, u1, v1} in pixels, or null for vanilla's default for the box.
      */
     static float[] boxFace(float[] from, float[] to, Direction direction, float @Nullable [] uvs) {
         float[] uv = uvs != null ? uvs : defaultUv(from, to, direction);

@@ -4,13 +4,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * Tells the loader that what Golem's exposures ({@code FluidExposure}, {@link EnergyExposure}, {@link ItemExposure})
- * answer at a position changed, as when a machine forms, retires or moves its ports, so that holders of a cached
- * handler drop it and ask again. A handler that outlives the face it was made for only refuses.
- *
- * <p>NeoForge invalidates the position's capability caches. 1.20.1 Forge invalidates the capabilities Golem issued for
- * the block entity there, which tells every holder of one; another mod's capabilities and a position without a block
- * entity are left alone. Fabric looks a position up on every query, so there is nothing to invalidate.
+ * Call when what Golem's exposures answer at a position changed (a machine forms, retires or moves its ports), so
+ * cached handlers are dropped. Fabric caches nothing. On Forge only the capabilities Golem issued for the block entity
+ * there are invalidated, not another mod's.
  */
 public final class Capabilities {
 

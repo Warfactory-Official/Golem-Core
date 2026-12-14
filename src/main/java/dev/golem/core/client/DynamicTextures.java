@@ -1,12 +1,12 @@
 package dev.golem.core.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import dev.golem.core.render.TexturePixels;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import dev.golem.core.render.TexturePixels;
 //? if >=26.4 {
 /*import com.mojang.blaze3d.systems.RenderSystem;
 import dev.golem.core.render.TextureHandles;

@@ -1,7 +1,9 @@
 package dev.golem.core.fluid;
 
 //? if forge {
-/*import java.util.function.Predicate;
+/*import dev.golem.core.platform.ForgeCapabilityKeys;
+import dev.golem.core.platform.ForgeIssuedCapabilities;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -12,7 +14,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
-import dev.golem.core.platform.ForgeIssuedCapabilities;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
@@ -32,7 +33,7 @@ final class ForgeFluids {
     private ForgeFluids() {}
 
     static void exposeBlocks(FluidPorts ports, Predicate<Block> carriers) {
-        var key = dev.golem.core.platform.ForgeCapabilityKeys.next("fluid");
+        var key = ForgeCapabilityKeys.next("fluid");
         MinecraftForge.EVENT_BUS.addGenericListener(BlockEntity.class,
                 (AttachCapabilitiesEvent<BlockEntity> event) -> {
                     BlockEntity be = event.getObject();
@@ -42,7 +43,7 @@ final class ForgeFluids {
     }
 
     static void exposeItems(FluidContainer contract, Predicate<Item> carriers) {
-        var key = dev.golem.core.platform.ForgeCapabilityKeys.next("fluid_item");
+        var key = ForgeCapabilityKeys.next("fluid_item");
         MinecraftForge.EVENT_BUS.addGenericListener(ItemStack.class,
                 (AttachCapabilitiesEvent<ItemStack> event) -> {
                     ItemStack stack = event.getObject();
@@ -139,9 +140,8 @@ final class ForgeFluids {
         }
     }
 
-    // TODO: fill/drain here and in ItemHandler ignore the stack's tag and report new FluidStack(fluid, amount), so a
-    // tagged fluid loses its data across native transfer (FluidMachine, FluidContainer and FluidView carry a bare
-    // Fluid).
+    // TODO(fluid): fill/drain here and in ItemHandler ignore the stack's tag (FluidMachine carries a bare Fluid), so a
+    // tagged fluid loses its data across native transfer.
     private static final class BlockHandler implements IFluidHandler {
 
         private final FluidMachine face;

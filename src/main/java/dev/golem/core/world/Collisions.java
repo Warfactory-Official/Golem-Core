@@ -11,10 +11,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Lets mods add shapes to what {@code EntityGetter.getEntityCollisions} returns, the same on every version.
- *
- * <p>From 26.1 the method is mixed into where it is declared. Before 26.1 mixins cannot inject into an interface
- * default method, and no class overrides it, so the injection point is a copy of the default on {@code Level}.
+ * Lets mods add shapes to what {@code EntityGetter.getEntityCollisions} returns. On Forge 1.20.1 only {@code Level}
+ * queries are covered (the mixin there is a copy of the default on {@code Level}); elsewhere every getter is.
  */
 public final class Collisions {
 

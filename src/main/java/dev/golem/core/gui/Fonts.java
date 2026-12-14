@@ -1,5 +1,6 @@
 package dev.golem.core.gui;
 
+import dev.golem.core.Ids;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
@@ -25,6 +26,6 @@ public final class Fonts {
 
     /** {@code text} in the standard galactic alphabet (1.7 {@code Minecraft.standardGalacticFontRenderer}). */
     public static MutableComponent galactic(String text) {
-        return Component.literal(text).withStyle(withFont(Style.EMPTY, dev.golem.core.Ids.of("minecraft", "alt")));
+        return Component.literal(text).withStyle(withFont(Style.EMPTY, Ids.of("minecraft", "alt")));
     }
 }

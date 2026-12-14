@@ -11,9 +11,9 @@ import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-// The screenshot key calls Screenshot.grab from inside keyPress (from 26.2 from Screenshot.grab(Minecraft, boolean), which
-// the key handler calls); no loader event precedes it, and a mod that must change what is on screen first (or grab a
-// frame later) can only do so by intercepting that call.
+// The screenshot key calls Screenshot.grab inside keyPress (26.2: inside Screenshot.grab(Minecraft, boolean)). Vanilla and
+// the loaders have no event before it and a widener cannot add one, so a mod that must change the screen first (or grab
+// a frame later) intercepts that call.
 //? if >=26.2 {
 /*@Mixin(net.minecraft.client.Screenshot.class)
 *///?} else {

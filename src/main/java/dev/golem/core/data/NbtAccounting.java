@@ -21,9 +21,9 @@ public final class NbtAccounting {
 
     /** Allocation for the entry in its parent, excluding the value itself. */
     public static long entryHeapBytes(String key, long modifiedUtfBytes) {
+        // Forge before 1.20.2 keeps vanilla's decoded key charge as well as its modified UTF charge.
         //? if forge && <1.20.2 {
-        /*// Forge retains vanilla's decoded key charge in addition to its modified UTF charge.
-        return 72L + 2L * key.length() + modifiedUtfBytes;
+        /*return 72L + 2L * key.length() + modifiedUtfBytes;
         *///?} else {
         return FORGE_LIKE ? 44L + modifiedUtfBytes : 64L + 2L * key.length();
         //?}

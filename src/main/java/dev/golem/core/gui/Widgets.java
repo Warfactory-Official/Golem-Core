@@ -10,7 +10,10 @@ public final class Widgets {
 
     private Widgets() {}
 
-    /** A checkbox at {@code x, y} reporting each toggle; an empty label gives the bare 20-pixel box. */
+    /**
+     * A checkbox at {@code x, y} reporting each toggle. Its box is 17 px from 1.21 and 20 px on 1.20.1, so lay out by
+     * {@code getWidth()}/{@code getHeight()}.
+     */
     public static Checkbox checkbox(Component label, Font font, int x, int y, boolean selected,
             Consumer<Boolean> onChange) {
         //? if >=1.21 {

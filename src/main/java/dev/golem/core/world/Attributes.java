@@ -3,6 +3,7 @@ package dev.golem.core.world;
 import dev.golem.core.Ids;
 
 import net.minecraft.core.Holder;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -177,12 +178,8 @@ public final class Attributes {
         *///?}
     }
 
-    /**
-     * Adds an attribute modifier to an effect type, from its constructor. 1.21 keys the modifier by identifier and
-     * takes a holder; before it, a UUID string ({@code nameUUIDFromBytes(id)}, as every other method here) and the
-     * raw attribute.
-     */
-    public static void effectModifier(net.minecraft.world.effect.MobEffect effect, Holder<Attribute> attribute,
+    /** Adds an attribute modifier to an effect type, from its constructor. Before 1.21 {@code id} becomes a name UUID. */
+    public static void effectModifier(MobEffect effect, Holder<Attribute> attribute,
                                       String id, double amount, Op op) {
         //? if >=1.21 {
         effect.addAttributeModifier(attribute, Ids.parse(id), amount, operation(op));
@@ -191,8 +188,8 @@ public final class Attributes {
         *///?}
     }
 
-    /** As {@link #effectModifier(net.minecraft.world.effect.MobEffect, Holder, String, double, Op)}, for a raw attribute. */
-    public static void effectModifier(net.minecraft.world.effect.MobEffect effect, Attribute attribute,
+    /** As {@link #effectModifier(MobEffect, Holder, String, double, Op)}, for a raw attribute. */
+    public static void effectModifier(MobEffect effect, Attribute attribute,
                                       String id, double amount, Op op) {
         //? if >=1.21 {
         effect.addAttributeModifier(net.minecraft.core.registries.BuiltInRegistries.ATTRIBUTE.wrapAsHolder(attribute),

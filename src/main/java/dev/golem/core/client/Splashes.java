@@ -6,13 +6,8 @@ import java.util.function.UnaryOperator;
 import net.minecraft.network.chat.Component;
 
 /**
- * Rewrites the title-screen splash pool.
- *
- * <p>26.1 holds splashes as {@code Component}s. Before that they are plain strings, so each is wrapped in a
- * literal component for the pools and the answer is flattened back with {@code getString()}: styling and
- * translation arguments survive only as the text they render to.
- *
- * <p>Client-only.
+ * Rewrites the title-screen splash pool. Before 1.21.11 splashes are plain strings: a rewriter's components are
+ * flattened back with {@code getString()}, so styling survives only as the text it renders to.
  */
 public final class Splashes {
 

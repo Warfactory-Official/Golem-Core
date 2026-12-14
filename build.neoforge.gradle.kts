@@ -474,12 +474,8 @@ tasks.test {
 // The uploaded copy of this node's jar, without the test harness.
 apply(from = rootProject.file("gradle/release-jar.gradle.kts"))
 
-// Identical inputs give byte-identical archives (no entry timestamps, a fixed entry order), so a node rebuilt from
-// unchanged sources, from this checkout or any composite that includes it, leaves its jars as they were.
-tasks.withType<AbstractArchiveTask>().configureEach {
-    isPreserveFileTimestamps = false
-    isReproducibleFileOrder = true
-}
+// Byte-identical archives from identical inputs (no entry timestamps, a fixed entry order).
+apply(from = rootProject.file("gradle/reproducible-archives.gradle.kts"))
 
 apply(from = rootProject.file("gradle/gemrender-api.gradle.kts"))
 apply(from = rootProject.file("gradle/mod/mixin-validation.gradle.kts"))

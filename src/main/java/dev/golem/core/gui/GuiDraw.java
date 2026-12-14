@@ -3,7 +3,9 @@ package dev.golem.core.gui;
 import dev.golem.core.render.VanillaPipelines;
 import dev.golem.core.render.PipelineStates;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.util.FormattedCharSequence;
+import org.joml.Vector2f;
 //? if >=1.21.11 {
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -567,19 +569,9 @@ public final class GuiDraw {
         *///?}
     }
 
-    /**
-     * Multiplies the GUI transform by the 2D affine map {@code (x, y) -> (m00*x + m10*y + tx, m01*x + m11*y + ty)}.
-     *
-     * <p>From 1.21.11 the stack is a {@code Matrix3x2fStack}; before that it is a 3D {@code PoseStack} whose matrix
-     * method is {@code mulPose} from 1.21 and {@code mulPoseMatrix} on 1.20.1.
-     */
+    /** Multiplies the GUI transform by the affine map {@code (x, y) -> (m00*x + m10*y + tx, m01*x + m11*y + ty)}. */
     public static void mulAffine(
-            //? if >=26.1 {
-            GuiGraphicsExtractor graphics,
-            //?} else {
-            /*GuiGraphics graphics,
-            *///?}
-            float m00, float m01, float m10, float m11, float tx, float ty) {
+            GuiGraphicsExtractor graphics, float m00, float m01, float m10, float m11, float tx, float ty) {
         //? if >=1.21.11 {
         graphics.pose().mul(new org.joml.Matrix3x2f(m00, m01, m10, m11, tx, ty));
         //?} elif >=1.21 {
@@ -590,32 +582,20 @@ public final class GuiDraw {
     }
 
     /** Maps a point through the current GUI transform. */
-    public static org.joml.Vector2f transformPoint(
-            //? if >=26.1 {
-            GuiGraphicsExtractor graphics,
-            //?} else {
-            /*GuiGraphics graphics,
-            *///?}
-            float x, float y) {
+    public static Vector2f transformPoint(GuiGraphicsExtractor graphics, float x, float y) {
         //? if >=1.21.11 {
-        return graphics.pose().transformPosition(x, y, new org.joml.Vector2f());
+        return graphics.pose().transformPosition(x, y, new Vector2f());
         //?} else {
         /*var mapped = graphics.pose().last().pose().transformPosition(new org.joml.Vector3f(x, y, 0F));
-        return new org.joml.Vector2f(mapped.x, mapped.y);
+        return new Vector2f(mapped.x, mapped.y);
         *///?}
     }
 
-    /** Draws a widget. 26.1 renamed {@code AbstractWidget.render} to {@code extractRenderState}. */
+    /** Draws a widget. 26.4 reads the cursor and partial tick from the extractor itself. */
     public static void widget(
-            //? if >=26.1 {
-            GuiGraphicsExtractor graphics,
-            //?} else {
-            /*GuiGraphics graphics,
-            *///?}
-            net.minecraft.client.gui.components.AbstractWidget widget, int mouseX, int mouseY, float partialTick) {
+            GuiGraphicsExtractor graphics, AbstractWidget widget, int mouseX, int mouseY, float partialTick) {
         //? if >=26.4 {
-        /*// 26.4 widgets read the cursor and partial tick from the extractor.
-        widget.extractRenderState(graphics);
+        /*widget.extractRenderState(graphics);
         *///?} elif >=26.1 {
         widget.extractRenderState(graphics, mouseX, mouseY, partialTick);
         //?} else {

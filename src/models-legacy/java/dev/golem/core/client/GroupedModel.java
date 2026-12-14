@@ -6,7 +6,6 @@ import dev.golem.core.Ids;
 import dev.golem.core.render.gem.Geometry;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Function;
 import net.minecraft.client.renderer.block.model.BlockModel;
 import net.minecraft.client.renderer.block.model.ItemOverrides;
@@ -70,9 +69,12 @@ final class GroupedModel implements UnbakedModel {
                 : new ItemOverrides(baker, owner, owner.getOverrides());
         var builder = new SimpleBakedModel.Builder(owner, overrides, true)
                 .particle(sprites.apply(owner.getMaterial("particle")));
-        for (var quad : GroupedBaker.bake(this, state, slot -> sprites.apply(owner.getMaterial(slot)))) {
+        for (var quad : GroupedBaker.bake(this, owner.name, state, slot -> sprites.apply(owner.getMaterial(slot)))) {
             builder.addUnculledFace(quad);
         }
+        //? if fabric {
+        /*if (!spec.options().emissive().isEmpty()) return UnbakedModelBindings.emissive(builder.build());
+        *///?}
         return builder.build();
     }
 
