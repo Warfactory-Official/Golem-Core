@@ -17,13 +17,20 @@ on:
       - 'gradlew.bat'
       - 'LICENSE*'
   workflow_dispatch:
+  # prerelease-permanent.yml: the same build, kept instead of replaced by the next one.
+  workflow_call:
+    inputs:
+      permanent:
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
+# A permanent run neither cancels nor is cancelled by the automatic builds.
 concurrency:
-  group: prerelease-${{ github.ref }}
-  cancel-in-progress: true
+  group: prerelease-${{ github.ref }}${{ inputs.permanent && '-permanent' || '' }}
+  cancel-in-progress: ${{ !inputs.permanent }}
 
 jobs:
   build:
@@ -63,14 +70,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          PERMANENT: ${{ inputs.permanent }}
         run: |
+          # A permanent pre-release is named by its commit, so the automatic cleanup never matches it.
+          if [ "$PERMANENT" = true ]; then
+            echo "suffix=pre.${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+            echo "label=pre-release ${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           version=$(grep -E '^mod.version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
           last=$(gh release list --repo "$REPO" --limit 200 --json tagName,isPrerelease \
             --jq '.[] | select(.isPrerelease) | .tagName' \
             | awk -v p="v${version}-build." 'index($0, p) == 1 && substr($0, length(p) + 1) ~ /^[0-9]+$/ { print substr($0, length(p) + 1) }' \
             | sort -n | tail -n 1)
-          echo "number=$(( ${last:-0} + 1 ))" >> "$GITHUB_OUTPUT"
-          echo "Build $(( ${last:-0} + 1 )) of $version"
+          echo "suffix=build.$(( ${last:-0} + 1 ))" >> "$GITHUB_OUTPUT"
+          echo "label=build $(( ${last:-0} + 1 ))" >> "$GITHUB_OUTPUT"
 
       - name: Collect release jars
         id: jars
@@ -81,7 +95,7 @@ jobs:
           ls -l dist
           test -n "$(ls dist)" || { echo "No jars produced"; exit 1; }
           version=$(grep -E '^mod.version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
-          echo "tag=v${version}-build.${{ steps.build.outputs.number }}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${version}-${{ steps.build.outputs.suffix }}" >> "$GITHUB_OUTPUT"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
       - name: Create pre-release
@@ -89,7 +103,7 @@ jobs:
         with:
           tag_name: ${{ steps.jars.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Golem Core ${{ steps.jars.outputs.version }} build ${{ steps.build.outputs.number }}
+          name: Golem Core ${{ steps.jars.outputs.version }} ${{ steps.build.outputs.label }}
           prerelease: true
           generate_release_notes: true
           files: dist/*.jar
@@ -97,6 +111,7 @@ jobs:
       # Keep only the newest automated build: delete every older pre-release this workflow made (its tags
       # end in -build.<build number>) along with its tag. Real releases and beta/alpha tags never match.
       - name: Delete previous pre-releases
+        if: ${{ !inputs.permanent }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
