@@ -161,13 +161,9 @@ public final class WorldEffects {
         int drawTarget = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         *///?}
         try {
-            if (worldDepth == null || worldDepth.width != source.width || worldDepth.height != source.height) {
+            if (worldDepth == null || !DepthMerge.matches(worldDepth, source)) {
                 if (worldDepth != null) worldDepth.destroyBuffers();
-                //? if >=1.21.11 {
-                worldDepth = Passes.target("golem_world_effect_depth", source.width, source.height, true);
-                //?} else {
-                /*worldDepth = new com.mojang.blaze3d.pipeline.TextureTarget(source.width, source.height, true, false);
-                *///?}
+                worldDepth = DepthMerge.output("golem_world_effect_depth", source);
             }
             // Entity translucency has its own depth attachment in Fabulous. A terrain-only copy
             // loses the player/armor silhouettes; overwriting it with entity depth loses water.

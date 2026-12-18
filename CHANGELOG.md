@@ -9,6 +9,9 @@ Each release has a `## <version>` section; the release workflow uploads only the
 - `CompatSlot`: a menu slot with 26.4's section (screen group and keyboard order); nodes before 26.4 ignore it.
 - `FormattedTexts.visit`: a text's styled runs, across 26.4's rename of that `visit` to `visitUnbounded`.
 - `Gpu.finish`: waits for the GPU for timing; returns at once on 26.4, which has no OpenGL context.
+- `Stencil` on 1.20.1 and 1.21.1: Forge's and NeoForge's render target stencil on every loader. `requireMain` gives the
+  main target one; on Fabric, Golem Core adds `enable` and `enabled`, and post chain targets take their screen
+  target's stencil as on the other loaders.
 
 ### Changed
 - NeoForge 26.4 builds on 26.4.0.25-beta and requires it: HUD layers are its renamed `HudLayer` API, menus send
@@ -23,6 +26,9 @@ Each release has a `## <version>` section; the release workflow uploads only the
   stayed visible and active on Fabric, and the window cannot be focused, so it never takes the keyboard or the cursor.
 - Weather on 26.3 and newer: the draw takes the shared quad index buffer when it runs, not when the frame is
   prepared, so a buffer grown in between no longer crashes the client ("Index buffer has been closed").
+- World effects when the main target has a stencil: their depth targets take the main target's depth format, so the
+  depth copies between them are no longer rejected (an OpenGL "Depth formats do not match" error every frame) and the
+  effects are tested against the world's depth again.
 
 ## 1.0.8
 
