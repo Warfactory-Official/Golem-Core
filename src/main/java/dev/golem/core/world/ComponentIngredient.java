@@ -334,7 +334,7 @@ public final class ComponentIngredient {
 
     /** True when the stacks a viewer should show carry components that {@link #displayIngredient} cannot hold. */
     public boolean hasDisplayComponents() {
-        return !components.isEmpty() || !stringComponents.isEmpty();
+        return !components.isEmpty() || !stringComponents.isEmpty() || !fluid.isEmpty() || !potion.isEmpty();
     }
 
     //? if >=1.21.11 {

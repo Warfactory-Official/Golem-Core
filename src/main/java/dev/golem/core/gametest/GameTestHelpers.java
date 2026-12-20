@@ -1,5 +1,7 @@
 package dev.golem.core.gametest;
 
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.phys.AABB;
 
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -66,6 +68,33 @@ public final class GameTestHelpers {
         *///?} else {
         return bounds;
         //?}
+    }
+
+    /** Another mod's answer to a right-clicked block, as its listener gives it to the loader. */
+    @FunctionalInterface
+    public interface BlockUse {
+        /** Null leaves the click alone; on NeoForge and Forge every other answer cancels it. */
+        InteractionResult clicked(Player player, InteractionHand hand, BlockPos pos);
+    }
+
+    /** Listens to the loader's right-click-block event for the whole run: answer null for other tests' blocks. */
+    public static void onBlockUse(BlockUse listener) {
+        //? if fabric {
+        /*net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            InteractionResult answer = listener.clicked(player, hand, hit.getBlockPos());
+            return answer == null ? InteractionResult.PASS : answer;
+        });
+        *///?} elif neoforge {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                (net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) -> {
+                    if (listener.clicked(event.getEntity(), event.getHand(), event.getPos()) != null) event.setCanceled(true);
+                });
+        //?} elif forge {
+        /*net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
+                (net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) -> {
+                    if (listener.clicked(event.getEntity(), event.getHand(), event.getPos()) != null) event.setCanceled(true);
+                });
+        *///?}
     }
 
     /** Runs cleanup against the actual outcome, including a timeout or a failure in a scheduled callback. */

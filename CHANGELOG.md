@@ -6,6 +6,7 @@ Each release has a `## <version>` section; the release workflow uploads only the
 ## 1.0.9
 
 ### Added
+- `GameTestHelpers.onBlockUse`: a GameTest's listener on the loader's right-click-block event.
 - `CompatSlot`: a menu slot with 26.4's section (screen group and keyboard order); nodes before 26.4 ignore it.
 - `FormattedTexts.visit`: a text's styled runs, across 26.4's rename of that `visit` to `visitUnbounded`.
 - `Gpu.finish`: waits for the GPU for timing; returns at once on 26.4, which has no OpenGL context.
@@ -16,6 +17,10 @@ Each release has a `## <version>` section; the release workflow uploads only the
   deltas through vanilla. NeoForge 26.3 builds on 26.3.0.119 and 26.1 on 26.1.2.130.
 
 ### Fixed
+- JEI on Fabric 1.21.11 and newer shows recipes with component ingredients; Fabric did not send them to clients.
+- Component ingredients that name a fluid or potion show filled containers in recipe viewers from 26.1.
+- `Interactions.allowsUse` asks as the off hand, so mods that use the block themselves for an empty main hand
+  (TerraFirmaCraft) no longer reopen a menu and swallow its controls.
 - `CompatContainerScreen` on 26.4: its `extractBackground(graphics, mouseX, mouseY, partialTick)` hook is called
   again (26.4's background hook takes only the graphics, so subclass backgrounds were never drawn), and slot widgets
   follow slots moved after `init` (`Slots.move`, `setContainerBox`), so moved slots are drawn and clicked where they are.

@@ -37,6 +37,9 @@ public class FabricEntrypoint implements ModInitializer {
         if (Platform.isClient()) dev.golem.core.gui.GuiScenes.bootstrap();
         // Every Golem-based mod's golemcore:entry, in dependency order, and the registries filled once.
         ModEntries.runFabric();
+        //? if >=1.21.11 {
+        dev.golem.core.world.CustomRecipes.sendToClients();
+        //?}
     }
 }
 *///?}

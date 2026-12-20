@@ -22,6 +22,8 @@ public final class ProbeEntry implements ModEntry {
     public void declare() {
         ProbeFluids.init();
         ProbeGameTests.init();
+        //? if fabric && >=1.21.11
+        /*ProbeRecipeGameTests.init();*/
         ProbeViewer.declareInfo();
     }
 

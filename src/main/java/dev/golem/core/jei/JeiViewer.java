@@ -218,6 +218,9 @@ public final class JeiViewer {
                 long crafting = runtime.getRecipeManager().createRecipeLookup(RecipeTypes.CRAFTING)
                         .limitFocus(List.of(focus)).get().count();
                 if (crafting > 0) counts.addProperty("minecraft:crafting", crafting);
+                long smelting = runtime.getRecipeManager().createRecipeLookup(RecipeTypes.SMELTING)
+                        .limitFocus(List.of(focus)).get().count();
+                if (smelting > 0) counts.addProperty("minecraft:smelting", smelting);
                 out.addProperty("stack", params.has("fluid") ? params.get("fluid").getAsString() : held.toString());
                 out.add("counts", counts);
                 return out;
