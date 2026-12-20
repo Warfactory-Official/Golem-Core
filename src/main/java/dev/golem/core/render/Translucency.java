@@ -138,15 +138,14 @@ final class Translucency {
     }
 
     private static void ensureTargets(RenderTarget main) {
-        if (under == null || under.width != main.width || under.height != main.height) {
+        if (under == null || !DepthMerge.matches(under, main)) {
             if (under != null) under.destroyBuffers();
             if (cover != null) cover.destroyBuffers();
+            under = DepthMerge.output("golem_translucency_under", main);
             //? if >=1.21.11 {
-            under = Passes.target("golem_translucency_under", main.width, main.height, true);
             cover = Passes.target("golem_translucency_cover", main.width, main.height, false);
             //?} else {
-            /*under = new TextureTarget(main.width, main.height, true, Minecraft.ON_OSX);
-            cover = new TextureTarget(main.width, main.height, false, Minecraft.ON_OSX);
+            /*cover = new TextureTarget(main.width, main.height, false, Minecraft.ON_OSX);
             *///?}
         }
     }

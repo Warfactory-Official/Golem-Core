@@ -22,7 +22,7 @@
     "MixinCameraFov",
     "MixinFovMultiplier",
     "MixinFogRendererModifiers",
-    "MixinPlayerRenderHide"${legacy_client_mixins}${debug_line_mixins}
+    "MixinPlayerRenderHide"${legacy_client_mixins}${debug_line_mixins}${stencil_mixins}
   ],
   "server": [],
   "injectors": {

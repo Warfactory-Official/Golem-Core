@@ -330,6 +330,8 @@ tasks.processResources {
             (if (stonecutter.eval(mcVersion, ">=26.1")) ", \"MixinRainColumns\"" else ""),
         // Fabric has no debug-screen entry registry, so the F3 lines are appended by a mixin there.
         "debug_line_mixins" to if (modern) ", \"MixinDebugScreenLines\"" else "",
+        // Stencil: Forge's and NeoForge's render target stencil, which vanilla's OpenGL targets lack.
+        "stencil_mixins" to if (!modern) ", \"MixinRenderTargetStencil\", \"MixinPostChainStencil\", \"MixinMainTargetStencil\"" else "",
         "legacy_shield_mixins" to if (stonecutter.eval(mcVersion, "<1.21.11")) ", \"MixinShieldWear\"" else "",
         // 1.20.1 has no pre-removal explosion hook for blocks (1.21 added onExplosionHit); see CompatBlock.
         // MixinLegacyStackLimit: no per-stack stack size before the 1.20.5 component; see ItemStacks.setMaxStackSize.

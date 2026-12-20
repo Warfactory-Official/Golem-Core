@@ -1,6 +1,7 @@
 package dev.golem.core.render;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 //? if <26.2 {
@@ -33,6 +34,40 @@ final class DepthMerge {
         //? if <1.21.11 {
         /*if (shader != null) shader.close();
         shader = null;
+        *///?}
+    }
+
+    /**
+     * A colour target of {@code main}'s size whose depth attachment has {@code main}'s format, stencil included, so depth
+     * copies between the two are valid.
+     */
+    static TextureTarget output(String label, RenderTarget main) {
+        //? if >=26.3 {
+        /*return new TextureTarget(label, main.width, main.height, com.mojang.blaze3d.GpuFormat.RGBA8_UNORM,
+                main.getDepthTexture().getFormat());
+        *///?} elif >=26.2 && neoforge {
+        /*return new TextureTarget(label, main.width, main.height, true, main.useStencil,
+                com.mojang.blaze3d.GpuFormat.RGBA8_UNORM);
+        *///?} elif >=1.21.11 && neoforge {
+        return new TextureTarget(label, main.width, main.height, true, main.useStencil);
+        //?} elif >=1.21.11 {
+        /*return Passes.target(label, main.width, main.height, true);
+        *///?} else {
+        /*TextureTarget target = new TextureTarget(main.width, main.height, true, net.minecraft.client.Minecraft.ON_OSX);
+        if (Stencil.enabled(main)) Stencil.enable(target);
+        return target;
+        *///?}
+    }
+
+    /** Whether {@code target}, made by {@link #output}, still has {@code main}'s size and depth format. */
+    static boolean matches(RenderTarget target, RenderTarget main) {
+        //? if >=1.21.11 {
+        // The main target's depth format is fixed when it is made.
+        return target.width == main.width && target.height == main.height;
+        //?} else {
+        /*// The main target can be given a stencil at any time.
+        return target.width == main.width && target.height == main.height
+                && Stencil.enabled(target) == Stencil.enabled(main);
         *///?}
     }
 
