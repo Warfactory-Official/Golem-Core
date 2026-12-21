@@ -45,8 +45,8 @@ public abstract class CompatParticle extends
 
     /** Full sky+block light, the modern spelling of 1.12's {@code 0xF000F0}. */
     private static final int FULLBRIGHT = 0xF000F0;
-    // Faint quads below this draw at it under a shader pack. A higher floor keeps more of a soft sprite's edge texels
-    // through the pack's alpha test; 0.4 kept haze closest to its look without a pack.
+    // Faint and premultiplied quads below this draw at it under a shader pack. A higher floor keeps more of a soft
+    // sprite's edge texels through the pack's alpha test; 0.4 kept haze closest to its look without a pack.
     private static final float PACK_ALPHA_FLOOR = 0.4F;
 
     private int lightOverride = -1;
@@ -130,7 +130,8 @@ public abstract class CompatParticle extends
         java.util.List<net.minecraft.client.particle.ParticleRenderType> order =
                 new java.util.ArrayList<>(net.minecraft.client.particle.ParticleEngine.RENDER_ORDER);
         for (net.minecraft.client.particle.ParticleRenderType type : java.util.List.of(ADDITIVE_LAYER,
-                FaintParticleLayers.TRANSLUCENT, FaintParticleLayers.ADDITIVE, FaintParticleLayers.FOGLESS_ADDITIVE)) {
+                FaintParticleLayers.TRANSLUCENT, FaintParticleLayers.ADDITIVE, FaintParticleLayers.FOGLESS_ADDITIVE,
+                FaintParticleLayers.PREMULTIPLIED)) {
             if (!order.contains(type)) order.add(type);
         }
         net.minecraft.client.particle.ParticleEngine.RENDER_ORDER = java.util.List.copyOf(order);
@@ -393,8 +394,15 @@ public abstract class CompatParticle extends
 
     // A pack's particle program discards fragments whose alpha (texture x vertex) is 0.1 or less, which hides a faint
     // particle whole. Below the floor each quad is drawn at the floor with probability alpha / floor, fixed per quad.
+    // A premultiplied quad adds its colour at any alpha, so it is drawn at the floor, or at its brightest channel where
+    // that is lower: it hides a little more of what lies behind it, and still fades out with its colour.
     private float golemAlpha(int quad) {
         float alpha = golemChannel(this.alpha);
+        if (this.golemLayer == ParticleLayer.PREMULTIPLIED) {
+            if (alpha >= PACK_ALPHA_FLOOR || !ShaderPacks.inUse()) return alpha;
+            float brightest = Math.max(golemChannel(this.rCol), Math.max(golemChannel(this.gCol), golemChannel(this.bCol)));
+            return Math.max(alpha, Math.min(PACK_ALPHA_FLOOR, brightest));
+        }
         if (!this.golemFaint || alpha <= 0F || alpha >= PACK_ALPHA_FLOOR || !ShaderPacks.inUse()) return alpha;
         float keep = ((System.identityHashCode(this) + quad) * 0x9E3779B9 >>> 8 & 0xFFFF) / 65536F;
         return keep * PACK_ALPHA_FLOOR < alpha ? PACK_ALPHA_FLOOR : 0F;
@@ -426,6 +434,7 @@ public abstract class CompatParticle extends
     //? if >=1.21.11 {
     @Override
     protected net.minecraft.client.particle.SingleQuadParticle.Layer getLayer() {
+        if (this.golemLayer == ParticleLayer.PREMULTIPLIED) return FaintParticleLayers.PREMULTIPLIED;
         if (this.golemFogless) return FaintParticleLayers.FOGLESS_ADDITIVE;
         if (this.golemFaint) {
             return this.golemLayer == ParticleLayer.ADDITIVE ? FaintParticleLayers.ADDITIVE : FaintParticleLayers.TRANSLUCENT;
@@ -436,6 +445,7 @@ public abstract class CompatParticle extends
     //?} else {
     /*@Override
     public net.minecraft.client.particle.ParticleRenderType getRenderType() {
+        if (this.golemLayer == ParticleLayer.PREMULTIPLIED) return FaintParticleLayers.PREMULTIPLIED;
         if (this.golemFogless) return FaintParticleLayers.FOGLESS_ADDITIVE;
         if (this.golemFaint) {
             return this.golemLayer == ParticleLayer.ADDITIVE ? FaintParticleLayers.ADDITIVE : FaintParticleLayers.TRANSLUCENT;

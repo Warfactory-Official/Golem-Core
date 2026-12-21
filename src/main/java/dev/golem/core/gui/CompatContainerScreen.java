@@ -1,7 +1,6 @@
 package dev.golem.core.gui;
 
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import dev.golem.core.hook.Hook;
 import dev.golem.core.viewer.ViewerScreen;
 import dev.golem.core.viewer.ViewerScreens;
 import java.util.ArrayList;
@@ -12,10 +11,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
-import org.jspecify.annotations.Nullable;
+import dev.golem.core.hook.Hook;
 //? if >=26.4 {
 /*import net.minecraft.client.gui.components.inventory.SlotGroup;
 import net.minecraft.client.gui.components.inventory.SlotWidget;
+import org.jspecify.annotations.Nullable;
 *///?}
 //? if >=1.21.11 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -54,7 +54,10 @@ import net.minecraft.client.input.MouseButtonEvent;
  */
 public abstract class CompatContainerScreen<T extends AbstractContainerMenu> extends AbstractContainerScreen<T> {
 
-    /** Sees a click or release after {@link #transformMouse}; true consumes it before the screen's own handling. */
+    /**
+     * Consulted before a click or release reaches any screen of this family, after {@link #transformMouse}. A
+     * listener returning true consumes the event; every screen's own handling is skipped.
+     */
     public interface ClickFilter {
 
         /** {@code left}/{@code top} are the screen's {@code leftPos}/{@code topPos}. */
@@ -108,7 +111,10 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
         *///?}
     }
 
-    /** The 26.1 background hook. Vanilla's backdrop is drawn before it on every node, so overrides skip super. */
+    /**
+     * The 26.1 background hook, backported for subclasses. Vanilla's backdrop, the in-game dim, is drawn before it on
+     * every node, so an override need not call super.
+     */
     public void extractBackground(
             //? if >=1.21.11 {
             GuiGraphicsExtractor graphics,
@@ -216,16 +222,34 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
     }
     //?}
 
-    /** 26.1's {@code extractRenderState}; override to draw around it, calling {@link #extractVanillaFrame}. */
-    protected void extractFrame(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    /**
+     * The whole frame: contents, then the item tooltip. 26.1's {@code extractRenderState}, {@code render} below.
+     * Override to draw around or over it (a scaled canvas, a foreground overlay) and call
+     * {@link #extractVanillaFrame}.
+     */
+    protected void extractFrame(
+            //? if >=26.1 {
+            GuiGraphicsExtractor graphics,
+            //?} else {
+            /*GuiGraphicsExtractor graphics,
+             *///?}
+            int mouseX, int mouseY, float partialTick) {
         this.extractVanillaFrame(graphics, mouseX, mouseY, partialTick);
     }
 
-    /** Vanilla's frame for this version: {@link #extractContentsCompat} then the tooltips. */
-    protected final void extractVanillaFrame(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        // On 26.4 slots are widgets that set their item tooltip while drawn, so this screen's own run first.
+    /**
+     * Vanilla's frame for this version: {@link #extractContentsCompat} then the tooltips.
+     */
+    protected final void extractVanillaFrame(
+            //? if >=26.1 {
+            GuiGraphicsExtractor graphics,
+            //?} else {
+            /*GuiGraphicsExtractor graphics,
+             *///?}
+            int mouseX, int mouseY, float partialTick) {
         //? if >=26.4 {
-        /*GuiDraw.beginOwnTooltips();
+        /*// Slots are widgets on 26.4 and set their item tooltip while drawn, so this screen's own run first.
+        GuiDraw.beginOwnTooltips();
         this.extractOwnTooltip(graphics, mouseX, mouseY);
         super.extractRenderState(graphics);
         *///?} elif >=26.1 {
@@ -236,13 +260,27 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
         *///?}
     }
 
-    /** The frame without tooltips: 26.1's {@code extractContents}, below 26.1 vanilla's whole {@code render}. */
-    protected void extractContentsCompat(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    /**
+     * The frame without its tooltips: background, widgets, labels and slots, carried item. 26.1's
+     * {@code extractContents}; below 26.1 vanilla's {@code render}, which is one block.
+     */
+    protected void extractContentsCompat(
+            //? if >=26.1 {
+            GuiGraphicsExtractor graphics,
+            //?} else {
+            /*GuiGraphicsExtractor graphics,
+             *///?}
+            int mouseX, int mouseY, float partialTick) {
         this.extractVanillaContents(graphics, mouseX, mouseY, partialTick);
     }
 
-    protected final void extractVanillaContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
-            float partialTick) {
+    protected final void extractVanillaContents(
+            //? if >=26.1 {
+            GuiGraphicsExtractor graphics,
+            //?} else {
+            /*GuiGraphicsExtractor graphics,
+             *///?}
+            int mouseX, int mouseY, float partialTick) {
         //? if >=26.4 {
         /*slotOwner = this;
         try {
@@ -257,15 +295,31 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
         *///?}
     }
 
-    /** 26.1's {@code extractSlot}, in slot coordinates: the pose is already at the screen origin. */
-    protected void extractSlotCompat(GuiGraphicsExtractor graphics, Slot slot, int mouseX, int mouseY) {
+    /**
+     * Draws one slot (26.1's {@code extractSlot}, 1.21.11's protected {@code renderSlot}; below that vanilla's private
+     * {@code renderSlot}, reached through a mixin), in the slot's own coordinates: the pose is already translated to the
+     * screen origin.
+     */
+    protected void extractSlotCompat(
+            //? if >=26.1 {
+            GuiGraphicsExtractor graphics,
+            //?} else {
+            /*GuiGraphicsExtractor graphics,
+             *///?}
+            Slot slot, int mouseX, int mouseY) {
         this.extractVanillaSlot(graphics, slot, mouseX, mouseY);
     }
 
-    protected final void extractVanillaSlot(GuiGraphicsExtractor graphics, Slot slot, int mouseX, int mouseY) {
-        // On 26.4 the widget being dispatched draws itself, back in its own coordinates.
+    protected final void extractVanillaSlot(
+            //? if >=26.1 {
+            GuiGraphicsExtractor graphics,
+            //?} else {
+            /*GuiGraphicsExtractor graphics,
+             *///?}
+            Slot slot, int mouseX, int mouseY) {
         //? if >=26.4 {
-        /*graphics.pose().pushMatrix();
+        /*// The widget being dispatched draws itself, back in its own coordinates.
+        graphics.pose().pushMatrix();
         graphics.pose().translate(slot.x - slotWidget.getX() - 1, slot.y - slotWidget.getY() - 1);
         vanillaSlot = true;
         try {
@@ -314,7 +368,10 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
         return slotOwner;
     }
 
-    /^* Entry for the slot widget mixin; false while {@link #extractVanillaSlot} runs the widget's own drawing. ^/
+    /^*
+     * Entry for the slot widget mixin: draws {@code widget} through {@link #extractSlotCompat} in the slot's own
+     * coordinates, or returns false while {@link #extractVanillaSlot} runs the widget's own drawing.
+     ^/
     public final boolean dispatchSlotWidget(SlotWidget widget, GuiGraphicsExtractor graphics) {
         if (vanillaSlot) return false;
         Slot slot = widget.slot();
@@ -351,13 +408,16 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
         this.extractSlotCompat(graphics, slot, mouseX, mouseY);
     }
     *///?} else {
-    /*/^* Entry for the slot mixin. ^/
+    /*// Entry for the slot mixin.
     public final void dispatchSlot(GuiGraphicsExtractor graphics, Slot slot, int mouseX, int mouseY) {
         this.extractSlotCompat(graphics, slot, mouseX, mouseY);
     }
     *///?}
 
-    /** For a scaled or offset canvas: maps cursor and wheel before any hook, widget or slot sees them. */
+    /**
+     * Maps the cursor into this screen's coordinates before any input hook, widget or slot sees it; identity by
+     * default. For screens that draw on a scaled or offset canvas.
+     */
     protected MouseInput transformMouse(MouseInput event) {
         return event;
     }
@@ -367,7 +427,11 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
         return delta;
     }
 
-    /** True drops the carried stack. 26.4 measures from {@code leftPos}/{@code topPos}, not the arguments. */
+    /**
+     * Whether a click at ({@code mouseX}, {@code mouseY}) lies outside the screen at {@code left}/{@code top}, which
+     * is what drops the carried stack. 26.1's {@code hasClickedOutside} lost its button argument, which vanilla
+     * ignores, and 26.4's the position too: there vanilla measures against {@code leftPos}/{@code topPos}.
+     */
     protected boolean clickedOutside(double mouseX, double mouseY, int left, int top) {
         //? if >=26.4 {
         /*return super.hasClickedOutside(mouseX, mouseY);
@@ -480,9 +544,7 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        MouseInput at = this.transformMouse(new MouseInput(mouseX, mouseY, -1, false));
-        return this.mouseScrolledCompat(at.x(), at.y(), scrollX, scrollY)
-                || super.mouseScrolled(at.x(), at.y(), scrollX, scrollY);
+        return this.mouseScrolledCompat(mouseX, mouseY, scrollX, scrollY) || super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
     //?} else {
     /*@Override
@@ -539,16 +601,14 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
     //? if >=1.21 && <1.21.11 {
     /*@Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        MouseInput at = this.transformMouse(new MouseInput(mouseX, mouseY, -1, false));
-        return this.mouseScrolledCompat(at.x(), at.y(), scrollX, scrollY)
-                || super.mouseScrolled(at.x(), at.y(), scrollX, scrollY);
+        return this.mouseScrolledCompat(mouseX, mouseY, scrollX, scrollY)
+                || super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
     *///?} elif <1.21 {
     /*@Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollDelta) {
-        MouseInput at = this.transformMouse(new MouseInput(mouseX, mouseY, -1, false));
-        return this.mouseScrolledCompat(at.x(), at.y(), 0.0D, scrollDelta)
-                || super.mouseScrolled(at.x(), at.y(), scrollDelta);
+        return this.mouseScrolledCompat(mouseX, mouseY, 0.0D, scrollDelta)
+                || super.mouseScrolled(mouseX, mouseY, scrollDelta);
     }
     *///?}
 
@@ -580,7 +640,8 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
         //? if <1.21 {
         /^this.renderBackground(graphics);
         ^///?}
-        // extractVanillaFrame draws the tooltips after the slots, as 26.1's extractRenderState does.
+        // 26.1 draws the tooltips from extractRenderState; here extractVanillaFrame does, after the slots,
+        // matching the order the tooltip hooks run in.
         this.extractFrame(graphics, mouseX, mouseY, partialTick);
     }
     *///?}

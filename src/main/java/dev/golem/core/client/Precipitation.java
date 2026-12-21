@@ -1,11 +1,11 @@
 package dev.golem.core.client;
 
-import dev.golem.core.hook.Hook;
 import dev.golem.core.platform.Platform;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import dev.golem.core.hook.Hook;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -36,8 +36,10 @@ import net.minecraft.world.phys.Vec3;
  * </ul>
  * In each case the quads go into vanilla's weather pass (the weather target under Fabulous).
  *
- * <p>{@link #onRainColumns} and {@link #onRainSplash} change vanilla's rain in every dimension; column textures only
- * from 26.1. TODO(weather): before 26.1 one texture draws every column of a type, so a per-column one needs a flush.
+ * <p>Vanilla's own weather can be changed in place too, in every dimension: {@link #onRainColumns} picks a texture per
+ * rain column and {@link #onRainSplash} replaces rain's splash particle. Splashes work on every node; column textures
+ * only from 26.1 (TODO: below 26.1 the column loop draws every column of a precipitation type with one texture, so a
+ * per-column texture needs a flush at each change; the listener is accepted and never asked there).
  *
  * <p>Client only: {@link #register} on a dedicated server stores nothing that is ever read.
  */
@@ -117,14 +119,20 @@ public final class Precipitation {
     /** Picks the texture of one vanilla rain column; see {@link #onRainColumns}. */
     @FunctionalInterface
     public interface ColumnTexture {
-        /** Image id laid out as vanilla's rain for column {@code x z}, camera height {@code y}; null for vanilla's. */
+        /**
+         * The texture ({@code namespace:path} of an image, laid out as vanilla's rain) for the column at block
+         * {@code x}, {@code z} seen from the camera's block height {@code y}, or null for vanilla's.
+         */
         String texture(ClientLevel level, int x, int y, int z);
     }
 
     /** Replaces rain's splash particle; see {@link #onRainSplash}. */
     @FunctionalInterface
     public interface Splash {
-        /** True if this replaced vanilla's rain splash at {@code x y z} above {@code down} (hot-block smoke is none). */
+        /**
+         * Whether this listener handled the splash that vanilla's rain particle would show at {@code x y z}, above the
+         * block {@code down}; true suppresses vanilla's particle. Smoke from hot blocks is not a splash.
+         */
         boolean splash(ClientLevel level, BlockPos down, double x, double y, double z);
     }
 
@@ -133,11 +141,6 @@ public final class Precipitation {
 
     /** Lets {@code listener} pick the texture of vanilla's rain columns in every level (from 26.1, see above). */
     public static void onRainColumns(ColumnTexture listener) {
-        //? if <26.1 {
-        /*if (COLUMN_TEXTURES.isEmpty()) {
-            dev.golem.core.GolemCore.LOG.warn("Rain column textures need Minecraft 26.1 or newer; vanilla rain is drawn");
-        }
-        *///?}
         COLUMN_TEXTURES.register(listener);
     }
 

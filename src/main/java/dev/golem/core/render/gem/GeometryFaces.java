@@ -8,15 +8,19 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * A {@link Geometry}'s faces as authored, for a baked block model. {@link Geometry#vertices} splits quads into
- * triangles, so the faces are read back from {@link Geometry#draw} instead: a quad bakes as one quad and a triangle as
- * one degenerate quad repeating its last corner, as the vanilla pass draws them.
+ * A {@link Geometry}'s faces as its authors wrote them, for a baked block model.
+ *
+ * <p>{@link Geometry#vertices} splits every quad into two triangles and so loses which triangles were one face, while
+ * {@link Geometry#draw} keeps them: it writes four corners per face for a quads-mode render type, an authored quad as
+ * itself and a triangle repeating its last corner. The faces are read back from that pass, so a quad bakes as one quad
+ * and a triangle as one degenerate quad, exactly as the vanilla pass draws the same geometry.
  */
 public final class GeometryFaces {
 
     private static final int STRIDE = Geometry.FLOATS_PER_VERTEX;
     /** How far inside a grid line a texture coordinate may lie and still count as on it. */
     private static final float UV_EPS = 1.0E-4F;
+    /** The most unit squares one tiled face may span. */
     private static final int MAX_TILES = 64;
     /** Each of the four lines crosses a quad's outline at most four times, adding at most two corners. */
     private static final int CLIP_MAX = 12;
@@ -56,8 +60,12 @@ public final class GeometryFaces {
     }
 
     /**
-     * {@code corner}'s texture coordinate on {@code axis} (0 u, 1 v) for a sprite {@code texels} wide. One constant
-     * across the face stays half a texel inside, or it samples the atlas neighbour (1.7 inset every sprite).
+     * The texture coordinate of {@code corner} on {@code axis} (0 for u, 1 for v) as a fraction of a sprite
+     * {@code texels} wide along that axis.
+     *
+     * <p>A face that holds the coordinate constant samples a single texel line, and at the sprite's edge that line
+     * belongs to the neighbouring sprite in the atlas, which 1.7 avoided by insetting every sprite by a fraction of a
+     * texel. Such a coordinate is kept half a texel inside the sprite.
      */
     public static float uv(float[] face, int corner, int axis, int texels) {
         return uv(face, corner, axis, texels, 1.0F);
@@ -74,8 +82,10 @@ public final class GeometryFaces {
     }
 
     /**
-     * Cuts the face along the integer lines of its texture coordinates into pieces moved back into the unit square,
-     * since an atlas sprite cannot repeat as a bound sheet does. A face already inside the square passes whole.
+     * Hands {@code pieces} the face cut along the integer lines of its texture coordinates, each piece moved back into
+     * the unit square, or the face itself when it already lies inside that square. A sheet bound on its own repeats
+     * across such a face, and an atlas sprite cannot, so the repeat becomes geometry: every derived corner interpolates
+     * position, texture coordinate and normal alike. Each piece is a quad or a triangle that repeats its last corner.
      */
     public static void tile(float[] face, Consumer<float[]> pieces) {
         float minU = Float.MAX_VALUE, maxU = -Float.MAX_VALUE, minV = Float.MAX_VALUE, maxV = -Float.MAX_VALUE;

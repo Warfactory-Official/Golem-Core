@@ -15,11 +15,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 *///?}
 
-/**
- * Inventory screen effect list: the icon is looked up from the effect instance being drawn ({@link EffectIcons}).
- * Why a mixin: vanilla picks the sprite by effect type only; Forge/NeoForge IClientMobEffectExtensions.renderInventoryIcon
- * applies only to the effect's own mod and Fabric has no hook; a widener cannot change the sprite chosen.
- */
+/** Inventory screen effect list: the icon is looked up from the effect instance being drawn. */
 //? if >=1.21.11 {
 @Mixin(EffectsInInventory.class)
 //?} else {

@@ -13,11 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import net.minecraft.network.chat.Component;
 //?}
 
-/**
- * {@link Splashes}: every read of the splash list in {@code getSplash} sees one rewritten pool, asked for once per pick.
- * Why a mixin: a resource pack can only replace {@code texts/splashes.txt} whole, no loader has a splash event, and
- * widening the field would let one mod overwrite the list but not let rewriters stack.
- */
+/** Every read of the splash list in {@code getSplash} sees one rewritten pool, asked for once per pick. */
 @Mixin(SplashManager.class)
 public abstract class MixinSplashPool {
 

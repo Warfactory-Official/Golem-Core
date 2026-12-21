@@ -17,9 +17,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Answers {@link BlockHooks} for blocks that cannot extend {@code CompatBlock}. Rung 1: the callbacks are per-block
- * methods whose signatures change every era; rung 2: no loader exposes them version-neutrally; rung 3: visibility is not
- * the problem. The block state is the funnel every caller goes through, so one inject per method dispatches on the block.
+ * Answers {@link BlockHooks} for blocks that cannot extend {@code CompatBlock}.
+ *
+ * <p>Why a mixin. Rung 1, vanilla: the callbacks are per-block methods whose signatures change every era, so a
+ * block with a vanilla parent would need a branch per node. Rung 2, loaders: none expose them version-neutrally.
+ * Rung 3, wideners: visibility is not the problem. The block state is the single funnel every caller goes
+ * through, so one inject per method dispatches on the block's interface (as {@code MixinHeldItemState} does for
+ * items).
  */
 @Mixin(BlockBehaviour.BlockStateBase.class)
 public abstract class MixinBlockHooks {
@@ -55,22 +59,18 @@ public abstract class MixinBlockHooks {
             if (answer != null) cir.setReturnValue(answer);
         }
     }
-    //?} else {
-    /*@Inject(method = "onRemove", at = @At("TAIL"))
+    //?} elif >=1.21.1 {
+    /*@Inject(method = "handleNeighborChanged", at = @At("TAIL"))
+    private void golem$neighborChanged(Level level, BlockPos pos, Block block, BlockPos fromPos, boolean moved,
+                                       CallbackInfo ci) {
+        if (getBlock() instanceof BlockHooks hooks) hooks.onNeighborChanged(golem$state(), level, pos, block, moved);
+    }
+
+    @Inject(method = "onRemove", at = @At("TAIL"))
     private void golem$removed(Level level, BlockPos pos, BlockState newState, boolean moved, CallbackInfo ci) {
         BlockState state = golem$state();
         if (!state.is(newState.getBlock()) && getBlock() instanceof BlockHooks hooks)
             hooks.onRemoved(state, level, pos, moved);
-    }
-
-    //? if >=1.21.1 {
-    @Inject(method = "handleNeighborChanged", at = @At("TAIL"))
-    //?} else {
-    /^@Inject(method = "neighborChanged", at = @At("TAIL"))
-    ^///?}
-    private void golem$neighborChanged(Level level, BlockPos pos, Block block, BlockPos fromPos, boolean moved,
-                                       CallbackInfo ci) {
-        if (getBlock() instanceof BlockHooks hooks) hooks.onNeighborChanged(golem$state(), level, pos, block, moved);
     }
 
     @Inject(method = "entityInside", at = @At("TAIL"))
@@ -79,12 +79,34 @@ public abstract class MixinBlockHooks {
     }
 
     @Inject(method = "isPathfindable", at = @At("HEAD"), cancellable = true)
-    //? if >=1.21.1 {
     private void golem$pathfindable(PathComputationType type, CallbackInfoReturnable<Boolean> cir) {
-    //?} else {
-    /^private void golem$pathfindable(net.minecraft.world.level.BlockGetter level, BlockPos pos,
+        if (getBlock() instanceof BlockHooks hooks) {
+            Boolean answer = hooks.pathfindable(golem$state(), type);
+            if (answer != null) cir.setReturnValue(answer);
+        }
+    }
+    *///?} else {
+    /*@Inject(method = "neighborChanged", at = @At("TAIL"))
+    private void golem$neighborChanged(Level level, BlockPos pos, Block block, BlockPos fromPos, boolean moved,
+                                       CallbackInfo ci) {
+        if (getBlock() instanceof BlockHooks hooks) hooks.onNeighborChanged(golem$state(), level, pos, block, moved);
+    }
+
+    @Inject(method = "onRemove", at = @At("TAIL"))
+    private void golem$removed(Level level, BlockPos pos, BlockState newState, boolean moved, CallbackInfo ci) {
+        BlockState state = golem$state();
+        if (!state.is(newState.getBlock()) && getBlock() instanceof BlockHooks hooks)
+            hooks.onRemoved(state, level, pos, moved);
+    }
+
+    @Inject(method = "entityInside", at = @At("TAIL"))
+    private void golem$entityInside(Level level, BlockPos pos, Entity entity, CallbackInfo ci) {
+        if (getBlock() instanceof BlockHooks hooks) hooks.onEntityInside(golem$state(), level, pos, entity);
+    }
+
+    @Inject(method = "isPathfindable", at = @At("HEAD"), cancellable = true)
+    private void golem$pathfindable(net.minecraft.world.level.BlockGetter level, BlockPos pos,
                                     PathComputationType type, CallbackInfoReturnable<Boolean> cir) {
-    ^///?}
         if (getBlock() instanceof BlockHooks hooks) {
             Boolean answer = hooks.pathfindable(golem$state(), type);
             if (answer != null) cir.setReturnValue(answer);

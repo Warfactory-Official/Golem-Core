@@ -234,7 +234,7 @@ public final class DamageEvents {
     /**
      * An accepted hit. {@code amount} is the argument of the vanilla override the hit reached first for its type: for
      * a {@link net.minecraft.world.entity.player.Player} the amount before difficulty scaling, for any other living
-     * entity the amount handed to {@code LivingEntity}'s own method. 1.21.2 renamed that method {@code hurtServer}.
+     * entity the amount handed to {@code LivingEntity}'s own method. 26.1 renamed that method {@code hurtServer}.
      */
     public record AcceptedHit(LivingEntity entity, DamageSource source, float amount) {}
 

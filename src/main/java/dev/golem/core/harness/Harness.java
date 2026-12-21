@@ -2,7 +2,6 @@ package dev.golem.core.harness;
 
 import dev.golem.core.GolemCore;
 import dev.golem.core.client.ClientTicks;
-import dev.golem.core.client.Frames;
 import dev.golem.core.platform.Lifecycle;
 import dev.golem.core.platform.Platform;
 import java.util.Locale;
@@ -13,6 +12,8 @@ import net.neoforged.neoforge.common.NeoForge;
 //?} else if forge {
 /*import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+*///?} else {
+/*import dev.golem.core.client.Frames;
 *///?}
 
 /**

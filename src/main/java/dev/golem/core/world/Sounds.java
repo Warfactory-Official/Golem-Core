@@ -51,6 +51,7 @@ public final class Sounds {
         }
     }
 
+
     /** The registry id a sound event carries ({@code location()} from 1.21.2; {@code getLocation()} before). */
     public static
             //? if >=1.21.11 {

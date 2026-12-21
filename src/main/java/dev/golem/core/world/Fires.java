@@ -5,11 +5,8 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.state.BlockState;
 
 /** Fire simulation rules whose vanilla entry point changed across eras. */
 public final class Fires {
@@ -29,7 +26,9 @@ public final class Fires {
      * Whether fire can catch on {@code state} from {@code face}: the loader's flammability registry, which
      * is what vanilla fire itself consults (Forge-like loaders extend the state, Fabric keeps a registry).
      */
-    public static boolean isFlammable(BlockGetter level, BlockPos pos, BlockState state, Direction face) {
+    public static boolean isFlammable(net.minecraft.world.level.BlockGetter level, BlockPos pos,
+                                      net.minecraft.world.level.block.state.BlockState state,
+                                      net.minecraft.core.Direction face) {
         //? if forgelike {
         return state.isFlammable(level, pos, face);
         //?} elif >=26.1 {
@@ -57,7 +56,9 @@ public final class Fires {
     }
 
     /** The chance fire spreads onto {@code state} from {@code face} (vanilla's ignite odds), from the same registry. */
-    public static int igniteOdds(BlockGetter level, BlockPos pos, BlockState state, Direction face) {
+    public static int igniteOdds(net.minecraft.world.level.BlockGetter level, BlockPos pos,
+                                 net.minecraft.world.level.block.state.BlockState state,
+                                 net.minecraft.core.Direction face) {
         //? if neoforge && >=26.4 {
         /*return state.getIgniteOdds(level, pos, face);
         *///?} elif forgelike {
@@ -72,7 +73,9 @@ public final class Fires {
     }
 
     /** The chance fire consumes {@code state} from {@code face} (vanilla's burn odds), from the same registry. */
-    public static int burnOdds(BlockGetter level, BlockPos pos, BlockState state, Direction face) {
+    public static int burnOdds(net.minecraft.world.level.BlockGetter level, BlockPos pos,
+                               net.minecraft.world.level.block.state.BlockState state,
+                               net.minecraft.core.Direction face) {
         //? if neoforge && >=26.4 {
         /*return state.getBurnOdds(level, pos, face);
         *///?} elif forgelike {

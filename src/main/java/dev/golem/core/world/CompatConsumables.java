@@ -21,8 +21,8 @@ public final class CompatConsumables {
     }
 
     /**
-     * As {@link #foodAlwaysEdible(Item.Properties, int, float, List)}, taking {@code consumeSeconds} to eat it (1.6 by
-     * default). 1.20.1 foods are fixed at 1.6 s, or 0.8 s when fast; an item there overrides
+     * As {@link #foodAlwaysEdible(Item.Properties, int, float, List)}, taking {@code consumeSeconds} to eat it
+     * (vanilla's default is 1.6). 1.20.1 foods are fixed at 1.6 s, or 0.8 s when fast; an item there overrides
      * {@link CompatItem#compatUseDuration} instead.
      */
     public static Item.Properties foodAlwaysEdible(Item.Properties properties, int nutrition, float saturation,

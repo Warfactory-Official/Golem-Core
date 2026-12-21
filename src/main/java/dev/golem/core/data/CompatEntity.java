@@ -4,8 +4,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 //? if >=1.21.1 {
@@ -82,23 +80,26 @@ public abstract class CompatEntity extends Entity {
     }
     *///?}
 
-    /** This entity's bounding box at {@code position}; below 1.21.11 the box around {@link #position()}, moved. */
-    protected AABB compatBoundingBox(Vec3 position) {
+    /**
+     * This entity's bounding box at {@code position}. 1.21.11 asks {@code makeBoundingBox(Vec3)}; older versions ask
+     * {@code makeBoundingBox()} and the box is built around {@link #position()}.
+     */
+    protected net.minecraft.world.phys.AABB compatBoundingBox(net.minecraft.world.phys.Vec3 position) {
         //? if >=1.21.11 {
         return super.makeBoundingBox(position);
         //?} else {
-        /*return super.makeBoundingBox().move(position.subtract(position()));
+        /*return super.makeBoundingBox();
         *///?}
     }
 
     //? if >=1.21.11 {
     @Override
-    protected AABB makeBoundingBox(Vec3 position) {
+    protected net.minecraft.world.phys.AABB makeBoundingBox(net.minecraft.world.phys.Vec3 position) {
         return compatBoundingBox(position);
     }
     //?} else {
     /*@Override
-    protected AABB makeBoundingBox() {
+    protected net.minecraft.world.phys.AABB makeBoundingBox() {
         return compatBoundingBox(position());
     }
     *///?}

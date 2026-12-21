@@ -10,21 +10,11 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Supplier;
 import net.fabricmc.fabric.api.client.model.loading.v1.PreparableModelLoadingPlugin;
-import net.fabricmc.fabric.api.renderer.v1.RendererAccess;
-import net.fabricmc.fabric.api.renderer.v1.model.ForwardingBakedModel;
-import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.model.BlockModel;
-import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.UnbakedModel;
-import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 
 final class UnbakedModelBindings {
@@ -53,44 +43,6 @@ final class UnbakedModelBindings {
                 return custom;
             });
         });
-    }
-
-    /** {@code model} drawn through the renderer API, so its full-bright quads take the emissive material. */
-    static BakedModel emissive(BakedModel model) {
-        return new EmissiveModel(model);
-    }
-
-    private static final class EmissiveModel extends ForwardingBakedModel {
-        EmissiveModel(BakedModel model) {
-            this.wrapped = model;
-        }
-
-        @Override
-        public boolean isVanillaAdapter() {
-            return false;
-        }
-
-        @Override
-        public void emitBlockQuads(BlockAndTintGetter level, BlockState state, BlockPos pos,
-                                   Supplier<RandomSource> random, RenderContext context) {
-            emit(state, random, context);
-        }
-
-        @Override
-        public void emitItemQuads(ItemStack stack, Supplier<RandomSource> random, RenderContext context) {
-            emit(null, random, context);
-        }
-
-        private void emit(@Nullable BlockState state, Supplier<RandomSource> random, RenderContext context) {
-            var renderer = RendererAccess.INSTANCE.getRenderer();
-            var plain = renderer.materialFinder().find();
-            var glowing = renderer.materialFinder().emissive(true).find();
-            var emitter = context.getEmitter();
-            for (var quad : wrapped.getQuads(state, null, random.get())) {
-                emitter.fromVanilla(quad, quad.getVertices()[6] == GroupedBaker.FULL_BRIGHT ? glowing : plain, null);
-                emitter.emit();
-            }
-        }
     }
 
     private record Definition(@Nullable JsonObject json, @Nullable ResourceLocation parent) {}

@@ -107,8 +107,9 @@ public abstract class CompatBlockEntity extends BlockEntity {
     }
 
     /**
-     * The chunk-load sync tag when {@link #syncFullTagOnChunkLoad} is on: the persisted state by default. Override to
-     * hide saved state from clients; {@link #loadData} then reads both forms.
+     * Writes what the chunk-load sync tag carries when {@link #syncFullTagOnChunkLoad} is on: the persisted state by
+     * default. A block entity whose saved state holds something its clients must not see writes the rest here, and
+     * {@link #loadData} reads both forms.
      */
     protected void saveUpdateData(DataOut out) {
         saveData(out);
@@ -338,9 +339,10 @@ public abstract class CompatBlockEntity extends BlockEntity {
         putCarriedData(tag);
     }
 
-    // Before 1.20.5 a loot table can only copy_nbt from this tag: legacy-recipes.gradle.kts turns copy_components of
-    // custom_data into a copy of this key to BlockEntityTag, which BlockItem merges back into load() above. It repeats
-    // state the tag already holds, so re-applying it on a chunk load changes nothing.
+    // Before 1.20.5 there are no implicit item components: a loot table can only copy_nbt from this tag. The
+    // legacy loot conversion (HBM legacy-recipes.gradle.kts) turns copy_components of custom_data into a copy
+    // of this key to BlockEntityTag, which BlockItem merges back into load() above. It describes the state
+    // the rest of the tag already holds, so re-applying it on an ordinary chunk load changes nothing.
     private void putCarriedData(CompoundTag tag) {
         CompoundTag carried = collectCarriedData();
         if (carried != null) tag.put(LEGACY_CARRIED_KEY, carried);

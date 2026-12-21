@@ -5,7 +5,6 @@ package dev.golem.core.ae2;
 import appeng.api.storage.MEStorage;
 import appeng.capabilities.Capabilities;
 import dev.golem.core.autocraft.CraftingMachinePorts;
-import dev.golem.core.platform.ForgeCapabilityKeys;
 import dev.golem.core.storage.ItemStorePorts;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
@@ -52,7 +51,7 @@ final class ForgeLookups {
     }
 
     private static <T> void attach(String name, Predicate<Block> carriers, Answer<T> answer, Capability<T> capability) {
-        var key = ForgeCapabilityKeys.next(name);
+        var key = dev.golem.core.platform.ForgeCapabilityKeys.next(name);
         MinecraftForge.EVENT_BUS.addGenericListener(BlockEntity.class, (AttachCapabilitiesEvent<BlockEntity> event) -> {
             BlockEntity be = event.getObject();
             if (!carriers.test(be.getBlockState().getBlock())) return;

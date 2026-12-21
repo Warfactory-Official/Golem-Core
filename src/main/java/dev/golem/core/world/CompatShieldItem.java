@@ -9,8 +9,12 @@ import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.TooltipFlag;
 
 /**
- * A shield with one tooltip override and one repair tag on every version. From 1.21.11 its behaviour is components
- * set by {@link #properties}; below it {@link ShieldItem} supplies it.
+ * A shield with one tooltip override and one repair declaration for every supported Minecraft version.
+ *
+ * <p>From 1.21.11 a shield is described by components ({@code repairable}, an off-hand {@code equippable},
+ * {@code blocks_attacks}, {@code break_sound}); {@link #properties} sets them. Below it {@link ShieldItem}
+ * already blocks, equips and breaks like vanilla's, and repair is the {@code isValidRepairItem} override this
+ * class answers from the same tag.
  */
 public class CompatShieldItem extends ShieldItem {
 
@@ -26,7 +30,10 @@ public class CompatShieldItem extends ShieldItem {
         *///?}
     }
 
-    /** Vanilla shield behaviour as components from 1.21.11; a stack of one on older versions. */
+    /**
+     * Vanilla shield behaviour as components from 1.21.11 (blocks 90% of damage from the front after a 5-tick delay,
+     * off-hand only, shield sounds); a stack of one on older versions, where {@link ShieldItem} supplies it.
+     */
     public static Item.Properties properties(Item.Properties base, TagKey<Item> repair) {
         //? if >=26.1 {
         return base.stacksTo(1).repairable(repair)
@@ -78,7 +85,11 @@ public class CompatShieldItem extends ShieldItem {
                                 net.minecraft.world.item.component.TooltipDisplay display,
                                 java.util.function.Consumer<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltip, flag);
-        appendCompatHoverText(stack, CompatTooltipContext.INSTANCE, CompatTooltipContext.sink(tooltip), flag);
+        appendCompatHoverText(stack, CompatTooltipContext.INSTANCE, new java.util.AbstractList<>() {
+            @Override public Component get(int index) { throw new UnsupportedOperationException(); }
+            @Override public int size() { return 0; }
+            @Override public void add(int index, Component component) { tooltip.accept(component); }
+        }, flag);
     }
     //?} else if >=1.21.1 {
     /*@Override

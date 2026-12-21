@@ -5,7 +5,6 @@ import dev.golem.core.hook.Hook;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Screenshot;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -19,8 +18,9 @@ import net.minecraft.network.chat.Component;
 public final class Screenshots {
 
     /**
-     * Runs when the screenshot key is pressed. Every listener runs; if any returns true vanilla's grab is skipped and
-     * that listener must call {@link #grab} itself.
+     * Runs when the screenshot key is pressed, before vanilla grabs the frame. A listener returning true takes the
+     * grab over (vanilla's is skipped) and must call {@link #grab} itself, typically after the next frame. Every
+     * listener runs; the grab is skipped if any returned true.
      */
     public static final Hook<BooleanSupplier> BEFORE_GRAB = Hook.of(listeners -> () -> {
         boolean deferred = false;
@@ -33,16 +33,16 @@ public final class Screenshots {
     /** Vanilla's screenshot-key grab: saves the main render target to the game directory's screenshots folder. */
     public static void grab(Consumer<Component> message) {
         Minecraft minecraft = Minecraft.getInstance();
-        Screenshot.grab(minecraft.gameDirectory, minecraft.getMainRenderTarget(), message);
+        net.minecraft.client.Screenshot.grab(minecraft.gameDirectory, minecraft.getMainRenderTarget(), message);
     }
 
     /** Captures the whole main render target; the image's origin is its top-left corner. */
     public static void capture(Consumer<NativeImage> consumer) {
         Minecraft minecraft = Minecraft.getInstance();
         //? if >=1.21.11 {
-        Screenshot.takeScreenshot(minecraft.getMainRenderTarget(), consumer::accept);
+        net.minecraft.client.Screenshot.takeScreenshot(minecraft.getMainRenderTarget(), consumer::accept);
         //?} else {
-        /*consumer.accept(Screenshot.takeScreenshot(minecraft.getMainRenderTarget()));
+        /*consumer.accept(net.minecraft.client.Screenshot.takeScreenshot(minecraft.getMainRenderTarget()));
         *///?}
     }
 

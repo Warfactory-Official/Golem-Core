@@ -1,6 +1,7 @@
 package dev.golem.core.world;
 
-// TODO(dispense): 26.4 dispenses through the DISPENSE_BEHAVIOR item component; no 26.4 form yet.
+// TODO: 26.4 dispenses through the data-driven DISPENSE_BEHAVIOR item component and dispense behaviour types; this
+//  facade and DispenserBlock.registerBehavior have no 26.4 form until a registration entry point is designed.
 //? if <26.4 {
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -14,7 +15,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.DispenserBlock;
 
-/** A dispenser behaviour written against a level, a position and a facing instead of {@code BlockSource}. */
+/**
+ * A dispenser behaviour written against a level, a position and a facing instead of {@code BlockSource}, which
+ * 1.20.5 turned from an interface ({@code getLevel}/{@code getPos}) into a record ({@code level}/{@code pos}).
+ */
 public abstract class CompatDispenseBehavior extends DefaultDispenseItemBehavior {
 
     private static final DefaultDispenseItemBehavior VANILLA = new DefaultDispenseItemBehavior();
@@ -58,7 +62,7 @@ public abstract class CompatDispenseBehavior extends DefaultDispenseItemBehavior
 
         /**
          * Takes one item and gives {@code remainder} back: in its place when the stack empties, otherwise into
-         * the dispenser or, if full, out into the world.
+         * the dispenser or, if full, out into the world. Vanilla spells this from 1.21; before it, by hand.
          */
         public ItemStack consumeWithRemainder(ItemStack stack, ItemStack remainder) {
             //? if >=1.21 {

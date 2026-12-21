@@ -11,10 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * {@link Fires#onBurnAttempt}: vanilla's burn-out roll, renamed {@code tryCatchFire} by Forge 1.20.1. Why a mixin:
- * {@code checkBurnOut} is private with no callback, no loader fires an event for it, and widening adds none.
- */
+/** {@link Fires#onBurnAttempt}: vanilla's burn-out roll, renamed {@code tryCatchFire} by Forge 1.20.1. */
 @Mixin(FireBlock.class)
 public abstract class MixinFireBurnAttempt {
     //? if forge {

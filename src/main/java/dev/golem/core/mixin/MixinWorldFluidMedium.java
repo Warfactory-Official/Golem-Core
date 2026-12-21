@@ -1,44 +1,35 @@
 package dev.golem.core.mixin;
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import dev.golem.core.fluid.WorldFluids;
-import net.minecraft.core.Holder;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.material.Fluid;
-import net.minecraft.world.level.material.FluidState;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
-
-// WorldFluids.entityMedium: NeoForge and Forge file an entity's fluid state under a FluidType, and their isInWater,
-// isInLava, current and lava burning read vanilla water's and lava's types, so a WATER or LAVA world fluid with its own
-// type got none of those. The loaders replace vanilla's fluid tag reads, neither lets one type stand for another, and a
-// widener cannot change which type is read. Fabric reads the tags and needs nothing (empty there).
+// WorldFluids.entityMedium: NeoForge and Forge key an entity's fluid state by FluidType (26.1's per-type trackers, 26.3's
+// per-fluid trackers whose type every query reads, the older fluid type heights and eye type), and their
+// isInWater/isInLava, current and lava burning read vanilla water's and lava's types, so a WATER or LAVA world fluid with
+// its own type gave entities none of those. Rung 1: vanilla reads the fluid tags, which the loaders replaced. Rung 2:
+// neither loader lets a type stand for another. Rung 3: an access widener cannot change which type is read. So the one
+// read that files a cell under a type is redirected; Fabric reads the tags and needs nothing (empty there).
 //? if neoforge && >=26.1 {
-@Mixin(net.minecraft.world.entity.EntityFluidInteraction.class)
+@org.spongepowered.asm.mixin.Mixin(net.minecraft.world.entity.EntityFluidInteraction.class)
 //?} else {
-/*@Mixin(Entity.class)
+/*@org.spongepowered.asm.mixin.Mixin(net.minecraft.world.entity.Entity.class)
 *///?}
 public abstract class MixinWorldFluidMedium {
     //? if neoforge && >=26.3 && <26.4 {
-    /*@ModifyExpressionValue(
+    /*@com.llamalad7.mixinextras.injector.ModifyExpressionValue(
             method = "update(Lnet/minecraft/world/entity/Entity;Ljava/util/function/Predicate;)Z",
-            at = @At(value = "INVOKE",
+            at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
                     target = "Lnet/minecraft/world/level/material/FluidState;typeHolder()Lnet/minecraft/core/Holder;"))
-    private Holder<Fluid> golem$medium(Holder<Fluid> fluid) {
-        return WorldFluids.entityMedium(fluid);
+    private net.minecraft.core.Holder<net.minecraft.world.level.material.Fluid> golem$medium(
+            net.minecraft.core.Holder<net.minecraft.world.level.material.Fluid> fluid) {
+        return dev.golem.core.fluid.WorldFluids.entityMedium(fluid);
     }
     *///?} elif neoforge && >=26.1 && <26.3 {
-    @ModifyVariable(
+    @org.spongepowered.asm.mixin.injection.ModifyVariable(
             method = "getTrackerFor(Lnet/neoforged/neoforge/fluids/FluidType;)Lnet/minecraft/world/entity/EntityFluidInteraction$Tracker;",
-            at = @At("HEAD"), argsOnly = true)
+            at = @org.spongepowered.asm.mixin.injection.At("HEAD"), argsOnly = true)
     private net.neoforged.neoforge.fluids.FluidType golem$medium(net.neoforged.neoforge.fluids.FluidType type) {
-        return WorldFluids.entityMedium(type);
+        return dev.golem.core.fluid.WorldFluids.entityMedium(type);
     }
     //?} elif neoforge && <26.1 {
-    /*@WrapOperation(
+    /*@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(
             method = {
                     //? if >=1.21.11 {
                     "updateFluidHeightAndDoFluidPushing(Z)V",
@@ -46,29 +37,29 @@ public abstract class MixinWorldFluidMedium {
                     /^"updateFluidHeightAndDoFluidPushing()V",
                     ^///?}
                     "updateFluidOnEyes"},
-            at = @At(value = "INVOKE",
+            at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
                     target = "Lnet/minecraft/world/level/material/FluidState;getFluidType()Lnet/neoforged/neoforge/fluids/FluidType;"))
-    private net.neoforged.neoforge.fluids.FluidType golem$medium(FluidState state,
-            Operation<net.neoforged.neoforge.fluids.FluidType> original) {
-        return WorldFluids.entityMedium(original.call(state));
+    private net.neoforged.neoforge.fluids.FluidType golem$medium(net.minecraft.world.level.material.FluidState state,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<net.neoforged.neoforge.fluids.FluidType> original) {
+        return dev.golem.core.fluid.WorldFluids.entityMedium(original.call(state));
     }
     *///?} elif forge {
-    /*@WrapOperation(
-            // The pushing method and getFluidType are Forge's own and have no obfuscated names; updateFluidOnEyes does.
+    /*// The fluid pushing method and getFluidType are Forge's own and have no obfuscated names; updateFluidOnEyes does.
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(
             method = "updateFluidHeightAndDoFluidPushing(Ljava/util/function/Predicate;)V", remap = false,
-            at = @At(value = "INVOKE",
+            at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
                     target = "Lnet/minecraft/world/level/material/FluidState;getFluidType()Lnet/minecraftforge/fluids/FluidType;"))
-    private net.minecraftforge.fluids.FluidType golem$medium(FluidState state,
-            Operation<net.minecraftforge.fluids.FluidType> original) {
-        return WorldFluids.entityMedium(original.call(state));
+    private net.minecraftforge.fluids.FluidType golem$medium(net.minecraft.world.level.material.FluidState state,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<net.minecraftforge.fluids.FluidType> original) {
+        return dev.golem.core.fluid.WorldFluids.entityMedium(original.call(state));
     }
 
-    @WrapOperation(method = "updateFluidOnEyes",
-            at = @At(value = "INVOKE", remap = false,
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "updateFluidOnEyes",
+            at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE", remap = false,
                     target = "Lnet/minecraft/world/level/material/FluidState;getFluidType()Lnet/minecraftforge/fluids/FluidType;"))
-    private net.minecraftforge.fluids.FluidType golem$eyeMedium(FluidState state,
-            Operation<net.minecraftforge.fluids.FluidType> original) {
-        return WorldFluids.entityMedium(original.call(state));
+    private net.minecraftforge.fluids.FluidType golem$eyeMedium(net.minecraft.world.level.material.FluidState state,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<net.minecraftforge.fluids.FluidType> original) {
+        return dev.golem.core.fluid.WorldFluids.entityMedium(original.call(state));
     }
     *///?}
 }

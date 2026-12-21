@@ -16,11 +16,13 @@ import org.joml.Vector3f;
 
 final class GroupedBaker {
     private static final int STRIDE = Geometry.FLOATS_PER_VERTEX;
-    /**
-     * Full block and sky light in a quad's lightmap slot. Forge and NeoForge keep it over a darker world light; legacy
-     * Fabric reads it only through the emissive renderer material {@code UnbakedModelBindings} gives such quads.
-     */
-    static final int FULL_BRIGHT = 0x00F000F0;
+    private static final int WHITE = GroupedModelJson.WHITE;
+    private static final int BLACK = 0xFF000000;
+    /** The packed lightmap of full block and sky light, which the loaders keep over a darker world light. */
+    private static final int FULL_BRIGHT = 0x00F000F0;
+    private static final int[] FRONT = {0, 1, 2, 3};
+    /** A double-sided part's reversed copy, wound the other way as ntm-next's {@code double_sided} baked it. */
+    private static final int[] BACK = {2, 1, 0, 3};
 
     private GroupedBaker() {}
 
@@ -31,11 +33,11 @@ final class GroupedBaker {
      * The model's quads. Its layer is the model's own here, so {@code translucent} reaches the bindings as the render
      * type hint and blackout parts keep that layer.
      */
-    static List<BakedQuad> bake(GroupedModel model, String name, ModelState state,
-                                Function<String, TextureAtlasSprite> sprites) {
+    static List<BakedQuad> bake(GroupedModel model, ModelState state, Function<String, TextureAtlasSprite> sprites) {
         var spec = model.spec();
         if (state.isUvLocked()) {
-            throw new IllegalArgumentException("Grouped model UV locking requires an authored UV policy: " + name);
+            throw new IllegalArgumentException("Grouped model UV locking requires an authored UV policy: "
+                    + spec.groups().get(0).model());
         }
         var result = new ArrayList<BakedQuad>();
         var matrix = state.getRotation().getMatrix();
@@ -43,22 +45,21 @@ final class GroupedBaker {
         boolean shade = options.shade();
         Look overlay = null;
         if (spec.overlay() != null) {
-            float[] scale = spec.uvScale(spec.overlay());
-            overlay = new Look(sprites.apply(spec.overlay()), spec.overlayTint(), GroupedModelJson.WHITE, false,
-                    scale[0], scale[1]);
+            float[] scale = scale(spec, spec.overlay());
+            overlay = new Look(sprites.apply(spec.overlay()), spec.overlayTint(), WHITE, false, scale[0], scale[1]);
         }
         for (var group : spec.groups()) {
             var sprite = sprites.apply(group.slot());
-            float[] scale = spec.uvScale(group.slot());
+            float[] scale = scale(spec, group.slot());
             for (var part : group.parts()) {
-                var look = new Look(sprite, -1, options.blackout().contains(part) ? GroupedFaces.BLACK : group.color(),
+                var look = new Look(sprite, -1, options.blackout().contains(part) ? BLACK : group.color(),
                         options.emissive().contains(part), scale[0], scale[1]);
                 var twoSided = options.doubleSided().contains(part);
                 Look over = overlay;
                 Consumer<float[]> bake = face -> {
-                    result.add(quad(face, GroupedFaces.FRONT, model, matrix, look, shade, true));
-                    if (twoSided) result.add(quad(face, GroupedFaces.BACK, model, matrix, look, shade, true));
-                    if (over != null) result.add(quad(face, GroupedFaces.FRONT, model, matrix, over, shade, true));
+                    result.add(quad(face, FRONT, model, matrix, look, shade, true));
+                    if (twoSided) result.add(quad(face, BACK, model, matrix, look, shade, true));
+                    if (over != null) result.add(quad(face, FRONT, model, matrix, over, shade, true));
                 };
                 var tiled = options.tiled().contains(part);
                 for (var face : GeometryFaces.faces(model.parts(group.model(), List.of(part)))) {
@@ -71,14 +72,18 @@ final class GroupedBaker {
         }
         for (var box : spec.boxes()) {
             for (var entry : box.faces().entrySet()) {
-                float[] scale = spec.uvScale(entry.getValue());
+                float[] scale = scale(spec, entry.getValue());
                 var look = new Look(sprites.apply(entry.getValue()), -1, box.color(), false, scale[0], scale[1]);
                 // Boxes are authored in block space, outside the mesh offset.
                 float[] face = GroupedFaces.boxFace(box.from(), box.to(), entry.getKey(), box.uvs().get(entry.getKey()));
-                result.add(quad(face, GroupedFaces.FRONT, model, matrix, look, shade, false));
+                result.add(quad(face, FRONT, model, matrix, look, shade, false));
             }
         }
         return result;
+    }
+
+    private static float[] scale(GroupedModelJson.Spec spec, String slot) {
+        return spec.uvScales().getOrDefault(slot, new float[]{1F, 1F});
     }
 
     /** One face, four corners in a row, with its corners taken in {@code order}; {@code offset}: a mesh face. */

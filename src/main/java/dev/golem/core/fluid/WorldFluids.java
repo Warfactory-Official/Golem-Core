@@ -45,9 +45,10 @@ import org.jspecify.annotations.Nullable;
  *       {@code quanta - 1} blocks on flat ground, never creates sources, and a finite fluid conserves its
  *       volume. Ticks are block ticks every {@link Spec#tickDelay} game ticks, as 1.7 scheduled them.</li>
  *   <li>{@link Physics} says how entities move inside it (1.7's {@code Material.water} / {@code Material.lava}).
- *       NeoForge before 26.4 and Forge move entities by {@code FluidType} ({@code entityMedium}); Fabric 26.1 to
- *       26.3 by a {@code FluidBehavior} on {@code golemcore:water_like}; 26.4 by the fluid's travel hook; older
- *       Fabric only by the vanilla tags (see {@link #physicsTags}). Test for
+ *       NeoForge before 26.4 and Forge move entities by {@code FluidType}, so entities track the fluid as vanilla
+ *       water's or lava's type there ({@code entityMedium}); Fabric 26.1 to 26.3 by a {@code FluidBehavior} on
+ *       {@code golemcore:water_like}; 26.4 by the fluid's travel hook on both loaders; older Fabric only by the
+ *       vanilla tags (see {@link #physicsTags}). Test for
  *       1.7's water with {@link #isWater}. {@code NONE} is 1.7's custom liquid material: no swimming, no current,
  *       the entity falls and walks through as through air.</li>
  * </ul>
@@ -60,8 +61,9 @@ public final class WorldFluids {
 
     //? if neoforge && >=1.21.11 && <26.1 {
     /*/^*
-     * Moves {@code entity} as 26.1 NeoForge does. A lava-physics fluid is tracked as lava, so it is found at the feet:
-     * 1.21.11 would otherwise run lava travel after the fluid's type had moved it.
+     * Moves {@code entity} by the first world fluid it is in that moves entities itself, as 26.1 NeoForge does. A
+     * lava-physics fluid is tracked as vanilla lava's type ({@link #entityMedium}), so it is found by the fluid at the
+     * entity's feet: 21.11's own travel would run vanilla lava travel after the fluid's type had moved it.
      ^/
     public static boolean travel(LivingEntity entity, net.minecraft.world.phys.Vec3 input, double gravity) {
         if (entity.level().getFluidState(entity.blockPosition()).getType() instanceof WorldFluid fluid
@@ -89,7 +91,10 @@ public final class WorldFluids {
     public enum Physics { WATER, LAVA, NONE }
 
     //? if neoforge && <26.4 {
-    /** The type entities track {@code type} as: vanilla water's or lava's for a world fluid of that {@link Physics}. */
+    /**
+     * The fluid type entities track {@code type} as: vanilla water's or lava's for a fluid with that {@link Physics},
+     * so an entity swims, burns and drifts in it exactly as in the vanilla fluid; any other type as itself.
+     */
     public static net.neoforged.neoforge.fluids.FluidType entityMedium(net.neoforged.neoforge.fluids.FluidType type) {
         if (!(type instanceof WorldFluidType world)) return type;
         return switch (world.handle.spec.physics()) {
@@ -111,7 +116,10 @@ public final class WorldFluids {
     }
     *///?}
     //?} elif forge {
-    /*/^* The type entities track {@code type} as: vanilla water's or lava's for a world fluid of that {@link Physics}. ^/
+    /*/^*
+     * The fluid type entities track {@code type} as: vanilla water's or lava's for a fluid with that {@link Physics},
+     * so an entity swims, burns and drifts in it exactly as in the vanilla fluid; any other type as itself.
+     ^/
     public static net.minecraftforge.fluids.FluidType entityMedium(net.minecraftforge.fluids.FluidType type) {
         if (!(type instanceof WorldFluidType world)) return type;
         return switch (world.handle.spec.physics()) {

@@ -3,8 +3,11 @@ package dev.golem.core.client;
 import dev.golem.core.hook.Hook;
 
 /**
- * The level renderer's lifetime: its GPU resources are released in {@code close} and rebuilt by {@code allChanged}
- * (resource reload, render-distance or graphics change), which later nodes name {@code invalidateCompiledGeometry}.
+ * The level renderer's lifetime: its GPU resources are released in {@code close} and rebuilt by
+ * {@code allChanged} (resource reload, render-distance or graphics change; from 26.2 {@code LevelExtractor.allChanged}
+ * requests it and {@code LevelRenderer.invalidateCompiledGeometry} performs it).
+ *
+ * <p>Client-only.
  */
 public final class LevelRendererHooks {
 
@@ -18,7 +21,7 @@ public final class LevelRendererHooks {
         CLOSE.register(action);
     }
 
-    /** Runs at the end of {@code LevelRenderer.allChanged} (or {@code invalidateCompiledGeometry}). */
+    /** Runs at the end of {@code LevelRenderer.allChanged} ({@code invalidateCompiledGeometry} from 26.2). */
     public static void onAllChanged(Runnable action) {
         ALL_CHANGED.register(action);
     }

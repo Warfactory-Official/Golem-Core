@@ -3,7 +3,6 @@ package dev.golem.core.world;
 import java.util.function.Supplier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.level.Level;
 
 /**
  * Music discs, declared the same way on every version.
@@ -71,7 +70,7 @@ public final class Records {
      * The network id of a data-driven jukebox song, for the world event that starts playback. Songs are data from
      * 1.21, so 1.20.1 has no id and answers {@code -1}.
      */
-    public static int songEventId(Level level, String namespace, String song) {
+    public static int songEventId(net.minecraft.world.level.Level level, String namespace, String song) {
         //? if >=1.21.2 {
         var songs = level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.JUKEBOX_SONG);
         return songs.getId(songs.getOrThrow(net.minecraft.resources.ResourceKey.create(

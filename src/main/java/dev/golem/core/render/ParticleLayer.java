@@ -39,7 +39,15 @@ public enum ParticleLayer {
      *
      * <p>Resolved to a native additive particle layer by {@link CompatParticle}.
      */
-    ADDITIVE;
+    ADDITIVE,
+
+    /**
+     * Premultiplied alpha, fullbright: the colour is what the quad adds, the alpha how much of what lies behind it the
+     * quad hides. Colour {@code c * a} at alpha {@code a} draws as {@link #EMISSIVE} draws {@code c} at {@code a}, and
+     * the same colour at alpha 0 as {@link #ADDITIVE} does, so one particle can fade from glow to smoke. The sprite is
+     * premultiplied as it is sampled, and no fragment with coverage is discarded.
+     */
+    PREMULTIPLIED;
 
     /** Whether this layer ignores world lighting and draws at full brightness. */
     public boolean isFullbright() {

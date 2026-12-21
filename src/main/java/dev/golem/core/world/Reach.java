@@ -4,7 +4,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 
-/** A player's interaction reach; Fabric 1.20.1 has only vanilla's creative and survival constants. */
+/**
+ * A player's interaction reach. 1.20.5 made it an attribute ({@code blockInteractionRange}) with
+ * {@code isWithin*InteractionRange} checks from 1.21.2; Forge 1.20.1 exposes it through its reach attributes, and
+ * Fabric 1.20.1 has only vanilla's creative/survival constants.
+ */
 public final class Reach {
 
     private Reach() {}

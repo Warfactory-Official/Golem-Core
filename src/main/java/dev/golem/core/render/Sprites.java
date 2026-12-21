@@ -1,8 +1,8 @@
 package dev.golem.core.render;
 
-import com.mojang.serialization.MapCodec;
 import dev.golem.core.GolemCore;
 import dev.golem.core.Ids;
+import com.mojang.serialization.MapCodec;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -107,7 +107,7 @@ public final class Sprites {
         }
 
         //? if <1.21.11 {
-        /*/^* The native type a source instance names below 1.21.11, where the type object identifies the source. ^/
+        /*/^* The native type a source instance names below 26.1, where the type object itself identifies the source. ^/
         public net.minecraft.client.renderer.texture.atlas.SpriteSourceType type() {
             return type;
         }
@@ -115,8 +115,12 @@ public final class Sprites {
     }
 
     /**
-     * Registers a sprite source type so an atlas JSON naming {@code id} parses to {@code codec}. Call from client
-     * initialisation, before resources load. Extend {@link CompatSpriteSource} with the returned handle.
+     * Registers a sprite source type so an atlas JSON naming {@code id} parses to {@code codec}. Call from
+     * client initialisation, before resources load; the NeoForge event that completes it fires on the mod bus.
+     *
+     * <p>NeoForge exposes an event; Fabric and Forge write the vanilla registry through an accessor. 26.4 keeps
+     * codecs in a client registry, 26.1 in an id mapper, 1.21 wraps a {@code MapCodec} in a {@code SpriteSourceType},
+     * and 1.20.1 wraps a plain {@code Codec}. Extend {@link CompatSpriteSource} with the returned handle to implement the source.
      */
     public static SourceType registerSourceType(String id, MapCodec<? extends SpriteSource> codec) {
         var handle = new SourceType(codec);
@@ -178,6 +182,19 @@ public final class Sprites {
             remapType = registerSourceType(typeId(), InterpolatedRemapSource.CODEC);
         }
         return remapType;
+    }
+
+    //movblock: DO NOT CHANGE - ASK ME FIRST
+    /**
+     * Whether a sprite is animated: 1.21.11 answers directly; below it the ticker is only created for an
+     * animated sprite.
+     */
+    public static boolean animated(net.minecraft.client.renderer.texture.SpriteContents contents) {
+        //? if >=1.21.11 {
+        return contents.isAnimated();
+        //?} else {
+        /*return contents.createTicker() != null;
+        *///?}
     }
 
     /**

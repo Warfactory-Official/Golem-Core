@@ -8,24 +8,38 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
-//? if forge {
+//? if >=26.1 {
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+//?} else {
 /*import com.google.common.collect.ImmutableList;
 import java.util.function.Predicate;
 import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.shapes.Shapes;
-*///?} else {
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-//?}
+*///?}
 
 /**
- * Hands {@code EntityGetter.getEntityCollisions} results to {@link Collisions#extend}: no callback or loader event sees
- * the shapes, and widening cannot add one. Forge 1.20.1's Mixin 0.8.5 cannot inject into interface methods, so there the
- * default is copied onto {@code Level} with the extension applied; implementing the interface pairs it when remapped.
+ * Hands {@code EntityGetter.getEntityCollisions} results to {@link Collisions#extend}.
+ *
+ * <p>Why a mixin: (1) vanilla has no callback for the shapes a collision query sees; (2) neither loader raises an event
+ * for it; (3) widening does not help, the result is only known at the return. From 26.1 one injection at the default
+ * method's return. Before 26.1 Mixin cannot inject into an interface default, and nothing overrides it, so the default
+ * is copied onto {@code Level}, with the extension applied; the mixin implements the interface so that remapping
+ * pairs the copy with the interface method.
  */
-//? if forge {
+//? if >=26.1 {
+@Mixin(EntityGetter.class)
+public interface MixinCollisions {
+
+    @Inject(method = "getEntityCollisions", at = @At("RETURN"), cancellable = true)
+    private void golem$extendCollisions(@Nullable Entity source, AABB area,
+                                        CallbackInfoReturnable<List<VoxelShape>> cir) {
+        cir.setReturnValue(Collisions.extend(cir.getReturnValue(), source, (EntityGetter) this, area));
+    }
+}
+//?} else {
 /*@Mixin(Level.class)
 public abstract class MixinCollisions implements EntityGetter {
 
@@ -45,14 +59,4 @@ public abstract class MixinCollisions implements EntityGetter {
         return Collisions.extend(shapes, source, this, area);
     }
 }
-*///?} else {
-@Mixin(EntityGetter.class)
-public interface MixinCollisions {
-
-    @Inject(method = "getEntityCollisions", at = @At("RETURN"), cancellable = true)
-    private void golem$extendCollisions(@Nullable Entity source, AABB area,
-                                        CallbackInfoReturnable<List<VoxelShape>> cir) {
-        cir.setReturnValue(Collisions.extend(cir.getReturnValue(), source, (EntityGetter) this, area));
-    }
-}
-//?}
+*///?}

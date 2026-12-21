@@ -6,6 +6,9 @@ Each release has a `## <version>` section; the release workflow uploads only the
 ## 1.0.9
 
 ### Added
+- `ParticleLayer.PREMULTIPLIED`: premultiplied-alpha particles, fullbright. The colour is what the quad adds and the
+  alpha how much of what lies behind it the quad hides, so one particle can fade from an additive glow to translucent
+  smoke. The sprite is premultiplied as sampled, nothing with coverage is discarded, and fog is premultiplied too.
 - `GameTestHelpers.onBlockUse`: a GameTest's listener on the loader's right-click-block event.
 - `CompatSlot`: a menu slot with 26.4's section (screen group and keyboard order); nodes before 26.4 ignore it.
 - `FormattedTexts.visit`: a text's styled runs, across 26.4's rename of that `visit` to `visitUnbounded`.
