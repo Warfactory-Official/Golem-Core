@@ -38,9 +38,19 @@ import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 
 final class GroupedModels {
+    private static final int WHITE = GroupedModelJson.WHITE;
+    private static final int BLACK = 0xFF000000;
     private static final int FULL_BRIGHT = 15;
+    private static final int[] FRONT = {0, 1, 2, 3};
+    /** A double-sided part's reversed copy, wound the other way as ntm-next's {@code double_sided} baked it. */
+    private static final int[] BACK = {2, 1, 0, 3};
 
-    /** Per bake, outside the baker's shared-operation map: a nested computeIfAbsent there throws "Recursive update". */
+    /**
+     * The meshes each bake has loaded, by the baker running it. The baker's own shared-operation cache cannot hold
+     * them: a block state model bakes inside that cache's {@code computeIfAbsent}, so computing a mesh there from a
+     * geometry bake re-enters the same {@code ConcurrentHashMap} on one thread, which throws "Recursive update" once
+     * the mesh lands in the reserved bin or its insert resizes the table.
+     */
     private static final Map<ModelBaker, Map<MeshKey, Geometry.Groups>> MESHES =
             Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -99,7 +109,10 @@ final class GroupedModels {
                 .computeIfAbsent(key, ignored -> key.loader().apply(key.source()));
     }
 
-    /** How one face is drawn; before 26.1 Fabric's transparency is its mesh quad's chunk layer, null for the block's. */
+    /**
+     * How one face is drawn: its sprite and material, vertex colour and the share of the sprite its art fills. Before
+     * 26.1 Fabric states the face's transparency as the chunk layer of its mesh quad, null for the block's own.
+     */
     private record Look(TextureAtlasSprite sprite,
                         //? if >=26.1 {
                         BakedQuad.MaterialInfo info,
@@ -128,9 +141,8 @@ final class GroupedModels {
                 //?} else {
                 /*var material = baker.sprites().resolveSlot(textures, spec.overlay(), name);
                 *///?}
-                float[] scale = spec.uvScale(spec.overlay());
-                overlay = look(baker, material, true, false, false, spec.overlayTint(), GroupedModelJson.WHITE, false,
-                        scale);
+                float[] scale = scale(spec.overlay());
+                overlay = look(baker, material, true, false, false, spec.overlayTint(), WHITE, false, scale);
             }
             for (var group : spec.groups()) {
                 var mesh = mesh(baker, meshes.get(group.model()));
@@ -139,18 +151,18 @@ final class GroupedModels {
                 //?} else {
                 /*var material = baker.sprites().resolveSlot(textures, group.slot(), name);
                 *///?}
-                float[] scale = spec.uvScale(group.slot());
+                float[] scale = scale(group.slot());
                 for (var part : group.parts()) {
                     var blackout = options.blackout().contains(part);
                     var emissive = options.emissive().contains(part);
                     var look = look(baker, material, false, blackout, options.translucent(), -1,
-                            blackout ? GroupedFaces.BLACK : group.color(), emissive, scale);
+                            blackout ? BLACK : group.color(), emissive, scale);
                     var twoSided = options.doubleSided().contains(part);
                     Look over = overlay;
                     Consumer<float[]> bake = face -> {
-                        output.add(quad(face, GroupedFaces.FRONT, look, baker, state, name, true));
-                        if (twoSided) output.add(quad(face, GroupedFaces.BACK, look, baker, state, name, true));
-                        if (over != null) output.add(quad(face, GroupedFaces.FRONT, over, baker, state, name, true));
+                        output.add(quad(face, FRONT, look, baker, state, name, true));
+                        if (twoSided) output.add(quad(face, BACK, look, baker, state, name, true));
+                        if (over != null) output.add(quad(face, FRONT, over, baker, state, name, true));
                     };
                     var tiled = options.tiled().contains(part);
                     for (var face : GeometryFaces.faces(mesh.parts(part))) {
@@ -168,11 +180,11 @@ final class GroupedModels {
                     //?} else {
                     /*var material = baker.sprites().resolveSlot(textures, entry.getValue(), name);
                     *///?}
-                    float[] scale = spec.uvScale(entry.getValue());
+                    float[] scale = scale(entry.getValue());
                     var look = look(baker, material, false, false, false, -1, box.color(), false, scale);
                     // Boxes are authored in block space, outside the mesh offset.
                     float[] face = GroupedFaces.boxFace(box.from(), box.to(), entry.getKey(), box.uvs().get(entry.getKey()));
-                    output.add(quad(face, GroupedFaces.FRONT, look, baker, state, name, false));
+                    output.add(quad(face, FRONT, look, baker, state, name, false));
                 }
             }
             return output.build();
@@ -209,6 +221,10 @@ final class GroupedModels {
             return new Look(sprite, tint, shade, color, emissive, scale[0], scale[1]);
             //?}
             *///?}
+        }
+
+        private float[] scale(String slot) {
+            return spec.uvScales().getOrDefault(slot, new float[]{1F, 1F});
         }
 
         /** One face, four corners in a row, with its corners taken in {@code order}; {@code offset}: a mesh face. */
@@ -290,7 +306,10 @@ final class GroupedModels {
                 sprite.getV0() + (sprite.getV1() - sprite.getV0()) * v);
     }
 
-    /** The baked faces: NeoForge carries a face's colour and normals on the quad, Fabric only in a renderer mesh. */
+    /**
+     * The baked faces. NeoForge carries a face's colour and normals on the quad; on Fabric only a renderer mesh carries
+     * them, so the faces bake into one, as ntm-next's Fabric half did.
+     */
     private static final class Output {
         private final List<Baked> faces = new ArrayList<>();
 
@@ -310,7 +329,7 @@ final class GroupedModels {
                 emitter.fromBakedQuad(face.quad());
                 for (int i = 0; i < 4; i++) emitter.normal(i, face.normals()[i]);
                 int color = face.look().color();
-                if (color != GroupedModelJson.WHITE) emitter.color(color, color, color, color);
+                if (color != WHITE) emitter.color(color, color, color, color);
                 if (face.look().emissive()) emitter.emissive(true);
                 //? if <26.1 {
                 /^emitter.renderLayer(face.look().layer());

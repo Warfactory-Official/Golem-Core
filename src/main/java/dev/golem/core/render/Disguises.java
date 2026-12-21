@@ -488,7 +488,7 @@ public final class Disguises {
         });
     }
 
-    /^* 26.1's material puts overlays on the cutout layer; 1.21.11 NeoForge asks the part. ^/
+    /^* 26.1's material puts overlays on the cutout layer; 1.21.11 asks the part (NeoForge) or the block (Fabric). ^/
     static final class ExtraPart26 implements net.minecraft.client.renderer.block.model.BlockModelPart {
         private final TextureAtlasSprite particle;
         private final List<net.minecraft.client.resources.model.geometry.BakedQuad>[] byCull;
@@ -603,18 +603,8 @@ public final class Disguises {
             if (disguise != null) model26(disguise).emitQuads(emitter, level, pos, disguise, random, cullTest);
             else delegate.emitQuads(emitter, level, pos, state, random, cullTest);
             if (look == null) return;
-            // A vanilla quad carries no colour, so the extras are emitted with theirs rather than through a part.
-            net.fabricmc.fabric.api.util.TriState ao = look.ambientOcclusion()
-                    ? net.fabricmc.fabric.api.util.TriState.DEFAULT : net.fabricmc.fabric.api.util.TriState.FALSE;
-            for (Quad quad : extras(look, level, pos, state)) {
-                if (cullTest.test(quad.cull())) continue;
-                emitter.cullFace(quad.cull());
-                emitter.fromBakedQuad(quad26(quad, look.ambientOcclusion()));
-                if (quad.color() != WHITE) emitter.color(quad.color(), quad.color(), quad.color(), quad.color());
-                emitter.ambientOcclusion(ao);
-                emitter.shadeMode(net.fabricmc.fabric.api.renderer.v1.mesh.ShadeMode.VANILLA);
-                emitter.emit();
-            }
+            net.minecraft.client.renderer.block.model.BlockModelPart extras = extraPart26(delegate, look, level, pos, state);
+            if (extras != null) extras.emitQuads(emitter, cullTest);
         }
     }
 

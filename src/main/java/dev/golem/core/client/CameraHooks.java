@@ -2,8 +2,6 @@ package dev.golem.core.client;
 
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import org.joml.Quaternionf;
-import org.joml.Vector3d;
 
 /** Client decision seam for a player-specific camera offset. */
 public final class CameraHooks {
@@ -77,12 +75,13 @@ public final class CameraHooks {
     }
 
     /**
-     * Turns and moves the placed camera after {@link #PITCH}: multiply {@code rotation} in place (roll included) and add
-     * a world-space shift to {@code offset}. Each listener sees what the earlier ones left.
+     * Turns and moves the placed camera, after {@link #PITCH}: {@code rotation} is the camera's own orientation, to be
+     * multiplied in place (roll included), and {@code offset} a world-space shift of its position that listeners add to.
+     * A listener sees the rotation the earlier ones left. Called once per camera setup.
      */
     @FunctionalInterface
     public interface Transform {
-        void transform(Entity entity, Quaternionf rotation, Vector3d offset);
+        void transform(Entity entity, org.joml.Quaternionf rotation, org.joml.Vector3d offset);
     }
 
     /** Every {@link Transform} listener, in phase order. */
@@ -108,8 +107,8 @@ public final class CameraHooks {
     *///?}
 
     /** Runs every {@link #TRANSFORM} listener; false (nothing touched) without one. */
-    public static boolean transform(Entity entity, Quaternionf rotation, Vector3d offset) {
-        if (TRANSFORM.isEmpty()) return false;
+    public static boolean transform(Entity entity, org.joml.Quaternionf rotation, org.joml.Vector3d offset) {
+        if (entity == null || TRANSFORM.isEmpty()) return false;
         for (Transform listener : TRANSFORM) listener.transform(entity, rotation, offset);
         return true;
     }

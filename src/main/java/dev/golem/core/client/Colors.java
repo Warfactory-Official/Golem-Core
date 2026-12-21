@@ -1,6 +1,6 @@
 package dev.golem.core.client;
 
-/** Packed colour helpers whose vanilla holder was renamed after 1.21.1. Channels wrap within their byte, as on 26.1. */
+/** Packed colour helpers whose vanilla holder changed name after 1.21.1. */
 public final class Colors {
 
     private Colors() {}
@@ -9,13 +9,11 @@ public final class Colors {
         //? if >=1.21.11 {
         return net.minecraft.util.ARGB.colorFromFloat(alpha, red, green, blue);
         //?} elif >=1.21 {
-        /*return net.minecraft.util.FastColor.ARGB32.color(
-                net.minecraft.util.Mth.floor(alpha * 255F) & 0xFF, net.minecraft.util.Mth.floor(red * 255F) & 0xFF,
-                net.minecraft.util.Mth.floor(green * 255F) & 0xFF, net.minecraft.util.Mth.floor(blue * 255F) & 0xFF);
+        /*return net.minecraft.util.FastColor.ARGB32.colorFromFloat(alpha, red, green, blue);
         *///?} else {
         /*return net.minecraft.util.FastColor.ARGB32.color(
-                Math.round(alpha * 255F) & 0xFF, Math.round(red * 255F) & 0xFF,
-                Math.round(green * 255F) & 0xFF, Math.round(blue * 255F) & 0xFF);
+                Math.round(alpha * 255F), Math.round(red * 255F),
+                Math.round(green * 255F), Math.round(blue * 255F));
         *///?}
     }
 

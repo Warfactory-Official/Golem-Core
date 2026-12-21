@@ -47,7 +47,8 @@ public final class JeiRecipeType<T> {
      * <p>Identity is {@code (id, class)} on both lines, so two categories whose recipes share a Java
      * class stay distinct while their paths differ. The id comes in two pieces because the id type is
      * version-split (Identifier / ResourceLocation) and 19.x's factory wants the pieces. From 27.x a
-     * {@code RecipeHolder} class gets JEI's holder type, keyed by id alone like JEI's vanilla categories.
+     * {@code RecipeHolder} type is JEI's holder type, identified by its id alone, as JEI registers the
+     * vanilla-backed categories ({@code minecraft:crafting} and the like).
      */
     @SuppressWarnings("unchecked")
     public static <T> JeiRecipeType<T> create(String namespace, String path, Class<T> recipeClass) {

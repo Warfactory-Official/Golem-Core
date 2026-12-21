@@ -11,9 +11,15 @@ import net.minecraft.resources.ResourceLocation;
 *///?}
 
 /**
- * The icon the HUD and inventory draw for one effect instance, so an effect can show icons by amplifier. Ids are GUI
- * sprite ids {@code ns:mob_effect/name} on every node, mapped to the mob-effect atlas (no {@code mob_effect/}) before
- * 1.21.11; the texture stays in each era's own folder.
+ * Chooses the icon the HUD and the inventory screen draw for a particular effect instance, so one effect type can
+ * show different icons (by amplifier, say).
+ *
+ * <p>Ids are GUI sprite ids on every node: {@code namespace:mob_effect/name}, as 1.21.11 spells them. Before 1.21.11 the
+ * icon is a sprite of the mob-effect atlas, whose ids drop the {@code mob_effect/} segment; that mapping is done
+ * here in both directions, so a selector's ids read the same on every node (the texture still lives in each
+ * era's own folder: {@code textures/gui/sprites/mob_effect} from 1.21.11, {@code textures/mob_effect} before).
+ *
+ * <p>Client-only.
  */
 public final class EffectIcons {
 
@@ -35,6 +41,12 @@ public final class EffectIcons {
         for (Selector selector : listeners) icon = selector.select(effect, icon);
         return icon;
     });
+
+    //movblock: DO NOT CHANGE - ASK ME FIRST
+    /** Adds a selector. */
+    public static void register(Selector selector) {
+        SELECTORS.register(selector);
+    }
 
     //? if >=1.21.11 {
     /** Called by the HUD and inventory mixins around vanilla's sprite lookup. */

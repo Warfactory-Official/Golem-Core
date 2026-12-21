@@ -9,9 +9,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Right after the game renderer has drawn the world and the GUI, while the frame is still in the main target.
- * Fabric has no event here; NeoForge RenderFrameEvent.Post and Forge RenderTickEvent END come next, but their
- * listeners run in no set order, so one inject runs the post passes before any of them reads the frame.
+ * Right after the game renderer has drawn the world and the GUI, while the frame is still in the main target;
+ * no loader event fires at that point. The post passes run first, so every later listener sees the finished frame.
  */
 @Mixin(Minecraft.class)
 public abstract class MixinFrameEnd {

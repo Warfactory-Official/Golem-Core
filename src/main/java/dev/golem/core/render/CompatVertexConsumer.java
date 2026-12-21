@@ -5,8 +5,11 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 /**
  * A {@link VertexConsumer} that receives only complete vertices.
  *
- * <p>Baked geometry (block quads, model parts) arrives through the all-attributes call from 1.21 and the builder
- * sequence below it, so a recorder implements only {@link #vertex}. From 1.21 builder-style writes are rejected.
+ * <p>1.21 replaced the {@code vertex/color/uv/overlayCoords/uv2/normal/endVertex} builder with
+ * {@code addVertex/setColor/setUv/setUv1/setUv2/setNormal}, 1.21.11 added a per-vertex line width and 26.3 a third
+ * UV. Baked geometry (block quads, model parts) arrives through the one all-attributes call on 1.21+ and through the
+ * builder sequence below it, so a recorder only has to implement {@link #vertex}. A 1.21+ consumer rejects
+ * builder-style writes; they never occur for baked geometry.
  */
 public abstract class CompatVertexConsumer implements VertexConsumer {
 

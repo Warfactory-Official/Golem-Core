@@ -11,9 +11,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.FluidTags;
-import net.minecraft.world.level.EmptyBlockGetter;
-import net.minecraft.world.level.pathfinder.PathComputationType;
 import java.util.function.BiConsumer;
 //? if >=1.21.11 {
 import net.minecraft.world.level.ScheduledTickAccess;
@@ -39,7 +36,12 @@ import net.minecraft.world.phys.BlockHitResult;
  */
 public class CompatBlock extends Block {
 
-    /** An onUseItem result that skips onUseWithoutItem and goes straight to the item's useOn (FAIL before 1.21.11). */
+    /**
+     * An {@link #onUseItem} result that hands the click straight to the held item's own {@code useOn}, skipping
+     * {@link #onUseWithoutItem}, which a plain {@link InteractionResult#PASS} falls through to first. From 1.21.11
+     * it is a vanilla {@code PASS}, which means exactly this there. Earlier versions' results are an enum with no
+     * spare constant, so it is {@code FAIL}, which their vanilla also hands to the item without the empty-hand step.
+     */
     //? if >=1.21.11 {
     public static final InteractionResult PASS_TO_ITEM = new InteractionResult.Pass();
     //?} else {
@@ -204,7 +206,13 @@ public class CompatBlock extends Block {
                                            Player player, InteractionHand hand, BlockHitResult hit) {
         InteractionResult result = onUseItem(state, level, pos, player, hand, stack, hit);
         if (result == PASS_TO_ITEM) return InteractionResult.PASS;
-        // Only a TryEmptyHandInteraction reaches useWithoutItem; 1.21.1 maps PASS to PASS_TO_DEFAULT_BLOCK_INTERACTION.
+        // PASS must become TRY_WITH_EMPTY_HAND here. ServerPlayerGameMode calls useItemOn for EVERY
+        // right-click (empty hand included) and only reaches useWithoutItem when the result is
+        // `instanceof InteractionResult.TryEmptyHandInteraction`: a plain PASS skips it and goes to the
+        // held item, which for an empty hand ends the interaction. Returning PASS therefore makes every
+        // block that only overrides onUseWithoutItem completely inert: no menu, no error, nothing in the
+        // log. The 1.21.1 branch below already maps PASS onto its equivalent
+        // (PASS_TO_DEFAULT_BLOCK_INTERACTION); this is the same mapping for 26.1.
         return result instanceof InteractionResult.Pass ? InteractionResult.TRY_WITH_EMPTY_HAND : result;
     }
     @Override
@@ -390,36 +398,45 @@ public class CompatBlock extends Block {
 
     // Pathfinding
 
-    /** Vanilla's answer by default. Must depend on the state alone. */
-    protected boolean onPathfindable(BlockState state, PathComputationType type) {
+    /**
+     * Whether a mob of this movement type may path through this state, without exposing the 1.20.1
+     * level/position parameters. The default is vanilla's: land and air need a non-full collision shape, water
+     * needs water. Must depend on the state alone (1.20.1 passes a level and position that this hook ignores).
+     */
+    protected boolean onPathfindable(BlockState state, net.minecraft.world.level.pathfinder.PathComputationType type) {
         return defaultPathfindable(state, type);
     }
 
     /** Vanilla's {@code isPathfindable} answer, as 1.21 computes it (an empty world, since the state alone decides). */
-    protected final boolean defaultPathfindable(BlockState state, PathComputationType type) {
+    protected final boolean defaultPathfindable(BlockState state,
+                                                net.minecraft.world.level.pathfinder.PathComputationType type) {
         return switch (type) {
-            case LAND, AIR -> !state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
-            case WATER -> state.getFluidState().is(FluidTags.WATER);
+            case LAND, AIR -> !state.isCollisionShapeFullBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+            case WATER -> state.getFluidState().is(net.minecraft.tags.FluidTags.WATER);
         };
     }
 
     //? if >=1.21.1 {
     @Override
-    protected boolean isPathfindable(BlockState state, PathComputationType type) {
+    protected boolean isPathfindable(BlockState state, net.minecraft.world.level.pathfinder.PathComputationType type) {
         return onPathfindable(state, type);
     }
     //?} else {
     /*@Override
     public boolean isPathfindable(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos,
-                                  PathComputationType type) {
+                                  net.minecraft.world.level.pathfinder.PathComputationType type) {
         return onPathfindable(state, type);
     }
     *///?}
 
     // Explosion aftermath
 
-    /** Server side, once an explosion replaced this block (1.7 {@code onBlockExploded}), after {@link #onExplosion}. */
-    protected void onExploded(ServerLevel level, BlockPos pos, Explosion explosion) {}
+    /**
+     * Runs after an explosion removed this block, with the cell already replaced (1.7 {@code onBlockExploded}).
+     * Before 1.21.11 vanilla passes a {@code Level}, from 1.21.11 a {@code ServerLevel}; this hook takes the {@code Level}
+     * on every node. Distinct from {@link #onExplosion}, which runs before the removal and can consume it.
+     */
+    protected void onExploded(Level level, BlockPos pos, Explosion explosion) {}
 
     //? if >=1.21.11 {
     @Override
@@ -431,7 +448,7 @@ public class CompatBlock extends Block {
     /*@Override
     public void wasExploded(Level level, BlockPos pos, Explosion explosion) {
         super.wasExploded(level, pos, explosion);
-        if (level instanceof ServerLevel server) onExploded(server, pos, explosion);
+        onExploded(level, pos, explosion);
     }
     *///?}
 
@@ -500,7 +517,12 @@ public class CompatBlock extends Block {
         return false;
     }
 
-    /** Light dampening 0..15, or -1 for vanilla's; cached per state. Unlike isLightTransparent, it stops sky light. */
+    /**
+     * The exact light dampening (0 to 15) of this state, or {@code -1} (the default) to keep vanilla's answer;
+     * the block-light and sky-light amount alike, without exposing the {@code getLightDampening} /
+     * {@code getLightBlock} rename. Unlike {@link #isLightTransparent} it does not let sky light pass down.
+     * Must depend on the state alone: vanilla caches it per state.
+     */
     protected int onLightDampening(BlockState state) {
         return -1;
     }
@@ -525,8 +547,6 @@ public class CompatBlock extends Block {
 
     @Override
     protected int getLightBlock(BlockState state) {
-        int exact = onLightDampening(state);
-        if (exact >= 0) return exact;
         return isLightTransparent(state) && state.getFluidState().isEmpty() ? 0 : super.getLightBlock(state);
     }
     *///?} elif >=1.21.1 {

@@ -72,7 +72,11 @@ public final class Lifecycle {
     /*private static boolean clientLoadedHooked;
     *///?}
 
-    /** Each time 1.21.11's {@code hasClientLoaded()} turns true; before 1.21.11, when the player is added to a level. */
+    /**
+     * Runs when a player's client reports it has loaded the level it was just placed in: after joining, after
+     * respawning and after changing dimension, from 1.21.11's {@code ServerboundPlayerLoadedPacket}. Before 1.21.11 there
+     * is no such handshake and the handler runs when the player entity is added to a level instead.
+     */
     public static synchronized void onClientLoaded(Consumer<ServerPlayer> handler) {
         CLIENT_LOADED.register(handler);
         //? if <1.21.11 {
@@ -84,12 +88,15 @@ public final class Lifecycle {
         *///?}
     }
 
-    /** Called on the client-loaded edge (1.21.11 on) or the entity-load edge (older versions). */
+    /** Called from the load acknowledgement handler (1.21.11 on) or the entity-load edge (older versions). */
     public static void notifyClientLoaded(ServerPlayer player) {
         for (var handler : CLIENT_LOADED) handler.accept(player);
     }
 
-    /** Always true before 1.21.11, which has no client-loaded handshake. */
+    /**
+     * Whether the player's client has finished loading its current level; always true before 1.21.11, which has no
+     * such handshake.
+     */
     public static boolean clientLoaded(ServerPlayer player) {
         //? if >=1.21.11 {
         return player.connection.hasClientLoaded();
@@ -107,6 +114,7 @@ public final class Lifecycle {
 
     /** Called from the tickChildren entry; every loader's start-of-tick event precedes TickRateManager.tick. */
     public static void beforeLevelTicks(MinecraftServer server) {
+        dev.golem.core.world.Compat.runNextTick(server);
         for (var handler : BEFORE_LEVEL_TICKS) handler.accept(server);
     }
 

@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 //?}
 
 /**
- * Reports {@code Inventory.setItem}, and from 1.21.11 {@code setSelectedItem}, to {@link Equipment#onReplace}.
+ * Reports {@code Inventory} slot writes to {@link Equipment#onReplace}.
  *
  * <p>Why a mixin: (1) vanilla has no callback for a slot write; (2) neither loader raises an event for one;
  * (3) widening does not help, the write is the method. From 1.21.11 the equipment slots write through

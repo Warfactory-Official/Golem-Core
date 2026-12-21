@@ -7,9 +7,12 @@ import net.minecraft.server.level.ServerLevel;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Notification for {@code ServerLevel.updateNeighborsAt} and {@code updateNeighborsAtExceptFromFacing}, without 26.1's
- * redstone {@code Orientation}. Loaders may cancel an update after its request ({@code NeighborNotifyEvent}): a listener
- * that must see every changed position takes the request, one that reacts to the update takes the dispatch.
+ * Notification for {@code ServerLevel.updateNeighborsAt} and {@code updateNeighborsAtExceptFromFacing}, the same on
+ * every version.
+ *
+ * <p>26.1 added a redstone {@code Orientation} parameter and a {@code CollectingNeighborUpdater}; the notification
+ * does not carry it. Loaders may cancel the update after the request ({@code NeighborNotifyEvent}); a listener that
+ * must see every changed position takes the request, one that reacts to the actual update takes the dispatch.
  */
 public final class NeighborUpdates {
 
@@ -19,7 +22,9 @@ public final class NeighborUpdates {
         void updated(ServerLevel level, BlockPos pos, @Nullable Direction excluded, boolean dispatched);
     }
 
-    private static final Hook<Listener> LISTENERS = Hook.notifying();
+    //movblock: DO NOT CHANGE - ASK ME FIRST
+    /** Every listener, in phase order; register through {@link #register} or directly, with a phase. */
+    public static final Hook<Listener> LISTENERS = Hook.notifying();
 
     private NeighborUpdates() {}
 
@@ -29,6 +34,6 @@ public final class NeighborUpdates {
 
     /** Called from the update methods; {@code excluded} is null for an update of every face. */
     public static void fire(ServerLevel level, BlockPos pos, @Nullable Direction excluded, boolean dispatched) {
-        for (var listener : LISTENERS.listeners()) listener.updated(level, pos, excluded, dispatched);
+        for (var listener : LISTENERS) listener.updated(level, pos, excluded, dispatched);
     }
 }

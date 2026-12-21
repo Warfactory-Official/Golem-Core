@@ -18,9 +18,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /^*
  * Redirects a stack to another model, standing in for the item-model component that exists only from 1.21.2.
- * Why a mixin: JSON overrides take numeric per-item predicates, not an id; the loaders' after-bake hooks could only wrap
- * every item model's overrides, which resolve once and skip the target's own; widening cannot help. An id that resolves
- * to nothing gets the missing model, never the stack's own: that may be a custom renderer drawing itself through this.
+ * Every item draw resolves its model through this one lookup, and there is no event to substitute it. An id that
+ * resolves to nothing gets the missing model, never the stack's own: that may be a custom renderer drawing itself
+ * through this redirect.
  ^/
 @Mixin(ItemModelShaper.class)
 public abstract class MixinItemModelShaper {

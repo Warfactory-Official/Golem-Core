@@ -21,8 +21,9 @@ import org.jspecify.annotations.Nullable;
  * run in {@link #commit}, and everything before it is arithmetic over the machine's own reads.
  *
  * <p>One staging per {@linkplain FluidMachine#owner owner}, shared by every face of it: two faces asked in one
- * transaction must not each be told the whole demand. The commit routes by fluid, so a tank takes one fluid's
- * crossings per transaction, and nothing is staged where another fluid's staged insert could also land.
+ * transaction must not each be told the whole demand. The commit routes by fluid, so a tank already holding a
+ * staged crossing of one fluid cannot take another in the same transaction, and no fluid is staged where the
+ * machine could also route another fluid's staged insert.
  */
 final class FluidStaging {
 
@@ -189,10 +190,12 @@ final class FluidStaging {
     }
 
     /**
-     * Applies the staged crossings in order, each through the face that staged it, then clears. No loader lets a
-     * commit callback abort, so a face that retired after staging is skipped and the rest apply. A crossing leaves the
-     * staging as it is applied: a transfer started from an entry point (NeoForge lets a root commit open another root
-     * transaction) stages against what is still pending, and this loop applies it.
+     * Applies the staged crossings in staging order, each through the machine's own entry or exit point on the face
+     * that staged it, then clears. Each figure was clamped against the reads the machine answers now, so a short
+     * commit means a gate moved mid-transaction, never an arithmetic slip. The peer's transaction is final here (no
+     * loader lets a commit callback abort it), so a face that retired after staging is skipped and the rest apply.
+     * A crossing leaves the staging as it is applied: a transfer started from inside an entry point (NeoForge lets a
+     * root commit open another root transaction) stages against what is still pending, and this loop applies it.
      */
     void commit() {
         FluidMachine applied = null;

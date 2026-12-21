@@ -6,7 +6,6 @@ import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Falling block that owns the version-specific codec contract.
@@ -41,12 +40,23 @@ public abstract class CompatFallingBlock extends FallingBlock {
     }
     //?}
 
-    /** The drop of a timed-out falling entity of this block; vanilla's one item by default. Null when nothing dropped. */
-    public @Nullable ItemEntity onTimeoutDrop(FallingBlockEntity entity, ServerLevel level) {
+    /**
+     * Replaces the item drop when a falling entity of this block times out (falls too long, or lands where it
+     * cannot place) and drops itself. The default is vanilla's: one item of this block. Return the spawned entity,
+     * or null when nothing was dropped. Runs on the server; vanilla's {@code spawnAtLocation} takes the level
+     * from 1.21.11 on, so overriding this hides the difference.
+     */
+    protected @org.jspecify.annotations.Nullable ItemEntity onTimeoutDrop(FallingBlockEntity entity, ServerLevel level) {
         //? if >=1.21.11 {
         return entity.spawnAtLocation(level, this);
         //?} else {
         /*return entity.spawnAtLocation(this);
         *///?}
+    }
+
+    /** {@link #onTimeoutDrop}, for {@code MixinFallingBlockTimeoutDrop}. */
+    public final @org.jspecify.annotations.Nullable ItemEntity golem$timeoutDrop(FallingBlockEntity entity,
+                                                                                  ServerLevel level) {
+        return onTimeoutDrop(entity, level);
     }
 }

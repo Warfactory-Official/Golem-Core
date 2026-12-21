@@ -4,6 +4,6 @@ package dev.golem.core.gui;
 //? if <1.21.11 {
 /*public interface SlotRenderer {
 
-    void golem$renderVanillaSlot(net.minecraft.client.gui.GuiGraphicsExtractor graphics, net.minecraft.world.inventory.Slot slot);
+    void golem$renderVanillaSlot(net.minecraft.client.gui.GuiGraphics graphics, net.minecraft.world.inventory.Slot slot);
 }
 *///?}

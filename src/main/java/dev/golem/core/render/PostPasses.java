@@ -48,9 +48,36 @@ import org.lwjgl.opengl.GL20;
 *///?}
 
 /**
- * Full-frame fragment passes over the finished frame. A pass is {@code <namespace>:shaders/core/<name>.fsh} in GLSL 1.50
- * importing {@code golemcore:post_pass.glsl} ({@code Sampler0}, {@code texCoord} 0..1 from bottom-left,
- * {@code fragColor}, {@code PARAM(0..7)}); 26.3 needs a {@code #version 330} copy that {@code #include}s it.
+ * Full-frame fragment passes over the finished frame: a mod's fragment shader drawn over the whole of the main target
+ * or of an offscreen {@link Target}, sampling one input, from an {@link #afterFrame} callback.
+ *
+ * <p>The shader is {@code <namespace>:shaders/core/<name>.fsh}, one file for every node, in GLSL 1.50:
+ *
+ * <pre>
+ * #version 150
+ * #moj_import &lt;golemcore:post_pass.glsl&gt;
+ * void main() { fragColor = texture(Sampler0, texCoord + vec2(PARAM(0), PARAM(1))); }
+ * </pre>
+ * <p>
+ * The include declares {@code Sampler0} (the run's {@link Source}), {@code in vec2 texCoord} (0..1 over the target,
+ * origin bottom-left), {@code out vec4 fragColor} and {@code PARAM(0..7)} (the run's parameters). The vertex half is
+ * Golem's {@code golemcore:core/screen_fullscreen}, the screen-effect triangle. 26.3 compiles to SPIR-V: a mod ships a
+ * copy through {@code gradle/mod/shaders-26.3.gradle.kts} that begins {@code #version 330},
+ * {@code #extension GL_ARB_separate_shader_objects : require}, {@code #include <golemcore:post_pass.glsl>}; Golem's 26.3
+ * include puts {@code texCoord} and {@code fragColor} at location 0.
+ *
+ * <ul>
+ *   <li>1.21.11 and newer: one pipeline per shader and blend (no depth state, every channel written, shader define
+ *       {@code GOLEM_POST_UBO}), drawn into the output's colour texture; the parameters are the uniform block
+ *       {@code GolemPostPass} ({@code vec4 GolemPostParams[2]}) from a ring of slices written before each run.</li>
+ *   <li>1.21.1 / 1.20.1: one {@code ShaderInstance} per shader, its program JSON written here, loaded through
+ *       {@code ShaderLoader} and dropped on resource reload; a run binds the program, its input and the output
+ *       framebuffer directly and uploads {@code uniform vec4 GolemPostParams[2]}. The callbacks run inside one
+ *       {@code ScreenEffects.SavedState}, so vanilla's GL state is as it left it once they return.</li>
+ * </ul>
+ * <p>
+ * {@code MixinFrameEnd} runs the callbacks right after {@code GameRenderer.render} returns, before any other frame-end
+ * listener, so those (and the harness's screenshots) see the passes.
  */
 public final class PostPasses {
 
@@ -70,6 +97,7 @@ public final class PostPasses {
 
     /** How a pass's output combines with what the output target already holds. */
     public enum Blend {
+        /** No blending. */
         REPLACE,
         /** {@code SRC_ALPHA, ONE_MINUS_SRC_ALPHA}. */
         ALPHA,
@@ -79,6 +107,10 @@ public final class PostPasses {
         LIGHTNING
     }
 
+    /**
+     * A full-frame fragment pass: {@code <namespace>:shaders/core/<name>.fsh}, written once for every node against the
+     * include {@code golemcore:post_pass.glsl}, sampling {@code Sampler0} (the input) and reading {@code PARAM(0..7)}.
+     */
     public static final class Pass {
         private final String namespace;
         private final String name;
@@ -110,6 +142,7 @@ public final class PostPasses {
             return new Target(label);
         }
 
+        /** The target at the main target's size; after a resize the old one is freed and a cleared one allocated. */
         private TextureTarget ensure() {
             RenderTarget main = main();
             if (target == null || target.width != main.width || target.height != main.height) {
@@ -167,6 +200,7 @@ public final class PostPasses {
             return new Source(null, texture, linear, repeat);
         }
 
+        /** Whether this samples what {@code output} (null: the main target) holds. */
         private boolean samples(@Nullable Target output) {
             return texture == null && target == output;
         }
@@ -175,8 +209,11 @@ public final class PostPasses {
     private record AfterFrame(String owner, Runnable callback) {}
 
     /**
-     * Draws {@code pass} over {@code output} (null: the main target), colour only, from an {@link #afterFrame} callback.
-     * A pass may not sample the target it writes: copy the frame into a {@link Target}, then back with REPLACE.
+     * Draws the screen triangle with {@code pass} into {@code output} (null = the main target), {@code Sampler0} =
+     * {@code input}, {@code PARAM(i)} = {@code params[i]} (at most 8, missing ones 0). Colour only: no depth test or
+     * write; alpha written as the blend gives it. Must run on the render thread inside an {@link #afterFrame} callback
+     * (or any point where the main target is complete). A pass may not sample the target it writes: the frame into a
+     * {@link Target}, then that target into the frame ({@link Blend#REPLACE}) is the copy-back idiom.
      */
     public static void run(Pass pass, Source input, @Nullable Target output, float... params) {
         if (params.length > PARAMS) {
@@ -191,12 +228,16 @@ public final class PostPasses {
         state[2] = out.height;
     }
 
-    /** Runs {@code callback} each frame once world, hand and GUI are drawn, before other frame-end listeners. */
+    /**
+     * Runs {@code callback} every frame after the game renderer has finished the frame in the main target (world, hand
+     * and GUI), before it is presented to the window; callbacks run in registration order. Register during client
+     * initialisation.
+     */
     public static void afterFrame(String owner, Runnable callback) {
         AFTER_FRAME.add(new AfterFrame(owner, callback));
     }
 
-    /** Runs the {@link #afterFrame} callbacks; called by {@code MixinFrameEnd}. Below 1.21.11 GL state is restored. */
+    /** Runs the {@link #afterFrame} callbacks; called by {@code MixinFrameEnd}. */
     public static void endFrame() {
         if (AFTER_FRAME.isEmpty()) return;
         //? if >=1.21.11 {
@@ -214,7 +255,10 @@ public final class PostPasses {
         return Minecraft.getInstance().getMainRenderTarget();
     }
 
-    /** Harness query {@code golem_post_passes}: runs and last output size per pass, and the callback owners in order. */
+    /**
+     * Harness query {@code golem_post_passes}: per pass id ({@code namespace:name}) the runs since client start and the
+     * last output's size, and {@code after_frame}, the owners of the callbacks in order. Read-only.
+     */
     private static JsonObject query() {
         JsonObject json = new JsonObject();
         json.addProperty("ok", true);
@@ -240,7 +284,6 @@ public final class PostPasses {
     private static int slotBytes;
     private static int slot;
 
-    /** One pipeline per shader and blend; the parameters are the uniform block {@code GolemPostPass}. */
     private static RenderPipeline pipeline(Pass pass) {
         return PIPELINES.computeIfAbsent(pass.id + "|" + pass.blend, key -> {
             RenderPipeline.Builder builder = RenderPipeline.builder()
@@ -311,7 +354,7 @@ public final class PostPasses {
     /^* Whether a {@link ScreenEffects.SavedState} is open around the current runs. ^/
     private static boolean saved;
 
-    /^* A {@code ShaderInstance} from a program JSON written here; {@link #draw} binds its sampler and uniforms. ^/
+    /^* The program JSON {@code ShaderInstance} reads; samplers and uniforms are bound by {@link #draw}, not declared. ^/
     private static Program program(Pass pass) {
         return PROGRAMS.computeIfAbsent(pass.id, id -> {
             ResourceLocation jsonId = Ids.of(pass.namespace, "shaders/core/golem_post/" + pass.name + ".json");
@@ -367,33 +410,15 @@ public final class PostPasses {
         ProgramManager.glUseProgram(program.shader().getId());
         RenderSystem.activeTexture(GL13.GL_TEXTURE0);
         RenderSystem.bindTexture(source);
-        // The texture is shared, so its own parameters are put back after the draw.
-        int[] kept = null;
         if (texture != null) {
-            kept = new int[] {
-                    GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER),
-                    GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER),
-                    GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S),
-                    GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T)};
-            int filter = input.linear ? GL11.GL_LINEAR : GL11.GL_NEAREST;
+            texture.setFilter(input.linear, false);
             int wrap = input.repeat ? GL11.GL_REPEAT : GL12.GL_CLAMP_TO_EDGE;
-            texParameters(filter, filter, wrap, wrap);
+            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, wrap);
+            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, wrap);
         }
         Uniform.uploadInteger(program.sampler(), 0);
         GL20.glUniform4fv(program.params(), params);
         ScreenEffects.screenTriangle(0F);
-        if (kept != null) {
-            RenderSystem.activeTexture(GL13.GL_TEXTURE0);
-            RenderSystem.bindTexture(source);
-            texParameters(kept[0], kept[1], kept[2], kept[3]);
-        }
-    }
-
-    private static void texParameters(int min, int mag, int wrapS, int wrapT) {
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, min);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, mag);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, wrapS);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, wrapT);
     }
 
     private static void blend(GlStateManager.SourceFactor source, GlStateManager.DestFactor destination) {

@@ -50,8 +50,10 @@ public final class ItemModels {
     }
 
     /**
-     * Points {@code stack} at the item model {@code model}: the item-model component from 1.21.2. Below that a marker
-     * names the id and the shaper draws the item registered under it, else its standalone model, else the missing one.
+     * Points {@code stack} at the item model {@code model}. From 1.21.2 that is the item-model component. Below
+     * it items have no such component: the stack carries a marker naming the id, and the item-model shaper answers
+     * with the model of the item registered under it, else the model
+     * {@link dev.golem.core.client.ClientRegistrations#standaloneItemModel} loaded for it, else the missing model.
      */
     public static void setModel(ItemStack stack,
         //? if >=1.21.11 {

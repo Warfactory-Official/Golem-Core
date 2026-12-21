@@ -2,8 +2,6 @@ package dev.golem.core.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import java.util.List;
-import java.util.Map;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 
@@ -11,6 +9,8 @@ import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.renderer.rendertype.RenderType;
 //?} else {
 /*import net.minecraft.client.renderer.RenderType;
+import java.util.List;
+import java.util.Map;
 *///?}
 
 /**
@@ -18,7 +18,9 @@ import net.minecraft.client.renderer.rendertype.RenderType;
  *
  * <p>A part renders against a {@code PoseStack}, but a sink's geometry callback hands back only the
  * one {@code Pose} it was submitted under. Rebuilding a single-entry stack from that pose is the
- * bridge, and it is the same on every node. Below 1.21.11 a cube's quads can only be read by rendering it.
+ * bridge, and it is the same on every node. The part API itself has not moved since 1.17, apart from
+ * the tint: 1.21 takes one ARGB int where 1.20.1 takes four floats, and 1.21.11 additionally exposes a
+ * cube's polygons, below which the cube's quads can only be observed by rendering it.
  */
 public final class ModelParts {
 
@@ -43,7 +45,9 @@ public final class ModelParts {
     /** Renders {@code part} at {@code pose} tinted by {@code argb}. */
     public static void render(PoseStack.Pose pose, ModelPart part, VertexConsumer buffer, int light, int overlay,
                               int argb) {
-        PoseStack local = Poses.copyOf(pose);
+        PoseStack local = new PoseStack();
+        local.last().pose().set(pose.pose());
+        local.last().normal().set(pose.normal());
         //? if >=1.21 {
         part.render(local, buffer, light, overlay, argb);
         //?} else {

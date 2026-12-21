@@ -10,13 +10,10 @@ import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
-import dev.golem.core.mixin.CreativeModeTabAccess;
 import dev.golem.core.world.ItemStacks;
 
 /**
@@ -120,12 +117,13 @@ public final class Tabs {
     public record Contents(List<ItemStack> display, List<ItemStack> search) {}
 
     /**
-     * {@code tab}'s entries built as the tab builds them, without replacing what it last built. Works on a dedicated
-     * server too, where creative tabs never build.
+     * The entries {@code tab} lists for {@code parameters}, built the way the tab builds them (its own generator, then
+     * every loader contents event) but without replacing what the tab last built. Unlike the tab's own contents this
+     * also works on a dedicated server, where creative tabs never build.
      */
     public static Contents snapshot(CreativeModeTab tab, CreativeModeTab.ItemDisplayParameters parameters) {
         CreativeModeTab.DisplayItemsGenerator generator = tab.getType() == CreativeModeTab.Type.SEARCH ? Tabs::search
-                : ((CreativeModeTabAccess) tab).golem$displayItemsGenerator();
+                : ((dev.golem.core.mixin.CreativeModeTabAccess) tab).golem$displayItemsGenerator();
         var output = new Snapshot(tab, parameters.enabledFeatures());
         //? if neoforge && >=26.1 {
         net.neoforged.neoforge.event.EventHooks.onCreativeModeTabBuildContents(tab, generator, parameters, output);
@@ -148,13 +146,14 @@ public final class Tabs {
         //?} else {
         /*var stacks = net.minecraft.world.item.ItemStackLinkedSet.createTypeAndTagSet();
         *///?}
-        for (var other : BuiltInRegistries.CREATIVE_MODE_TAB) {
+        for (var other : net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB) {
             if (other.getType() != CreativeModeTab.Type.SEARCH) stacks.addAll(snapshot(other, parameters).search());
         }
         output.acceptAll(stacks);
     }
 
-    // The steps of fabric-api's buildContents mixin, which runs its events on what the generator built.
+    // fabric-api runs its events from a mixin at the end of buildContents, on what the generator built; these are that
+    // mixin's steps.
     //? if fabric && >=26.1 {
     /*private static void fabricEvents(CreativeModeTab tab, CreativeModeTab.ItemDisplayParameters parameters,
                                      Snapshot output) {
@@ -196,7 +195,7 @@ public final class Tabs {
     *///?}
 
     private static ResourceKey<CreativeModeTab> key(CreativeModeTab tab) {
-        return BuiltInRegistries.CREATIVE_MODE_TAB.getResourceKey(tab).orElseThrow();
+        return net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.getResourceKey(tab).orElseThrow();
     }
 
     /** Vanilla's {@code ItemDisplayBuilder}, which is private. */
@@ -209,9 +208,9 @@ public final class Tabs {
         final java.util.Set<ItemStack> search = net.minecraft.world.item.ItemStackLinkedSet.createTypeAndTagSet();
         *///?}
         private final CreativeModeTab tab;
-        private final FeatureFlagSet features;
+        private final net.minecraft.world.flag.FeatureFlagSet features;
 
-        Snapshot(CreativeModeTab tab, FeatureFlagSet features) {
+        Snapshot(CreativeModeTab tab, net.minecraft.world.flag.FeatureFlagSet features) {
             this.tab = tab;
             this.features = features;
         }

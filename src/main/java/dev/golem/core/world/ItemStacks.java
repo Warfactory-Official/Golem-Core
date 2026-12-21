@@ -23,11 +23,9 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.item.Item;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.core.NonNullList;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.tags.TagKey;
 
 import java.util.List;
 
@@ -811,13 +809,19 @@ public final class ItemStacks {
         *///?}
     }
 
-    /** Items that hold other items without a component or loader item storage saying so (other mods' backpacks). */
-    public static final TagKey<Item> NO_CONTAINER_NESTING =
-            TagKey.create(Registries.ITEM, Ids.of("golemcore", "no_container_nesting"));
+    /**
+     * Items that hold other items without saying so through a component or the loader's item storage, such as other
+     * mods' backpacks and drawers.
+     */
+    public static final net.minecraft.tags.TagKey<net.minecraft.world.item.Item> NO_CONTAINER_NESTING =
+            net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
+                    Ids.of("golemcore", "no_container_nesting"));
 
     /**
-     * Whether {@code stack} may go into an item store: vanilla's shulker-box rule, and nothing able to hold items, even an
-     * empty bundle. An empty container component (a chest's) still fits, as 1.7's crates took an empty chest.
+     * Whether {@code stack} may go into an item store: vanilla's shulker-box rule (NeoForge's per-stack form), and nothing
+     * able to hold items: a bundle even when empty, a container component holding items (a block item's empty default,
+     * such as a chest's, still fits, as 1.7's crates took an empty chest), item storage the loader finds on the stack, or
+     * a member of {@link #NO_CONTAINER_NESTING}.
      */
     public static boolean fitsInContainerItem(ItemStack stack) {
         //? if neoforge {
@@ -838,7 +842,8 @@ public final class ItemStacks {
         /*return net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext.withConstant(stack)
                 .find(net.fabricmc.fabric.api.transfer.v1.item.ItemStorage.ITEM) == null;
         *///?} elif fabric {
-        /*return true; // Fabric API offers no item storage on an item stack before 1.21
+        /*// Fabric API offers no item storage on an item stack before 1.21.
+        return true;
         *///?} elif neoforge && >=1.21.11 {
         return stack.isEmpty() || stack.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Item.ITEM,
                 net.neoforged.neoforge.transfer.access.ItemAccess.forStack(stack)) == null;

@@ -3,32 +3,30 @@ package dev.golem.core.mixin;
 import dev.golem.core.world.StackRemainder;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-//? if >=26.1 {
-import net.minecraft.world.item.ItemInstance;
-import net.minecraft.world.item.ItemStackTemplate;
-//?}
-import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 
-// StackRemainder: every loader asks for one stack's crafting remainder through a default interface method (NeoForge
-// IItemExtension, Forge IForgeItem, fabric-api FabricItem) that only a subclass overrides, and a StackRemainder item may
-// extend any item class. Vanilla asks the item, not the stack; no loader has an event; a widener cannot add an override.
-// So Item itself gets the override, with the interface's default body for every other item.
+// StackRemainder. Every loader asks an item for the crafting remainder of one stack through a default interface
+// method (NeoForge IItemExtension, Forge IForgeItem, fabric-api FabricItem), which only a subclass can override; an item
+// that implements StackRemainder may extend any item class. Rung 1: vanilla asks the item, not the stack. Rung 2: no
+// loader has an event for it. Rung 3: an access widener cannot add an override. So Item itself gets the override, with
+// the interface's default body for every other item.
 @Mixin(Item.class)
 public abstract class MixinStackRemainder {
     //? if neoforge && >=26.1 {
-    public @Nullable ItemStackTemplate getCraftingRemainder(ItemInstance instance) {
+    public net.minecraft.world.item.@org.jspecify.annotations.Nullable ItemStackTemplate getCraftingRemainder(
+            net.minecraft.world.item.ItemInstance instance) {
         if (!((Object) this instanceof StackRemainder remainder)) return ((Item) (Object) this).getCraftingRemainder();
         ItemStack consumed = instance instanceof ItemStack stack ? stack
-                : ((ItemStackTemplate) instance).create();
+                : ((net.minecraft.world.item.ItemStackTemplate) instance).create();
         ItemStack left = remainder.craftingRemainder(consumed);
-        return left.isEmpty() ? null : ItemStackTemplate.fromNonEmptyStack(left);
+        return left.isEmpty() ? null : net.minecraft.world.item.ItemStackTemplate.fromNonEmptyStack(left);
     }
     //?} elif fabric && >=26.1 {
-    /*public @Nullable ItemStackTemplate getCraftingRemainder(ItemStack stack) {
+    /*public net.minecraft.world.item.@org.jspecify.annotations.Nullable ItemStackTemplate getCraftingRemainder(
+            ItemStack stack) {
         if (!((Object) this instanceof StackRemainder remainder)) return ((Item) (Object) this).getCraftingRemainder();
         ItemStack left = remainder.craftingRemainder(stack);
-        return left.isEmpty() ? null : ItemStackTemplate.fromNonEmptyStack(left);
+        return left.isEmpty() ? null : net.minecraft.world.item.ItemStackTemplate.fromNonEmptyStack(left);
     }
     *///?} elif neoforge && >=1.21.11 {
     /*public ItemStack getCraftingRemainder(ItemStack stack) {

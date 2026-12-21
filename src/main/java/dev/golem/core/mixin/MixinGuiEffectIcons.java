@@ -14,11 +14,7 @@ import net.minecraft.resources.Identifier;
 /*import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 *///?}
 
-/**
- * In-game HUD effect row: the icon is looked up from the effect instance being drawn ({@link EffectIcons}).
- * Why a mixin: vanilla picks the sprite by effect type only; Forge/NeoForge IClientMobEffectExtensions.renderGuiIcon
- * applies only to the effect's own mod and Fabric has no hook; a widener cannot change the sprite chosen.
- */
+/** In-game HUD effect row: the icon is looked up from the effect instance being drawn. */
 //? if >=26.2 {
 /*@Mixin(net.minecraft.client.gui.Hud.class)
 *///?} else {

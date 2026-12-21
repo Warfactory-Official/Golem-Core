@@ -77,18 +77,9 @@ public class CompatItem extends Item implements HeldItemState {
         return false;
     }
 
-    /** Item use duration in ticks: vanilla's (food and consumables), or 32 where vanilla gives none. */
+    /** Item use duration in ticks. Vanilla's default is 32; subclasses override when needed. */
     protected int compatUseDuration(ItemStack stack, LivingEntity entity) {
-        int vanilla = vanillaUseDuration(stack, entity);
-        return vanilla > 0 ? vanilla : 32;
-    }
-
-    private int vanillaUseDuration(ItemStack stack, LivingEntity entity) {
-        //? if >=1.20.5 {
-        return super.getUseDuration(stack, entity);
-        //?} else {
-        /*return super.getUseDuration(stack);
-        *///?}
+        return 32;
     }
 
     /** Stable use animation names for items whose held-use callback spans the supported API eras. */
@@ -198,7 +189,11 @@ public class CompatItem extends Item implements HeldItemState {
                                 net.minecraft.world.item.component.TooltipDisplay display,
                                 java.util.function.Consumer<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltip, flag);
-        appendCompatHoverText(stack, CompatTooltipContext.INSTANCE, CompatTooltipContext.sink(tooltip), flag);
+        appendCompatHoverText(stack, CompatTooltipContext.INSTANCE, new java.util.AbstractList<>() {
+            @Override public Component get(int index) { throw new UnsupportedOperationException(); }
+            @Override public int size() { return 0; }
+            @Override public void add(int index, Component component) { tooltip.accept(component); }
+        }, flag);
     }
     //?} else if >=1.21.1 {
     /*@Override
