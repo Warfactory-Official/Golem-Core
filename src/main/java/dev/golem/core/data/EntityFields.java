@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -157,14 +158,15 @@ public final class EntityFields {
 
     /** One entity's set values; the entity is held weakly, as {@link EntityData} requires of a value. */
     private static final class Values {
-        private final Map<Key<?>, Object> values = new HashMap<>();
+        private final Map<Key<?>, Object> values = new ConcurrentHashMap<>();
         private final Map<Key<?>, List<Consumer<Object>>> listeners = new HashMap<>();
-        private final Set<Key<?>> dirty = new LinkedHashSet<>();
+        private final Set<Key<?>> dirty = ConcurrentHashMap.newKeySet();
         private WeakReference<Entity> entity = new WeakReference<>(null);
 
         @SuppressWarnings("unchecked")
         <T> T get(Key<T> key) {
-            return values.containsKey(key) ? (T) values.get(key) : key.initial;
+            Object value = values.get(key);
+            return value != null ? (T) value : key.initial;
         }
 
         <T> void set(Key<T> key, T value) {
@@ -180,6 +182,7 @@ public final class EntityFields {
 
         /** Stores a value and tells the listeners; false when it was already the value. */
         private <T> boolean replace(Key<T> key, T value) {
+            Objects.requireNonNull(value);
             if (Objects.equals(get(key), value)) return false;
             values.put(key, value);
             for (Consumer<Object> listener : List.copyOf(listeners.getOrDefault(key, List.of()))) listener.accept(value);
@@ -237,8 +240,8 @@ public final class EntityFields {
         }
         for (Values values : due) {
             Entity entity = values.entity.get();
-            Set<Key<?>> keys = new LinkedHashSet<>(values.dirty);
-            values.dirty.clear();
+            Set<Key<?>> keys = new LinkedHashSet<>();
+            for (Key<?> key : values.dirty) if (values.dirty.remove(key)) keys.add(key);
             if (entity == null || entity.isRemoved() || !(entity.level() instanceof ServerLevel level)) continue;
             CompoundTag tag = values.synced(keys, level.registryAccess());
             if (tag.isEmpty()) continue;

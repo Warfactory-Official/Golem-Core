@@ -74,6 +74,10 @@ public final class TimeOfDay {
         }
         Lifecycle.onServerTick(TimeOfDay::tick);
         Lifecycle.onServerStarted(server -> {
+            for (ResourceKey<Level> key : OWN) {
+                ServerLevel level = server.getLevel(key);
+                if (level != null) data(level);
+            }
             for (var entry : FIXED.entrySet()) {
                 var level = server.getLevel(entry.getKey());
                 if (level == null) continue;
@@ -170,6 +174,7 @@ public final class TimeOfDay {
      * day time (before 26.1 shared by all dimensions with the overworld; on 26.1 the dimension type's default clock).
      */
     public static void set(ServerLevel level, long time) {
+        Regions.assertMainOrExclusive("TimeOfDay.set");
         long value = FIXED.getOrDefault(level.dimension(), time);
         //? if >=26.1 {
         if (NATIVE.contains(level.dimension())) {
@@ -243,7 +248,7 @@ public final class TimeOfDay {
                 Codec.LONG.optionalFieldOf("time", 0L).forGetter(data -> data.time)
         ).apply(instance, Data::new));
 
-        long time;
+        volatile long time;
 
         Data() {
             this(0L);

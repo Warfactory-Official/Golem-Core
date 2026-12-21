@@ -21,6 +21,7 @@ public final class ForgeEntrypoint {
         dev.golem.core.world.Physics.init();
         dev.golem.core.world.RecipeTables.init();
         dev.golem.core.world.LootCounts.init();
+        dev.golem.core.world.Regions.init();
         dev.golem.core.world.ShieldDecorations.init();
         dev.golem.core.data.DataFiles.init();
         ProfilerCommands.init();

@@ -1,5 +1,6 @@
 package dev.golem.core.net;
 
+import dev.golem.core.world.Regions;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -55,6 +56,11 @@ public final class GolemNetwork {
     private static final List<ClientRegistration<?>> CLIENT_REGISTRATIONS = Collections.synchronizedList(new ArrayList<>());
     private static final List<ServerRegistration<?>> SERVER_REGISTRATIONS = Collections.synchronizedList(new ArrayList<>());
     private static Supplier<ClientContext> clientContextSupplier;
+
+    /** Main-thread serverbound handler runs holding the sender's region; a handler touching another region goes through Regions.onOwner. */
+    private static <P extends GolemPayload> void dispatchServer(ServerRegistration<P> registration, P payload, ServerPlayer player) {
+        Regions.onMain((ServerLevel) player.level(), player.blockPosition(), () -> registration.handler().accept(payload, player));
+    }
 
     /**
      * Channels whose handler runs on the network thread rather than being handed to the game thread.
@@ -208,7 +214,7 @@ public final class GolemNetwork {
         boolean offThread = isOffThread(registration.codec());
         ServerPlayNetworking.registerGlobalReceiver(type, (payload, context) -> {
             if (offThread) registration.handler().accept(payload, context.player());
-            else context.server().execute(() -> registration.handler().accept(payload, context.player()));
+            else context.server().execute(() -> dispatchServer(registration, payload, context.player()));
         });
     }
 
@@ -267,7 +273,7 @@ public final class GolemNetwork {
         ServerPlayNetworking.registerGlobalReceiver(codec.id(), (server, player, ignored, buffer, sender) -> {
             P payload = codec.decode(buffer);
             if (offThread) registration.handler().accept(payload, player);
-            else server.execute(() -> registration.handler().accept(payload, player));
+            else server.execute(() -> dispatchServer(registration, payload, player));
         });
     }
 
@@ -392,7 +398,7 @@ public final class GolemNetwork {
             return;
         }
         builder.consumerMainThread((payload, context) ->
-                registration.handler().accept(payload, context.get().getSender())).add();
+                dispatchServer(registration, payload, context.get().getSender())).add();
     }
 
     public static <P extends GolemPayload> void sendToPlayer(ServerPlayer player, GolemCodec<P> codec, P payload) {
@@ -472,8 +478,7 @@ public final class GolemNetwork {
                         registration.handler().accept(payload, (ServerPlayer) context.player());
                         return;
                     }
-                    context.enqueueWork(() -> registration.handler().accept(payload,
-                            (ServerPlayer) context.player()));
+                    context.enqueueWork(() -> dispatchServer(registration, payload, (ServerPlayer) context.player()));
                 });
     }
 

@@ -3,13 +3,19 @@ package dev.golem.core.net;
 import dev.golem.core.GolemCore;
 import dev.golem.core.platform.Lifecycle;
 import dev.golem.core.world.Chunks;
+import dev.golem.core.world.Regions;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -34,6 +40,10 @@ import net.minecraft.world.level.chunk.LevelChunk;
  * <p>A position whose state changes while nobody watches keeps its last published wire until its next
  * publish. A player arriving in that window is healed with the older wire first and corrected on the
  * sender's next tick.
+ *
+ * <p>Threading: TABLE, TRACKING and STATED belong to the server thread. Region workers post {@link #publish} and
+ * {@link #retract} to an inbox drained at the head of the pump, and {@link #isWatched} reads a per-level snapshot
+ * rebuilt there; a chunk not yet in the snapshot answers true once and is resolved from the next tick.
  */
 public final class GolemSync {
 
@@ -48,6 +58,18 @@ public final class GolemSync {
             new IdentityHashMap<>();
     private static final Map<ServerLevel, Long2ObjectOpenHashMap<List<ServerPlayer>>> TRACKING =
             new IdentityHashMap<>();
+
+    private static final ConcurrentLinkedQueue<Runnable> INBOX = new ConcurrentLinkedQueue<>();
+    private static final Map<ServerLevel, LevelWatch> WATCH = new ConcurrentHashMap<>();
+
+    private record Snapshot(LongOpenHashSet resolved, LongOpenHashSet watched) {}
+
+    private static final class LevelWatch {
+        private static final Snapshot EMPTY = new Snapshot(new LongOpenHashSet(), new LongOpenHashSet());
+        private volatile Snapshot snapshot = EMPTY;
+        private final Set<Long> wanted = ConcurrentHashMap.newKeySet();
+        private final LongOpenHashSet known = new LongOpenHashSet();
+    }
 
     private static boolean installed;
 
@@ -102,6 +124,8 @@ public final class GolemSync {
         });
         Lifecycle.onChunkUnload(GolemSync::evictChunk);
         Lifecycle.onLevelUnload((server, level) -> {
+            drainInbox();
+            WATCH.remove(level);
             TABLE.remove(level);
             TRACKING.remove(level);
             STATED.remove(level);
@@ -110,6 +134,7 @@ public final class GolemSync {
 
     /** Whether any player's chunk-tracking set holds this position. One lookup per chunk per tick. */
     public static boolean isWatched(ServerLevel level, BlockPos pos) {
+        if (Regions.onRegionThread()) return watchedFromWorker(level, chunkKey(pos));
         return !tracking(level, chunkKey(pos)).isEmpty();
     }
 
@@ -118,6 +143,16 @@ public final class GolemSync {
      * payload is retained until the next publish, so it must not be mutated after this call.
      */
     public static <P extends GolemPayload> void publish(ServerLevel level, BlockPos pos,
+            GolemCodec<P> codec, P payload) {
+        if (Regions.onRegionThread()) {
+            INBOX.add(() -> publishNow(level, pos, codec, payload));
+            return;
+        }
+        drainInbox();
+        publishNow(level, pos, codec, payload);
+    }
+
+    private static <P extends GolemPayload> void publishNow(ServerLevel level, BlockPos pos,
             GolemCodec<P> codec, P payload) {
         long chunk = chunkKey(pos);
         Entry entry = TABLE.computeIfAbsent(level, l -> new Long2ObjectOpenHashMap<>())
@@ -130,6 +165,15 @@ public final class GolemSync {
 
     /** Drops this position's entry. Call when the block entity is removed. */
     public static void retract(ServerLevel level, BlockPos pos) {
+        if (Regions.onRegionThread()) {
+            INBOX.add(() -> retractNow(level, pos));
+            return;
+        }
+        drainInbox();
+        retractNow(level, pos);
+    }
+
+    private static void retractNow(ServerLevel level, BlockPos pos) {
         Long2ObjectOpenHashMap<Long2ObjectOpenHashMap<Entry>> chunks = TABLE.get(level);
         if (chunks == null) return;
         long chunk = chunkKey(pos);
@@ -142,6 +186,8 @@ public final class GolemSync {
 
     /** Forgets every entry on every level. For a server stopping, and for tests between cases. */
     public static void clear() {
+        INBOX.clear();
+        WATCH.clear();
         TABLE.clear();
         TRACKING.clear();
         STATED.clear();
@@ -159,6 +205,7 @@ public final class GolemSync {
     }
 
     private static Entry entryAt(ServerLevel level, BlockPos pos) {
+        drainInbox();
         Long2ObjectOpenHashMap<Long2ObjectOpenHashMap<Entry>> chunks = TABLE.get(level);
         if (chunks == null) return null;
         Long2ObjectOpenHashMap<Entry> positions = chunks.get(chunkKey(pos));
@@ -179,6 +226,7 @@ public final class GolemSync {
 
     /** Entries currently held, across all levels. Exposed so a test can assert the table is bounded. */
     public static int size() {
+        drainInbox();
         int total = 0;
         for (Long2ObjectOpenHashMap<Long2ObjectOpenHashMap<Entry>> chunks : TABLE.values()) {
             for (Long2ObjectOpenHashMap<Entry> positions : chunks.values()) total += positions.size();
@@ -187,13 +235,53 @@ public final class GolemSync {
     }
 
     private static void evictChunk(ServerLevel level, LevelChunk chunk) {
+        drainInbox();
+        LevelWatch watch = WATCH.get(level);
+        if (watch != null) {
+            long key = Chunks.key(chunk.getPos());
+            watch.known.remove(key);
+            watch.wanted.remove(key);
+        }
         Long2ObjectOpenHashMap<Long2ObjectOpenHashMap<Entry>> chunks = TABLE.get(level);
         if (chunks == null) return;
         chunks.remove(Chunks.key(chunk.getPos()));
         if (chunks.isEmpty()) TABLE.remove(level);
     }
 
+    private static void drainInbox() {
+        for (Runnable op; (op = INBOX.poll()) != null; ) op.run();
+    }
+
+    private static boolean watchedFromWorker(ServerLevel level, long chunk) {
+        LevelWatch watch = WATCH.computeIfAbsent(level, l -> new LevelWatch());
+        Snapshot snapshot = watch.snapshot;
+        if (snapshot.resolved.contains(chunk)) return snapshot.watched.contains(chunk);
+        watch.wanted.add(chunk);
+        return true;
+    }
+
+    private static void refreshWatch() {
+        for (Map.Entry<ServerLevel, LevelWatch> e : WATCH.entrySet()) {
+            LevelWatch watch = e.getValue();
+            for (Long key : watch.wanted) {
+                watch.known.add(key.longValue());
+                watch.wanted.remove(key);
+            }
+            for (LongIterator it = watch.known.iterator(); it.hasNext(); ) {
+                long key = it.nextLong();
+                if (e.getKey().getChunkSource().getChunkNow((int) key, (int) (key >> 32)) == null) it.remove();
+            }
+            LongOpenHashSet watched = new LongOpenHashSet();
+            for (long key : watch.known) {
+                if (!tracking(e.getKey(), key).isEmpty()) watched.add(key);
+            }
+            watch.snapshot = new Snapshot(new LongOpenHashSet(watch.known), watched);
+        }
+    }
+
     private static void pump() {
+        drainInbox();
+        refreshWatch();
         if (TABLE.isEmpty()) return;
         for (Map.Entry<ServerLevel, Long2ObjectOpenHashMap<Long2ObjectOpenHashMap<Entry>>> level : TABLE.entrySet()) {
             if (level.getKey().players().isEmpty()) continue;

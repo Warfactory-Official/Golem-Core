@@ -65,6 +65,7 @@ public final class ChunkPromotions {
      * the mixin package can see nothing narrower; not something a consumer should call.
      */
     public static void statusChanged(ServerLevel level, ChunkPos pos, FullChunkStatus status) {
+        Regions.assertMainOrExclusive("ChunkPromotions.statusChanged");
         long key = Chunks.key(pos);
         if (!status.isOrAfter(FullChunkStatus.FULL)) {
             FULL.fall(level, key);
@@ -90,6 +91,7 @@ public final class ChunkPromotions {
      * accessibility in the meantime is dropped rather than announced late.
      */
     private static void drain() {
+        Regions.assertMainOrExclusive("ChunkPromotions.drain");
         if (WAITING.isEmpty()) return;
         for (Map.Entry<ServerLevel, LongArrayList> entry : WAITING.entrySet()) {
             ServerLevel level = entry.getKey();
@@ -110,9 +112,10 @@ public final class ChunkPromotions {
 
     /**
      * Whether this chunk is currently recorded as full. Only the mixin writes that record, so a test
-     * asking this is asking whether the hook reached it at all.
+     * asking this is asking whether the hook reached it at all. Main only.
      */
     public static boolean isUp(ServerLevel level, ChunkPos pos) {
+        Regions.assertMainOrExclusive("ChunkPromotions.isUp");
         return FULL.isUp(level, Chunks.key(pos));
     }
 

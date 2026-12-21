@@ -1,6 +1,7 @@
 package dev.golem.core.world;
 
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -176,8 +177,12 @@ public final class SubLevels {
     private static final List<StructureResolver> RESOLVERS = new ArrayList<>();
     private static final List<MoveListener> MOVE_LISTENERS = new ArrayList<>();
     private static final List<MassRule> MASS_RULES = new CopyOnWriteArrayList<>();
-    /** Levels a move is under way in (from and to), innermost last; a move can start inside another. */
-    private static final List<Level> MOVING = new CopyOnWriteArrayList<>();
+    /**
+     * Levels a move is under way in (from and to), innermost last; a move can start inside another. Per thread:
+     * a region worker's drops in the same level are not part of main's move. ACTIVE != 0 => some thread moves.
+     */
+    private static final ThreadLocal<List<Level>> MOVING = ThreadLocal.withInitial(ArrayList::new);
+    private static final AtomicInteger ACTIVE = new AtomicInteger();
 
     /** Installs the sub-level system's backend. Called once, by the integration, during setup. */
     public static void install(Backend system) {
@@ -232,16 +237,17 @@ public final class SubLevels {
      * anything back at the old position.
      */
     public static boolean isMoving(Level level) {
-        // Moves happen on the server thread, inside one call; a worldgen thread asking only ever reads.
-        if (MOVING.isEmpty() || level == null || level.isClientSide()) return false;
-        for (Level moving : MOVING) if (moving == level) return true;
+        if (ACTIVE.get() == 0 || level == null || level.isClientSide()) return false;
+        for (Level moving : MOVING.get()) if (moving == level) return true;
         return false;
     }
 
     /** For a backend: a batch is about to move from {@code from} to {@code to}. Pair with {@link #endMove}. */
     public static void beginMove(ServerLevel from, ServerLevel to) {
-        MOVING.add(from);
-        MOVING.add(to);
+        List<Level> moving = MOVING.get();
+        moving.add(from);
+        moving.add(to);
+        ACTIVE.incrementAndGet();
     }
 
     /** For a backend: the batch {@link #beginMove} announced has moved; tells every {@link MoveListener}. */
@@ -255,8 +261,10 @@ public final class SubLevels {
             }
             for (MoveListener listener : listeners) listener.afterMove(view);
         } finally {
-            MOVING.remove(MOVING.size() - 1);
-            MOVING.remove(MOVING.size() - 1);
+            List<Level> moving = MOVING.get();
+            moving.remove(moving.size() - 1);
+            moving.remove(moving.size() - 1);
+            ACTIVE.decrementAndGet();
         }
     }
 

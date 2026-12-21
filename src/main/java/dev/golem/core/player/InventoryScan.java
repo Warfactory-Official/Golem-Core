@@ -1,6 +1,7 @@
 package dev.golem.core.player;
 
 import dev.golem.core.platform.Lifecycle;
+import dev.golem.core.world.Regions;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -14,6 +15,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
 import java.util.function.IntSupplier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -254,18 +256,33 @@ public final class InventoryScan<T> {
             if (sweep || scan.memos.size() > players.size()) scan.forgetOffline(server);
         }
         for (ServerPlayer player : players) {
-            if (player.isRemoved()) continue;
-            boolean polled = false;
-            for (InventoryScan<?> scan : SCANS) {
-                if (!scan.due(player)) continue;
-                if (!polled) {
-                    polled = true;
-                    pollOwnMenu(player);
-                }
-                scan.applyNow(player);
-            }
+            if (player.isRemoved() || !anyDue(player)) continue;
+            if (Regions.hosted()) leased(player, () -> applyDue(player));
+            else applyDue(player);
         }
         for (InventoryScan<?> scan : SCANS) scan.dispatch(server);
+    }
+
+    private static boolean anyDue(Player player) {
+        for (InventoryScan<?> scan : SCANS) if (scan.due(player)) return true;
+        return false;
+    }
+
+    private static void applyDue(ServerPlayer player) {
+        boolean polled = false;
+        for (InventoryScan<?> scan : SCANS) {
+            if (!scan.due(player)) continue;
+            if (!polled) {
+                polled = true;
+                pollOwnMenu(player);
+            }
+            scan.applyNow(player);
+        }
+    }
+
+    /** Pickup mutates the inventory from the owner region; main leases it first. */
+    private static void leased(ServerPlayer player, Runnable work) {
+        Regions.onMain((ServerLevel) player.level(), player.blockPosition(), work);
     }
 
     /**
@@ -292,7 +309,10 @@ public final class InventoryScan<T> {
         if (!resolving.isDone()) return;
         if (stale) {
             stale = false;
-            for (ServerPlayer player : server.getPlayerList().getPlayers()) requeue(player);
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                if (Regions.hosted()) leased(player, () -> requeue(player));
+                else requeue(player);
+            }
         }
         if (pending.isEmpty()) return;
         List<Delta<T>> batch = drain();

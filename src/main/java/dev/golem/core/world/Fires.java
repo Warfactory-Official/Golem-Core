@@ -86,7 +86,7 @@ public final class Fires {
         *///?}
     }
 
-    private static final Map<Block, int[]> STATED = new IdentityHashMap<>();
+    private static volatile Map<Block, int[]> stated = Map.of();
 
     /**
      * States a block's fire odds, vanilla's {@code FireBlock.setFlammable(block, igniteOdds, burnOdds)}:
@@ -96,8 +96,10 @@ public final class Fires {
      * Safe to call from a block constructor.
      */
     public static void setFlammable(Block block, int encouragement, int flammability) {
-        synchronized (STATED) {
-            STATED.put(block, new int[] {encouragement, flammability});
+        synchronized (Fires.class) {
+            Map<Block, int[]> next = new IdentityHashMap<>(stated);
+            next.put(block, new int[] {encouragement, flammability});
+            stated = next;
         }
         //? if fabric {
         /*net.fabricmc.fabric.api.registry.FlammableBlockRegistry.getDefaultInstance().add(block, encouragement, flammability);
@@ -106,17 +108,13 @@ public final class Fires {
 
     /** The encouragement stated through {@link #setFlammable}, or -1 when none was. */
     public static int statedEncouragement(Block block) {
-        synchronized (STATED) {
-            int[] values = STATED.get(block);
-            return values == null ? -1 : values[0];
-        }
+        int[] values = stated.get(block);
+        return values == null ? -1 : values[0];
     }
 
     /** The flammability stated through {@link #setFlammable}, or -1 when none was. */
     public static int statedFlammability(Block block) {
-        synchronized (STATED) {
-            int[] values = STATED.get(block);
-            return values == null ? -1 : values[1];
-        }
+        int[] values = stated.get(block);
+        return values == null ? -1 : values[1];
     }
 }

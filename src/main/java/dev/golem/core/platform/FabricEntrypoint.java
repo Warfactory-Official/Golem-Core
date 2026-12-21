@@ -30,6 +30,7 @@ public class FabricEntrypoint implements ModInitializer {
         dev.golem.core.fluid.WorldFluids.installEntityPhysics();
         dev.golem.core.world.RecipeTables.init();
         dev.golem.core.world.LootCounts.init();
+        dev.golem.core.world.Regions.init();
         dev.golem.core.world.ShieldDecorations.init();
         dev.golem.core.data.DataFiles.init();
         ProfilerCommands.init();

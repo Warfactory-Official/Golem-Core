@@ -1,6 +1,8 @@
 package dev.golem.core.world;
 
 import com.mojang.serialization.Codec;
+import dev.golem.core.platform.Lifecycle;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -11,8 +13,36 @@ public abstract class CompatSavedData<T extends CompatSavedData<T>> extends Save
 
     protected abstract Codec<T> codec();
 
+    /**
+     * Hosted only. {@code DimensionDataStorage} is main-only: main fills, region workers read, a worker miss throws.
+     * First access to each id ({@link #get}, {@link #getIfPresent}) MUST happen on main or in the exclusive window.
+     */
+    private static final class Primed {
+        static final ConcurrentHashMap<ServerLevel, ConcurrentHashMap<String, Object>> BY_LEVEL =
+                new ConcurrentHashMap<>();
+        /** Main-side probe found nothing; {@code get} replaces it on creation. */
+        static final Object ABSENT = new Object();
+
+        static {
+            Lifecycle.onLevelUnload((server, level) -> BY_LEVEL.remove(level));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
     public static <T extends CompatSavedData<T>> T get(ServerLevel level, String id, Supplier<T> factory,
                                                           Codec<T> codec) {
+        if (!Regions.hosted()) return load(level, id, factory, codec);
+        var cache = Primed.BY_LEVEL.computeIfAbsent(level, l -> new ConcurrentHashMap<>());
+        Object hit = cache.get(id);
+        if (hit != null && hit != Primed.ABSENT) return (T) hit;
+        Regions.assertMainOrExclusive("CompatSavedData.get miss for " + id + " (load it on main first)");
+        T loaded = load(level, id, factory, codec);
+        cache.put(id, loaded);
+        return loaded;
+    }
+
+    private static <T extends CompatSavedData<T>> T load(ServerLevel level, String id, Supplier<T> factory,
+                                                           Codec<T> codec) {
         //? if >=26.1 {
         return level.getDataStorage().computeIfAbsent(new net.minecraft.world.level.saveddata.SavedDataType<>(
                 net.minecraft.resources.Identifier.fromNamespaceAndPath(id.substring(0, id.indexOf(':')),
@@ -35,8 +65,21 @@ public abstract class CompatSavedData<T extends CompatSavedData<T>> extends Save
     }
 
     /** As {@link #get} but never creates: null when the level has no such data yet. */
+    @SuppressWarnings("unchecked")
     public static <T extends CompatSavedData<T>> @Nullable T getIfPresent(ServerLevel level, String id,
                                                                           Supplier<T> factory, Codec<T> codec) {
+        if (!Regions.hosted()) return loadIfPresent(level, id, factory, codec);
+        var cache = Primed.BY_LEVEL.computeIfAbsent(level, l -> new ConcurrentHashMap<>());
+        Object hit = cache.get(id);
+        if (hit != null) return hit == Primed.ABSENT ? null : (T) hit;
+        Regions.assertMainOrExclusive("CompatSavedData.getIfPresent miss for " + id + " (load it on main first)");
+        T loaded = loadIfPresent(level, id, factory, codec);
+        cache.put(id, loaded != null ? loaded : Primed.ABSENT);
+        return loaded;
+    }
+
+    private static <T extends CompatSavedData<T>> @Nullable T loadIfPresent(ServerLevel level, String id,
+                                                                            Supplier<T> factory, Codec<T> codec) {
         //? if >=26.1 {
         return level.getDataStorage().get(new net.minecraft.world.level.saveddata.SavedDataType<>(
                 net.minecraft.resources.Identifier.fromNamespaceAndPath(id.substring(0, id.indexOf(':')),

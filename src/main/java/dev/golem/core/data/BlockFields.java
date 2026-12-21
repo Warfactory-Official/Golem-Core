@@ -133,8 +133,9 @@ public final class BlockFields {
         private final String key;
         private final Codec<T> codec;
         private final List<Consumer<? super T>> listeners = new ArrayList<>();
-        private T value;
-        private boolean saved, synced, dirty;
+        private volatile T value;
+        private boolean saved, synced;
+        private volatile boolean dirty;
 
         private Field(BlockFields owner, String key, Codec<T> codec, T initial) {
             this.owner = owner;

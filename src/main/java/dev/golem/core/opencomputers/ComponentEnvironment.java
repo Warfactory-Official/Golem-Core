@@ -3,6 +3,7 @@ package dev.golem.core.opencomputers;
 //? if opencomputers {
 /*import dev.golem.core.computer.ComponentMethods;
 import dev.golem.core.computer.ComputerComponent;
+import dev.golem.core.world.Regions;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -17,12 +18,14 @@ import li.cil.oc.api.network.SidedEnvironment;
 import li.cil.oc.api.network.Visibility;
 import li.cil.oc.api.prefab.AbstractManagedEnvironment;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jspecify.annotations.Nullable;
 
 /^*
- * A {@link ComputerComponent} as an OpenComputers component. OC runs these calls on the server thread (a
- * {@code ManagedPeripheral} method is never direct), so main-thread methods need nothing extra. OC passes strings as
- * byte arrays and has no Java list conversion, so arguments and results are translated here.
+ * A {@link ComputerComponent} as an OpenComputers component. OC runs these calls on the thread that ticks the
+ * computer (a {@code ManagedPeripheral} method is never direct). OC passes strings as byte arrays and has no Java
+ * list conversion, so arguments and results are translated here.
  ^/
 final class ComponentEnvironment extends AbstractManagedEnvironment
         implements ManagedPeripheral, NamedBlock, SidedEnvironment {
@@ -51,6 +54,10 @@ final class ComponentEnvironment extends AbstractManagedEnvironment
         if (index < 0) throw new NoSuchMethodException(method);
         Object[] raw = arguments.toArray();
         for (int i = 0; i < raw.length; i++) raw[i] = fromLua(raw[i]);
+        if (component.target() instanceof BlockEntity be && be.getLevel() instanceof ServerLevel level
+                && !Regions.runsInline(level, be.getBlockPos())) {
+            throw new IllegalStateException("component is in another Tessellate region; cross-region OpenComputers calls are not supported");
+        }
         Object[] values = methods.call(component, index, raw);
         if (values == null) return new Object[0];
         Object[] out = new Object[values.length];

@@ -125,6 +125,26 @@ public final class Lifecycle {
         *///?}
     }
 
+    /** As {@link #onServerTick}, ordered before every default-priority end-of-tick listener. */
+    public static void onServerTickFirst(Consumer<MinecraftServer> handler) {
+        //? if fabric {
+        /*var first = dev.golem.core.Ids.of(dev.golem.core.GolemCore.MOD_ID, "tick_first");
+        var event = net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK;
+        event.addPhaseOrdering(first, net.fabricmc.fabric.api.event.Event.DEFAULT_PHASE);
+        event.register(first, handler::accept);
+        *///?} elif neoforge {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                net.neoforged.bus.api.EventPriority.HIGHEST,
+                (net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) -> handler.accept(event.getServer()));
+        //?} elif forge {
+        /*net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
+                net.minecraftforge.eventbus.api.EventPriority.HIGHEST,
+                (net.minecraftforge.event.TickEvent.ServerTickEvent event) -> {
+                    if (event.phase == net.minecraftforge.event.TickEvent.Phase.END) handler.accept(event.getServer());
+                });
+        *///?}
+    }
+
     /** Runs when a level is unloaded, before its chunks are gone. */
     public static void onLevelUnload(BiConsumer<MinecraftServer, ServerLevel> handler) {
         //? if fabric && >=26.1 {

@@ -39,7 +39,7 @@ import net.minecraft.world.level.storage.LevelResource;
  * <p>A store nothing has written does not exist on disk, and reading from one does not create it.
  * Opening a region file creates it (an empty header and a file handle), so a read is answered from the
  * region's absence instead, and a world that never produces this data never grows a folder for it.
- * Reads and writes are expected on the server thread, which is where chunks arrive and leave.
+ * Presence sets guarded by {@code regionsPresent}'s monitor (any thread).
  */
 public final class ChunkSidecar implements AutoCloseable {
 
@@ -81,8 +81,10 @@ public final class ChunkSidecar implements AutoCloseable {
             return;
         }
         long region = regionKey(pos);
-        regionsAbsent.remove(region);
-        regionsPresent.add(region);
+        synchronized (regionsPresent) {
+            regionsAbsent.remove(region);
+            regionsPresent.add(region);
+        }
         CompoundTag tag = new CompoundTag();
         tag.putByteArray(PAYLOAD, payload);
         worker.store(pos, tag);
@@ -109,13 +111,15 @@ public final class ChunkSidecar implements AutoCloseable {
      */
     private boolean regionExists(ChunkPos pos) {
         long region = regionKey(pos);
-        if (regionsPresent.contains(region)) return true;
-        if (regionsAbsent.contains(region)) return false;
-        boolean exists = Files.isRegularFile(root.resolve(
-                "r." + pos.getRegionX() + "." + pos.getRegionZ()
-                        + RegionFileStorage.ANVIL_EXTENSION));
-        (exists ? regionsPresent : regionsAbsent).add(region);
-        return exists;
+        synchronized (regionsPresent) {
+            if (regionsPresent.contains(region)) return true;
+            if (regionsAbsent.contains(region)) return false;
+            boolean exists = Files.isRegularFile(root.resolve(
+                    "r." + pos.getRegionX() + "." + pos.getRegionZ()
+                            + RegionFileStorage.ANVIL_EXTENSION));
+            (exists ? regionsPresent : regionsAbsent).add(region);
+            return exists;
+        }
     }
 
     private static long regionKey(ChunkPos pos) {
