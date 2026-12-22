@@ -27,8 +27,9 @@ import java.io.IOException;
  * A render type whose consumer-supplied shader reads the already-rendered scene and draws over its own geometry
  * from it (gravitational lensing, refraction, ray-traced impostors).
  *
- * <p>Sampler0 is the same detached scene copy as {@link HeatDistortionRenderType}, captured once per pass at the
- * first scene-sampling draw, so it holds everything drawn before. Sampler1 is a texture chosen per render type.
+ * <p>Sampler0 is the same detached scene copy as {@link HeatDistortionRenderType}, captured again
+ * after each warp, so it holds everything drawn before; {@link WorldEffects} draws warps farthest first. Sampler1
+ * is a texture chosen per render type.
  * The geometry is depth tested without writing depth and is blended translucently (the shader owns the alpha).
  *
  * <p>Seen through water or glass: the geometry is depth tested against the world <i>under</i> its translucent

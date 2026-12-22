@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import dev.golem.core.GolemCore;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -13,6 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 //? if >=1.21.11 {
 import net.minecraft.client.renderer.rendertype.RenderType;
 //?} else {
@@ -401,6 +403,7 @@ public final class WorldEffects {
             /*Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
             *///?}
             ENTRIES.sort(Comparator.comparingInt(Entry::order));
+            sortWarpsFarToNear();
             restoreState = captureDrawState();
             // Before 26.1 a render type's NO_DEPTH_TEST shard does nothing: vanilla's DepthTestStateShard only
             // enables/disables for functions other than ALWAYS, relying on each type's clear leaving the depth
@@ -417,42 +420,36 @@ public final class WorldEffects {
             };
             *///?}
             boolean captured = false;
-            for (Entry entry : ENTRIES) {
+            for (int i = 0; i < ENTRIES.size(); i++) {
+                Entry entry = ENTRIES.get(i);
                 if (!captured && entry.type() != null && HeatDistortionRenderType.isSceneSampling(entry.type())) {
                     HeatDistortionRenderType.prepareSceneForPass();
                     captured = true;
                 }
-                entry.drawState().run();
-                // Keep the world view even when a loader's last-world event restores its global stack.
-                //? if >=1.21 {
-                RenderSystem.getModelViewStack().pushMatrix().set(entry.modelView());
-                //? if <1.21.11 {
-                /*RenderSystem.applyModelViewMatrix();
-                *///?}
-                //?} else {
-                /*RenderSystem.getModelViewStack().pushPose();
-                RenderSystem.getModelViewStack().last().pose().set(entry.modelView());
-                RenderSystem.applyModelViewMatrix();
-                *///?}
-                // a scene warp is tested against the world under translucency; its shader puts the layer back over it
-                boolean under = Translucency.active() && SceneWarp.isSceneSampling(entry.type());
+                if (!SceneWarp.isSceneSampling(entry.type())) {
+                    draw(entry, buffers);
+                    continue;
+                }
+                // tested against the world under translucency; its shader puts the layer back over it
+                boolean under = Translucency.active();
                 if (under) useDepth(main, Translucency.under());
                 try {
-                    if (entry.buffered() != null) entry.buffered().accept(entry.pose(), buffers);
-                    else entry.geometry().render(entry.pose().last(), buffers.getBuffer(entry.type()));
-                    buffers.endBatch();
+                    draw(entry, buffers);
+                    if (under && warpFollows(i)) {
+                        // the next warp needs this one in the scene under the layer too
+                        Translucency.beginUnder(main);
+                        try {
+                            HeatDistortionRenderType.prepareSceneForPass();
+                            draw(entry, buffers);
+                        } finally {
+                            Translucency.endUnder(main);
+                        }
+                    }
                 } finally {
                     if (under) useDepth(main, worldDepth);
-                    //? if >=1.21 {
-                    RenderSystem.getModelViewStack().popMatrix();
-                    //? if <1.21.11 {
-                    /*RenderSystem.applyModelViewMatrix();
-                    *///?}
-                    //?} else {
-                    /*RenderSystem.getModelViewStack().popPose();
-                    RenderSystem.applyModelViewMatrix();
-                    *///?}
                 }
+                // a warp repaints its whole quad from the copy, so what samples the scene next needs a new one
+                captured = false;
             }
             if (!reported) {
                 reported = true;
@@ -464,6 +461,56 @@ public final class WorldEffects {
             } finally {
                 clear();
             }
+        }
+    }
+
+    /** Within one order, warps are drawn farthest first, in the places the warps already hold among the entries. */
+    private static void sortWarpsFarToNear() {
+        Iterator<Entry> warps = ENTRIES.stream().filter(entry -> SceneWarp.isSceneSampling(entry.type()))
+                .sorted(Comparator.comparingInt(Entry::order)
+                        .thenComparing(Comparator.comparingDouble(WorldEffects::distanceSquared).reversed()))
+                .toList().iterator();
+        ENTRIES.replaceAll(entry -> SceneWarp.isSceneSampling(entry.type()) ? warps.next() : entry);
+    }
+
+    private static double distanceSquared(Entry entry) {
+        return entry.pose().last().pose().getTranslation(new Vector3f()).lengthSquared();
+    }
+
+    private static boolean warpFollows(int index) {
+        for (int i = index + 1; i < ENTRIES.size(); i++) {
+            if (SceneWarp.isSceneSampling(ENTRIES.get(i).type())) return true;
+        }
+        return false;
+    }
+
+    private static void draw(Entry entry, ImmediateBuffers buffers) {
+        entry.drawState().run();
+        // Keep the world view even when a loader's last-world event restores its global stack.
+        //? if >=1.21 {
+        RenderSystem.getModelViewStack().pushMatrix().set(entry.modelView());
+        //? if <1.21.11 {
+        /*RenderSystem.applyModelViewMatrix();
+        *///?}
+        //?} else {
+        /*RenderSystem.getModelViewStack().pushPose();
+        RenderSystem.getModelViewStack().last().pose().set(entry.modelView());
+        RenderSystem.applyModelViewMatrix();
+        *///?}
+        try {
+            if (entry.buffered() != null) entry.buffered().accept(entry.pose(), buffers);
+            else entry.geometry().render(entry.pose().last(), buffers.getBuffer(entry.type()));
+            buffers.endBatch();
+        } finally {
+            //? if >=1.21 {
+            RenderSystem.getModelViewStack().popMatrix();
+            //? if <1.21.11 {
+            /*RenderSystem.applyModelViewMatrix();
+            *///?}
+            //?} else {
+            /*RenderSystem.getModelViewStack().popPose();
+            RenderSystem.applyModelViewMatrix();
+            *///?}
         }
     }
 }

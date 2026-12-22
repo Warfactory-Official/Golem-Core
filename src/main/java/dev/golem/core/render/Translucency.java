@@ -42,6 +42,9 @@ import net.minecraft.client.Minecraft;
 final class Translucency {
     private static TextureTarget under;
     private static TextureTarget cover;
+    /** The main colour while {@link #beginUnder} has the scene under the layer in its place. */
+    private static TextureTarget saved;
+    private static boolean drawingUnder;
     /** Fast/Fancy: the main alpha was cleared this frame and must be put back. */
     private static boolean cleared;
     /** {@link #under} and {@link #cover} hold this frame's capture. */
@@ -71,7 +74,24 @@ final class Translucency {
         restoreAlpha(Minecraft.getInstance().getMainRenderTarget());
     }
 
+    /**
+     * Puts the scene under the layer into the main target, so an effect drawn until {@link #endUnder} lands in
+     * {@link #under}. The shader's textures then describe a scene without a layer.
+     */
+    static void beginUnder(RenderTarget main) {
+        copyColour(main, saved);
+        copyColour(under, main);
+        drawingUnder = true;
+    }
+
+    static void endUnder(RenderTarget main) {
+        drawingUnder = false;
+        copyColour(main, under);
+        copyColour(saved, main);
+    }
+
     static void clear() {
+        drawingUnder = false;
         cleared = false;
         active = false;
     }
@@ -80,8 +100,10 @@ final class Translucency {
         clear();
         if (under != null) under.destroyBuffers();
         if (cover != null) cover.destroyBuffers();
+        if (saved != null) saved.destroyBuffers();
         under = null;
         cover = null;
+        saved = null;
         reportedFast = false;
         reportedFabulous = false;
         //? if <1.21.11 {
@@ -141,11 +163,14 @@ final class Translucency {
         if (under == null || !DepthMerge.matches(under, main)) {
             if (under != null) under.destroyBuffers();
             if (cover != null) cover.destroyBuffers();
+            if (saved != null) saved.destroyBuffers();
             under = DepthMerge.output("golem_translucency_under", main);
             //? if >=1.21.11 {
             cover = Passes.target("golem_translucency_cover", main.width, main.height, false);
+            saved = Passes.target("golem_translucency_saved", main.width, main.height, false);
             //?} else {
             /*cover = new TextureTarget(main.width, main.height, false, Minecraft.ON_OSX);
+            saved = new TextureTarget(main.width, main.height, false, Minecraft.ON_OSX);
             *///?}
         }
     }
@@ -186,9 +211,9 @@ final class Translucency {
 
         private com.mojang.blaze3d.textures.GpuTextureView view() {
             if (this == DEPTH) {
-                RenderTarget depth = WorldEffects.worldDepth();
+                RenderTarget depth = drawingUnder ? under : WorldEffects.worldDepth();
                 if (depth != null) return depth.getDepthTextureView();
-            } else if (active) {
+            } else if (active && !drawingUnder) {
                 return (this == UNDER ? under : cover).getColorTextureView();
             }
             return TextureHandles.view(HeatDistortionRenderType.sceneTexture());
@@ -241,15 +266,15 @@ final class Translucency {
     /*private static net.minecraft.client.renderer.ShaderInstance shader;
 
     static int underTextureId() {
-        return active ? under.getColorTextureId() : HeatDistortionRenderType.sceneTextureId();
+        return active && !drawingUnder ? under.getColorTextureId() : HeatDistortionRenderType.sceneTextureId();
     }
 
     static int coverTextureId() {
-        return active ? cover.getColorTextureId() : HeatDistortionRenderType.sceneTextureId();
+        return active && !drawingUnder ? cover.getColorTextureId() : HeatDistortionRenderType.sceneTextureId();
     }
 
     static int depthTextureId() {
-        RenderTarget depth = WorldEffects.worldDepth();
+        RenderTarget depth = drawingUnder ? under : WorldEffects.worldDepth();
         return depth != null ? depth.getDepthTextureId() : HeatDistortionRenderType.sceneTextureId();
     }
 
