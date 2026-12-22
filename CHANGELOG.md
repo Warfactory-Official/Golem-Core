@@ -5,7 +5,38 @@ Each release has a `## <version>` section; the release workflow uploads only the
 
 ## 1.0.9
 
+Use GemRender 0.2.1; older versions are refused. 0.2.0 can crash at startup on 1.20.1 Forge next to other mods that change
+entity rendering.
+
 ### Added
+- `Regions`: one way to work with Tessellate, which ticks world regions on worker threads. `onOwner` runs work where a block
+  may be changed, `onMain` on the server thread, `exclusive` at the end of a tick with every region paused. Without
+  Tessellate all of it runs inline. Golem Core's own networking, saved data, block entity and entity fields, chunk
+  claims and computer support go through it. The final merge is untested under Tessellate itself.
+- `PostPasses`: a mod's fragment shader over the finished frame or an offscreen target, from one shader file for every node.
+- `StackScratch`: values kept on an item stack that change every tick without resyncing its slot; copied with the stack
+  and written into its components only for saves.
+- `CameraHooks.TRANSFORM`: turns, rolls and moves the camera, the world view included, on every node.
+- Grouped mesh block models read the rest of ntm-next's schema: groups, boxes, emissive, shade, overlay and UV scale. A
+  `Disguises` mesh takes a `Finish`: colour, full-bright, unshaded or tiled.
+- Rendering hooks: hide entities from the world frame (`EntityRenderHooks.HIDDEN`), effect icons, title-screen splashes, rain
+  columns and splashes, fog ranges and modifier phases, `Frames.onAfterRender`, a hook before screenshots, the level
+  renderer's lifetime, and `overrideEntity` to replace another mod's entity renderer.
+- World hooks: `Collisions`, `NeighborUpdates`, `Equipment.onReplace`, `DamageEvents.onAccepted`, `Fires.onBurnAttempt`,
+  `Lifecycle.onClientLoaded`, `ClientTags.onReceived`, `BlockProperties`, creative slot writes, and `BlockHooks` for blocks
+  that do not extend `CompatBlock`.
+- Items: `StackRemainder` (a crafting leftover that depends on the stack), `CompatDrinkItem`, `CompatShieldItem`,
+  `CompatBucketItem`, shield decorations on any shield, `Banners`, armour that draws its own worn model, and
+  `#golemcore:no_container_nesting` for container items that may not hold each other.
+- `Capabilities.invalidate`: tells the loader that a block's fluid, energy or item faces changed. Handlers bound to a face
+  refuse once it is gone.
+- `CompatBlockEntity.saveUpdateData`: a chunk-load sync tag apart from the save.
+- `ViewerPlugin.hiddenCategories`: hides recipe categories in JEI, REI and EMI, another mod's included.
+- `CompatContainerScreen`: click filters, mouse transforms and overridable frame, contents and slot drawing.
+- Smaller version-neutral helpers: `CompatVegetationBlock`, `CompatDispenseBehavior`, `CompatSpriteSource`,
+  `CompatParticleOptions`, `CompatButton`, `CompatZombieRenderer`, `OpenableContainer`, `ContainerJournal`, `Reach`, `Rotations`,
+  `ChatStyles`, `ItemBlockStates`, `BlockSprites`, `BlockTessellation`, `WorldgenCompat`, and more on `Compat`, `Tags`, `Codecs`,
+  `Effects`, `Tooltips` and `Tracking`.
 - `ParticleLayer.PREMULTIPLIED`: premultiplied-alpha particles, fullbright. The colour is what the quad adds and the
   alpha how much of what lies behind it the quad hides, so one particle can fade from an additive glow to translucent
   smoke. The sprite is premultiplied as sampled, nothing with coverage is discarded, and fog is premultiplied too.
@@ -18,6 +49,9 @@ Each release has a `## <version>` section; the release workflow uploads only the
   target's stencil as on the other loaders.
 
 ### Changed
+- `WorldEffects` draws overlapping scene warps farthest first, each over the last, instead of letting one erase another.
+- `FluidBlock.densityAt` is an instance method, so a fluid can answer its own density for what it flows into.
+- Entity, coloured and line vertices are written in fewer calls.
 - `GuiShapes.Batch` on 1.21.11 and newer writes vertices into a frame-scoped arena reset at `FrameStart` instead of
   copying a fresh `int[]` per submitted state, batches textures alongside shapes and glyphs across two sampler slots
   (`Sampler0` and `Sampler1`, matching pre-1.21.11 multi-texture batching), caches parsed texture ids on every era,
@@ -30,6 +64,10 @@ Each release has a `## <version>` section; the release workflow uploads only the
 ### Fixed
 - JEI on Fabric 1.21.11 and newer shows recipes with component ingredients; Fabric did not send them to clients.
 - Component ingredients that name a fluid or potion show filled containers in recipe viewers from 26.1.
+- Water- and lava-physics world fluids count as vanilla water and lava for entities on NeoForge and Forge.
+- Buckets take whole blocks of finite world fluids.
+- Container screens keep vanilla's backdrop on every node.
+- Block sprites, ghost blocks and connected textures read mesh-backed models on Fabric.
 - `Interactions.allowsUse` asks as the off hand, so mods that use the block themselves for an empty main hand
   (TerraFirmaCraft) no longer reopen a menu and swallow its controls.
 - `CompatContainerScreen` on 26.4: its `extractBackground(graphics, mouseX, mouseY, partialTick)` hook is called
