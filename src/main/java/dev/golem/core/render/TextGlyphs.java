@@ -59,6 +59,13 @@ final class TextGlyphs {
         checked = false;
     }
 
+    static final int QUAD_STRIDE = Glyph.STRIDE;
+
+    @FunctionalInterface
+    interface QuadSink {
+        void quad(String texture, boolean intensity, float[] vertices, float x, float y, int argb);
+    }
+
     /** Hands {@code text}'s vertices to {@code sink} as vanilla's GUI layout would, or returns false untouched. */
     static boolean replay(Font font, FormattedCharSequence text, float x, float y, int argb, boolean shadow,
                           TextQuads.Sink sink) {
@@ -68,6 +75,30 @@ final class TextGlyphs {
         int count = layout(font, text, x, argb, shadow);
         if (count < 0) return false;
         emit(count, y, shadow, sink);
+        replayed++;
+        return true;
+    }
+
+    static boolean replayQuads(Font font, FormattedCharSequence text, float x, float y, int argb, boolean shadow,
+                               QuadSink sink) {
+        if (disabled || !exact(x) || !exact(y)) return false;
+        prepare(font);
+        if (!checked && !check(font)) return false;
+        int count = layout(font, text, x, argb, shadow);
+        if (count < 0) return false;
+        emitQuads(count, y, shadow, sink);
+        replayed++;
+        return true;
+    }
+
+    static boolean replayQuads(Font font, CharSequence text, int start, int end, Style style, float x, float y,
+                               int argb, boolean shadow, QuadSink sink) {
+        if (disabled || !exact(x) || !exact(y)) return false;
+        prepare(font);
+        if (!checked && !check(font)) return false;
+        int count = layoutChars(font, text, start, end, style, x, argb, shadow);
+        if (count < 0) return false;
+        emitQuads(count, y, shadow, sink);
         replayed++;
         return true;
     }
@@ -90,6 +121,40 @@ final class TextGlyphs {
         return text.accept(layout) ? layout.count : -1;
     }
 
+    private static int layoutChars(Font font, CharSequence text, int start, int end, Style style, float x, int argb,
+                                   boolean shadow) {
+        Layout layout = LAYOUT.start(font, x, argb, shadow);
+        if (!layout.prepareStyle(style)) return -1;
+        Table table = layout.table;
+        int main = layout.main, shade = layout.shade;
+        float pen = x;
+        int count = 0;
+        for (int idx = start; idx < end; idx++) {
+            char c = text.charAt(idx);
+            if (c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE) return -1;
+            Glyph glyph = table.get(c);
+            if (glyph == null) {
+                glyph = Glyph.probe(font, style, c, shadow);
+                table.put(c, glyph);
+            }
+            if (glyph == Glyph.NONE) return -1;
+            int i = count++;
+            if (i == run.length) {
+                run = Arrays.copyOf(run, i * 2);
+                runX = Arrays.copyOf(runX, i * 2);
+                runMain = Arrays.copyOf(runMain, i * 2);
+                runShadow = Arrays.copyOf(runShadow, i * 2);
+            }
+            run[i] = glyph;
+            runX[i] = pen;
+            runMain[i] = main;
+            runShadow[i] = shade;
+            pen += glyph.advance;
+            if (!exact(pen)) return -1;
+        }
+        return count;
+    }
+
     /** Walks the text's codepoints, keeping the last style's table and tints, as a run of text shares them. */
     private static final class Layout implements FormattedCharSink {
         private Font font;
@@ -109,24 +174,28 @@ final class TextGlyphs {
             return this;
         }
 
+        boolean prepareStyle(Style style) {
+            if (style == this.style) return true;
+            if (style.isObfuscated() || style.isUnderlined() || style.isStrikethrough()) return refuse("an effect");
+            //? if >=1.21.11 {
+            if (style.getShadowColor() != null) return refuse("a shadow colour");
+            //?}
+            TextColor color = style.getColor();
+            int requested = argb & 0xFF000000 | (color != null ? color.getValue() : argb) & 0xFFFFFF;
+            if (!tinted(requested, 0) || shadow && !tinted(requested, 1)) {
+                if (!learn(font, requested, shadow)) return refuse("the tint of " + Integer.toHexString(argb));
+            }
+            main = tint(requested, 0);
+            shade = shadow ? tint(requested, 1) : 0;
+            table = TABLES.computeIfAbsent(new Table.Key(style.getFont(), style.isBold(), style.isItalic(), shadow),
+                    key -> new Table());
+            this.style = style;
+            return true;
+        }
+
         @Override
         public boolean accept(int index, Style style, int codepoint) {
-            if (style != this.style) {
-                if (style.isObfuscated() || style.isUnderlined() || style.isStrikethrough()) return refuse("an effect");
-                //? if >=1.21.11 {
-                if (style.getShadowColor() != null) return refuse("a shadow colour");
-                //?}
-                TextColor color = style.getColor();
-                int requested = argb & 0xFF000000 | (color != null ? color.getValue() : argb) & 0xFFFFFF;
-                if (!tinted(requested, 0) || shadow && !tinted(requested, 1)) {
-                    if (!learn(font, requested, shadow)) return refuse("the tint of " + Integer.toHexString(argb));
-                }
-                main = tint(requested, 0);
-                shade = shadow ? tint(requested, 1) : 0;
-                table = TABLES.computeIfAbsent(new Table.Key(style.getFont(), style.isBold(), style.isItalic(), shadow),
-                        key -> new Table());
-                this.style = style;
-            }
+            if (style != this.style && !prepareStyle(style)) return false;
             Glyph glyph = table.get(codepoint);
             if (glyph == null) {
                 glyph = Glyph.probe(font, style, codepoint, shadow);
@@ -161,6 +230,28 @@ final class TextGlyphs {
             for (int i = 0; i < count; i++) quads(run[i].shadow, run[i], runX[i], y, runShadow[i], sink);
         }
         for (int i = 0; i < count; i++) quads(run[i].main, run[i], runX[i], y, runMain[i], sink);
+        *///?}
+    }
+
+    private static void emitQuads(int count, float y, boolean shadow, QuadSink sink) {
+        //? if >=1.21.11 {
+        for (int i = 0; i < count; i++) {
+            Glyph g = run[i];
+            if (g.sheet == null) continue;
+            if (shadow && g.shadow.length > 0) sink.quad(g.sheet, g.intensity, g.shadow, runX[i], y, runShadow[i]);
+            if (g.main.length > 0) sink.quad(g.sheet, g.intensity, g.main, runX[i], y, runMain[i]);
+        }
+        //?} else {
+        /*if (shadow) {
+            for (int i = 0; i < count; i++) {
+                Glyph g = run[i];
+                if (g.sheet != null && g.shadow.length > 0) sink.quad(g.sheet, g.intensity, g.shadow, runX[i], y, runShadow[i]);
+            }
+        }
+        for (int i = 0; i < count; i++) {
+            Glyph g = run[i];
+            if (g.sheet != null && g.main.length > 0) sink.quad(g.sheet, g.intensity, g.main, runX[i], y, runMain[i]);
+        }
         *///?}
     }
 

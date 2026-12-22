@@ -3,14 +3,18 @@ package dev.golem.core.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.golem.core.Ids;
+import dev.golem.core.client.FrameStart;
 import dev.golem.core.gui.GuiDraw;
 import dev.golem.core.gui.GuiPipelines;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.client.gui.Font;
+import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import org.jspecify.annotations.Nullable;
 import org.joml.Vector2f;
@@ -20,6 +24,7 @@ import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuSampler;
 import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -32,6 +37,7 @@ import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.resources.Identifier;
+import org.joml.Matrix3x2f;
 //?} else {
 /*import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -45,6 +51,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
 *///?}
 
 /**
@@ -64,19 +71,25 @@ public final class GuiShapes {
     /** Normal.z per kind. The normal is stored as a byte, so the shader reads them with thresholds between. */
     private static final float BOX = 0F, ARC = 0.5F, WHOLE = 1F, SPRITE = -0.25F, PLAIN = -0.5F, GLYPH = -1F;
     //? if >=1.21.11 {
-    /** Textures a batch samples: a GUI element has one, so another starts a new batch and blits stay vanilla's. */
-    private static final int SLOTS = 1;
+    /** Textures a batch samples: Sampler0 and Sampler1 (Sampler2 holds the lightmap before 26.2). */
+    private static final int SLOTS = 2;
     private static final Map<String, Identifier> IDS = new HashMap<>();
+    private static final int ARENA_CHUNK_INTS = 16384 * Batch.STRIDE;
+    private static final List<int[]> ARENA = new ArrayList<>();
+    private static int arenaChunk, arenaOffset;
+    private static boolean arenaInstalled;
     //?} else {
     /*/^* Sampler units a batch binds its textures to: 0, 1 and 3 to 7, as 2 is the lightmap. ^/
     private static final int[] UNITS = {0, 1, 3, 4, 5, 6, 7};
     private static final int SLOTS = UNITS.length;
+    private static final Map<String, ResourceLocation> IDS = new HashMap<>();
     *///?}
     private static final AtomicLong DRAWS = new AtomicLong(), BATCHES = new AtomicLong();
 
     //? if >=1.21.11 {
-    private static final RenderPipeline PIPELINE = guiPipeline("pipeline/gui_rounded_rect", false);
-    private static final RenderPipeline GLYPH_PIPELINE = guiPipeline("pipeline/gui_shapes_glyphs", true);
+    private static final RenderPipeline PIPELINE = guiPipeline("pipeline/gui_rounded_rect", 0);
+    private static final RenderPipeline GLYPH_PIPELINE = guiPipeline("pipeline/gui_shapes_glyphs", 1);
+    private static final RenderPipeline TWO_SLOT_PIPELINE = guiPipeline("pipeline/gui_shapes_two_slots", 2);
     private static final RenderPipeline WORLD_PIPELINE = WorldPipelines.add(PipelineStates.depth(PipelineStates.vertices(
             PipelineStates.blend(RenderPipeline.builder(RenderPipelines.MATRICES_PROJECTION_SNIPPET)
                     .withLocation(Ids.of("golemcore", "pipeline/ui_rounded_rect"))
@@ -96,14 +109,15 @@ public final class GuiShapes {
     private GuiShapes() {}
 
     //? if >=1.21.11 {
-    /** {@code glyphs} adds the font sheet and, before 26.2, where GUI text stopped reading it, the lightmap. */
-    private static RenderPipeline guiPipeline(String location, boolean glyphs) {
+    /** {@code slots} adds Sampler0 (and Sampler1 when 2) plus, before 26.2, the lightmap on Sampler2. */
+    private static RenderPipeline guiPipeline(String location, int slots) {
         RenderPipeline.Builder builder = RenderPipeline.builder(RenderPipelines.MATRICES_PROJECTION_SNIPPET)
                 .withLocation(Ids.of("golemcore", location))
                 .withVertexShader(Ids.parse("golemcore:core/golem_gui_rounded_rect"))
                 .withFragmentShader(Ids.parse("golemcore:core/golem_gui_rounded_rect"));
-        if (glyphs) {
+        if (slots >= 1) {
             builder.withShaderDefine("GLYPHS").withSampler("Sampler0");
+            if (slots >= 2) builder.withShaderDefine("TWO_SLOTS").withSampler("Sampler1");
             //? if <26.2 {
             builder.withShaderDefine("GLYPH_LIGHTMAP").withSampler("Sampler2");
             //?}
@@ -112,15 +126,48 @@ public final class GuiShapes {
                 DefaultVertexFormat.ENTITY, VertexFormat.Mode.QUADS), VanillaPipelines.GUI).withCull(false).build();
     }
 
-    /** The sheet as vanilla's GUI glyphs bind it: point-sampled, clamped, with the lightmap before 26.2. */
-    private static TextureSetup glyphTextures(String sheet) {
-        GpuTextureView view = TextureHandles.view(Ids.parse(sheet));
+    /** Binds the batch's 0, 1 or 2 textures; glyph sheets use clamped point sampling, sprites keep their own. */
+    private static TextureSetup textureSetup(String[] slots, boolean[] sheets, int count) {
+        if (count == 0) return TextureSetup.noTexture();
+        GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+        Identifier id0 = IDS.computeIfAbsent(slots[0], Ids::parse);
+        GpuTextureView v0 = TextureHandles.view(id0);
+        GpuSampler s0 = sheets[0] ? nearest : TextureHandles.sampler(id0);
+        if (count == 1) {
+            //? if >=26.2 {
+            /*return TextureSetup.singleTexture(v0, s0);
+            *///?} else {
+            return TextureSetup.singleTextureWithLightmap(v0, s0);
+            //?}
+        }
+        Identifier id1 = IDS.computeIfAbsent(slots[1], Ids::parse);
+        GpuTextureView v1 = TextureHandles.view(id1);
+        GpuSampler s1 = sheets[1] ? nearest : TextureHandles.sampler(id1);
         //? if >=26.2 {
-        /*return TextureSetup.singleTexture(view, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+        /*return TextureSetup.doubleTexture(v0, s0, v1, s1);
         *///?} else {
-        return TextureSetup.singleTextureWithLightmap(view,
-                RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+        return new TextureSetup(v0, v1, Minecraft.getInstance().gameRenderer.lightmap(), s0, s1,
+                RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
         //?}
+    }
+
+    private static int[] arenaAlloc(int ints) {
+        if (!arenaInstalled) {
+            arenaInstalled = true;
+            FrameStart.onFrameStart(() -> {
+                arenaChunk = 0;
+                arenaOffset = 0;
+            });
+        }
+        while (arenaChunk < ARENA.size()) {
+            int[] chunk = ARENA.get(arenaChunk);
+            if (chunk.length - arenaOffset >= ints) return chunk;
+            arenaChunk++;
+            arenaOffset = 0;
+        }
+        int[] chunk = new int[Math.max(ARENA_CHUNK_INTS, ints)];
+        ARENA.add(chunk);
+        return chunk;
     }
     //?}
 
@@ -193,7 +240,8 @@ public final class GuiShapes {
         private final Vector3f spatial = new Vector3f();
         private int glyphVertices;
         private boolean unknownSheet;
-        private final TextQuads.Sink glyphSink = this::glyph, replaySink = this::replayed;
+        private final TextQuads.Sink glyphSink = this::glyph;
+        private final TextGlyphs.QuadSink quadSink = this::replayedQuad;
         /** The sheet replayed text last used and its slot code, until the batch ends. */
         private @Nullable String replaySheet;
         private float replaySlot;
@@ -268,7 +316,7 @@ public final class GuiShapes {
          */
         public Batch text(Font font, FormattedCharSequence text, int x, int y, int argb, boolean shadow) {
             int color = GuiDraw.textColor(argb);
-            if (TextGlyphs.replay(font, text, x, y, color, shadow, replaySink)) {
+            if (TextGlyphs.replayQuads(font, text, x, y, color, shadow, quadSink)) {
                 DRAWS.incrementAndGet();
                 return this;
             }
@@ -291,15 +339,24 @@ public final class GuiShapes {
             return this;
         }
 
-        /** {@link GuiDraw#blitUv}: before 1.21.11 in the batch, as vanilla's blit draws it; from 1.21.11 vanilla's. */
+        /** {@link #text} for a plain single-style {@link CharSequence} slice, skipping {@link FormattedCharSequence}. */
+        public Batch text(Font font, CharSequence text, int start, int end, Style style, int x, int y, int argb,
+                          boolean shadow) {
+            if (start >= end) return this;
+            int color = GuiDraw.textColor(argb);
+            if (TextGlyphs.replayQuads(font, text, start, end, style, x, y, color, shadow, quadSink)) {
+                DRAWS.incrementAndGet();
+                return this;
+            }
+            return text(font, FormattedCharSequence.forward(text.subSequence(start, end).toString(), style), x, y,
+                    argb, shadow);
+        }
+
+        /** {@link GuiDraw#blitUv} batched in the shape pass as vanilla's blit draws it. */
         public Batch texture(String texture, int x, int y, int width, int height, float u0, float v0, float u1,
                              float v1, int textureWidth, int textureHeight, int color) {
-            //? if >=1.21.11 {
-            end();
-            GuiDraw.blitUv(graphics, IDS.computeIfAbsent(texture, Ids::parse), x, y, width, height, u0, v0, u1, v1,
-                    textureWidth, textureHeight, false, color);
-            //?} else {
-            /*int sourceWidth = Math.max(1, Math.round((u1 - u0) * textureWidth));
+            if ((color >>> 24) == 0 || width <= 0 || height <= 0) return this;
+            int sourceWidth = Math.max(1, Math.round((u1 - u0) * textureWidth));
             int sourceHeight = Math.max(1, Math.round((v1 - v0) * textureHeight));
             float uOffset = u0 * textureWidth, vOffset = v0 * textureHeight;
             float minU = (uOffset + 0.0F) / (float) textureWidth;
@@ -312,14 +369,13 @@ public final class GuiShapes {
             put(x, y + height, 0F, minU, maxV, color, 0, 0, slot, 0F, SPRITE);
             put(x + width, y + height, 0F, maxU, maxV, color, 0, 0, slot, 0F, SPRITE);
             put(x + width, y, 0F, maxU, minV, color, 0, 0, slot, 0F, SPRITE);
-            *///?}
             return this;
         }
 
         /** The slot holding {@code texture}, ending the batch first when every slot holds another. */
         private int slot(String texture, boolean sheet) {
             for (int i = 0; i < slotCount; i++) {
-                if (slots[i].equals(texture)) return i;
+                if (slots[i].equals(texture) && sheets[i] == sheet) return i;
             }
             if (slotCount == SLOTS) end();
             slots[slotCount] = texture;
@@ -327,14 +383,19 @@ public final class GuiShapes {
             return slotCount++;
         }
 
-        /** A replayed vertex, straight into the batch: replay only sends text whose every sheet is known. */
-        private void replayed(@Nullable String texture, boolean intensity, float x, float y, float z, float u, float v,
-                              int argb) {
+        private void replayedQuad(String texture, boolean intensity, float[] quads, float x, float y, int argb) {
             if (!texture.equals(replaySheet)) {
                 replaySlot = slotCode(slot(texture, true));
                 replaySheet = texture;
             }
-            put(x, y, z, u, v, argb, 0, PanelQuads.FULL_BRIGHT, replaySlot, intensity ? 1F : 0F, GLYPH);
+            float red = intensity ? 1F : 0F;
+            for (int i = 0; i < quads.length; i += TextGlyphs.QUAD_STRIDE) {
+                float px = x + quads[i], py = y + quads[i + 1];
+                if (quads[i + 5] != 0F) px += quads[i + 5];
+                if (quads[i + 6] != 0F) py += quads[i + 6];
+                put(px, py, quads[i + 2], quads[i + 3], quads[i + 4], argb, 0, PanelQuads.FULL_BRIGHT, replaySlot, red,
+                        GLYPH);
+            }
         }
 
         private void glyph(@Nullable String texture, boolean intensity, float x, float y, float z, float u, float v,
@@ -376,10 +437,13 @@ public final class GuiShapes {
             int left = (int) Math.floor(minX), top = (int) Math.floor(minY);
             ScreenRectangle area = new ScreenRectangle(left, top, (int) Math.ceil(maxX) - left + 1,
                     (int) Math.ceil(maxY) - top + 1);
-            // The state reads its vertices when the GUI draws, later in the frame, so it keeps a copy.
-            boolean plain = slotCount == 0;
-            State state = new State(Arrays.copyOf(data, vertices * STRIDE), vertices, plain ? PIPELINE : GLYPH_PIPELINE,
-                    plain ? TextureSetup.noTexture() : glyphTextures(slots[0]), scissor,
+            int ints = vertices * STRIDE;
+            int[] chunk = arenaAlloc(ints);
+            int offset = arenaOffset;
+            arenaOffset += ints;
+            System.arraycopy(data, 0, chunk, offset, ints);
+            RenderPipeline pipeline = slotCount == 0 ? PIPELINE : (slotCount == 1 ? GLYPH_PIPELINE : TWO_SLOT_PIPELINE);
+            State state = new State(chunk, offset, vertices, pipeline, textureSetup(slots, sheets, slotCount), scissor,
                     scissor != null ? scissor.intersection(area) : area);
             //? if neoforge {
             graphics.submitGuiElementRenderState(state);
@@ -396,11 +460,12 @@ public final class GuiShapes {
             RenderSystem.setShader(() -> shader);
             boolean glyphs = false;
             for (int i = 0; i < slotCount; i++) {
+                ResourceLocation id = IDS.computeIfAbsent(slots[i], Ids::parse);
                 // As vanilla's text render type binds a sheet: unblurred and unmipped. A blit keeps its filter.
                 if (sheets[i]) {
-                    Minecraft.getInstance().getTextureManager().getTexture(Ids.parse(slots[i])).setFilter(false, false);
+                    Minecraft.getInstance().getTextureManager().getTexture(id).setFilter(false, false);
                 }
-                RenderSystem.setShaderTexture(UNITS[i], Ids.parse(slots[i]));
+                RenderSystem.setShaderTexture(UNITS[i], id);
                 glyphs |= sheets[i];
             }
             if (glyphs) Minecraft.getInstance().gameRenderer.lightTexture().turnOnLightLayer();
@@ -471,8 +536,16 @@ public final class GuiShapes {
         private void put(float x, float y, float z, float u, float v, int color, int overlay, int light, float nx,
                          float ny, float nz) {
             //? if >=1.21.11 {
-            graphics.pose().transformPosition(x, y, planar);
-            float px = planar.x, py = planar.y;
+            Matrix3x2f pose = graphics.pose();
+            float px, py;
+            if (pose.m00 == 1F && pose.m01 == 0F && pose.m10 == 0F && pose.m11 == 1F) {
+                px = x + pose.m20;
+                py = y + pose.m21;
+            } else {
+                pose.transformPosition(x, y, planar);
+                px = planar.x;
+                py = planar.y;
+            }
             if (vertices == 0) {
                 minX = maxX = px;
                 minY = maxY = py;
@@ -532,8 +605,8 @@ public final class GuiShapes {
 
     //? if >=1.21.11 {
     /** Writes a batch's vertices, whose positions have been through the pose already. */
-    private static void emit(VertexConsumer consumer, int[] data, int vertices) {
-        for (int i = 0; i < vertices * Batch.STRIDE; i += Batch.STRIDE) {
+    private static void emit(VertexConsumer consumer, int[] data, int offset, int vertices) {
+        for (int i = offset, end = offset + vertices * Batch.STRIDE; i < end; i += Batch.STRIDE) {
             float x = Float.intBitsToFloat(data[i]), y = Float.intBitsToFloat(data[i + 1]);
             float z = Float.intBitsToFloat(data[i + 2]);
             float u = Float.intBitsToFloat(data[i + 3]), v = Float.intBitsToFloat(data[i + 4]);
@@ -746,7 +819,7 @@ public final class GuiShapes {
     }
 
     //? if >=1.21.11 {
-    private record State(int[] data, int vertices, RenderPipeline renderPipeline, TextureSetup textureSetup,
+    private record State(int[] data, int offset, int vertices, RenderPipeline renderPipeline, TextureSetup textureSetup,
                          ScreenRectangle scissorArea, ScreenRectangle bounds) implements GuiElementRenderState {
         //? if >=26.4 {
         /*@Override
@@ -762,7 +835,7 @@ public final class GuiShapes {
 
         @Override
         public void buildVertices(VertexConsumer consumer) {
-            emit(consumer, data, vertices);
+            emit(consumer, data, offset, vertices);
         }
     }
     //?} else {

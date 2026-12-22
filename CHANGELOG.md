@@ -18,6 +18,11 @@ Each release has a `## <version>` section; the release workflow uploads only the
   target's stencil as on the other loaders.
 
 ### Changed
+- `GuiShapes.Batch` on 1.21.11 and newer writes vertices into a frame-scoped arena reset at `FrameStart` instead of
+  copying a fresh `int[]` per submitted state, batches textures alongside shapes and glyphs across two sampler slots
+  (`Sampler0` and `Sampler1`, matching pre-1.21.11 multi-texture batching), caches parsed texture ids on every era,
+  adds a translation-only pose fast path, and replays plain single-style `CharSequence` slices directly through
+  `TextGlyphs` with one slot lookup per glyph.
 - NeoForge 26.4 builds on 26.4.0.25-beta and requires it: HUD layers are its renamed `HudLayer` API, menus send
   extra open data through the provider, fire odds answer `getBurnOdds`/`getIgniteOdds`, and entity types track
   deltas through vanilla. NeoForge 26.3 builds on 26.3.0.119 and 26.1 on 26.1.2.130.
