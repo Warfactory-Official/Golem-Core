@@ -61,6 +61,11 @@ public final class WorldRules {
         return add(new DoubleRule(name, defaultValue, min, max));
     }
 
+    /** Puts every declared rule back to its default in the server's world, and tells the players. */
+    public static void resetAll(MinecraftServer server) {
+        resetAll(server, RULES.values().toArray(new Rule<?>[0]));
+    }
+
     /** Puts every listed rule back to its default in the server's world, and tells the players. */
     public static void resetAll(MinecraftServer server, Rule<?>... rules) {
         Map<String, String> values = data(server).values;

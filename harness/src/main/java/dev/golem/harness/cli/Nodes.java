@@ -4,12 +4,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** The Stonecutter nodes declared in {@code harness.json}, each with its fixed listener port. */
+/** The Stonecutter nodes declared in {@code harness.json}, each with its preferred listener port. */
 public final class Nodes {
 
     public record Node(String name, String mcVersion, String loader, int port, int packFormat, int javaVersion) {
         public boolean fabric() {
             return loader.equals("fabric");
+        }
+
+        /** Whether {@code pattern} is this node's name, Minecraft version or loader. */
+        public boolean matches(String pattern) {
+            return pattern.equalsIgnoreCase(name) || pattern.equals(mcVersion) || pattern.equalsIgnoreCase(loader);
         }
 
         public boolean forgeLike() {
@@ -38,12 +43,15 @@ public final class Nodes {
         throw new IllegalArgumentException("unknown node '" + name + "'; known: " + names());
     }
 
+    /** Node names, versions or loaders, separated by commas; "all" is every node. */
     public static List<Node> parse(String list) {
         List<Node> nodes = new ArrayList<>();
         for (String part : list.split("[,\\s]+")) {
             if (part.isBlank()) continue;
             if (part.equalsIgnoreCase("all")) return new ArrayList<>(all());
-            nodes.add(get(part));
+            List<Node> matching = all().stream().filter(node -> node.matches(part)).toList();
+            if (matching.isEmpty()) nodes.add(get(part));
+            for (Node node : matching) if (!nodes.contains(node)) nodes.add(node);
         }
         return nodes;
     }

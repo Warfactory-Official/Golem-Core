@@ -3,8 +3,8 @@ package dev.golem.harness.cli;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import dev.golem.harness.api.Client;
+import dev.golem.harness.api.CommandResult;
 import dev.golem.harness.api.HarnessException;
-import dev.golem.harness.api.Scenario;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,6 +22,12 @@ public final class Main {
 
             Lifecycle
               up      [--nodes a,b | --all] [--rebuild | --no-build] [--no-sodium] [--show] [--heap 2G] [--world harness] [--max-clients 2]
+                      [--with a,b] [--without c]   add or leave out optional mods: every <name>.run flag of the build scripts,
+                                          e.g. --with shaders,sable --without gemrender. Always part of the launch: an
+                                          `up` without them never reuses a launch captured with them.
+                      [--prop name=value,...]      any other Gradle property
+                      [--interactive]     show the window and let your own keyboard and mouse control it; without this a
+                                          client ignores them, also with --show
                       [--world-type flat|seeded]   seeded = default world preset, fixed seed, world 'harness_seeded'
                       [--username Name]   the offline player name (default: the loader's dev name, Dev / Player###)
                       [--server host:port] join a dedicated server (vanilla quick play) instead of the harness world;
@@ -32,9 +38,9 @@ public final class Main {
                       captured launch (--rebuild forces it); each client boots as soon as its launch is captured.
                       --all  start EVERY declared node at once (cap: allNodesMaxClients). Opt-in only: agents must
                              not use it, or raise --max-clients above 2, unless the user asked for more than two nodes.
-              down    [--nodes a,b | --all]
+              down    [--nodes a,b] [--force]     stops your own clients; another owner's only with --force
               restart [--nodes a,b | --all] (down + up, same options as up)
-              status
+              status                              clients of this checkout, with owner and launch options, and those of others
               logs    --node N [--lines 80] [--grep regex]
               spec    --node N            capture the launch spec only
 
@@ -49,12 +55,23 @@ public final class Main {
               hotbar     --node N <1..9>
               tp         --node N <x> <y> <z>
               wait       --node N <ticks>
-              query      --node N <kind> [k=v ...]             status player inventory block block_entity entities screen log
+              query      --node N <kind> [k=v ...]             status player inventory block block_entity block_entities
+                                                               entities screen log
               screenshot --node N <name> [--crop x,y,w,h]      writes harness/out/adhoc/<node>/<name>.png
               exec       --node N '<json>'                     raw request, e.g. {"cmd":"wait_screen","contains":"Barrel"}
 
             Scenarios and worlds
-              run   <Scenario.java> [--nodes a,b] [--label name] [--echo]
+              run   <Scenario> [--nodes a,b] [--label name] [--echo] [--fresh | --no-reset] [--against <run>]
+                      Options, pacing, game rules and the player are reset first; --fresh also restores the world,
+                      --no-reset changes nothing. --against compares the shots with an earlier run's.
+                      PASS, FAIL, SKIPPED (does not apply), or LOOK (checked nothing: look at the shots).
+              matrix <Scenario...> | --tag <tag> | --all-scenarios
+                      [--nodes all] [up options] [--no-reset] [--echo]
+                      Runs them on every node, two clients at a time (--max-clients), each in a restored world, and
+                      writes one table. A name may contain *. Scenarios marked manual run only when named.
+              list  [--tag <tag>] [<name with *>]         scenarios and what they need
+              diff  <run> <run> [--tolerance 2] [--max-pixels 0]
+                      Compares the shots of two runs (folder, or label for its newest run); exit code 1 when any differ.
               world snapshot | reset | create --node N [--world harness] [--world-type flat|seeded]
 
               clean [--older-than <hours>]                delete runs/screenshots/logs under "out" older than that
@@ -62,8 +79,12 @@ public final class Main {
                                                           up, restart and run do this automatically first.
               config                                      print the resolved harness.json
 
-            Nodes come from harness.json.
+            Nodes come from harness.json. --nodes also takes a Minecraft version or loader (1.21.1, fabric).
+            --owner <name> (or HARNESS_OWNER) says who you are; by default the Claude Code session or the user name.
             """;
+
+    /** Exit code of a run that every node skipped. */
+    private static final int NOTHING_TESTED = 4;
 
     private Main() {}
 
@@ -86,11 +107,13 @@ public final class Main {
         }
         Args args = Args.parse(argv);
         Config config = Config.load(args.get("config", null));
+        Owner.use(args.get("owner", null));
         if (args.command.equals("config")) {
             System.out.println("config: " + config.dir.resolve("harness.json"));
             System.out.println("mod: " + config.mod);
             System.out.println("golemCore: " + (config.golemCore == null ? "none (released jars)" : config.golemCore));
             System.out.println("scenarios: " + config.scenarios);
+            System.out.println("lib: " + config.lib);
             System.out.println("fixtures: " + config.fixtures);
             System.out.println("out: " + config.out);
             System.out.println("world: " + config.world);
@@ -101,13 +124,15 @@ public final class Main {
             System.out.println("allNodesMaxClients: " + config.allNodesMaxClients + " (up --all)");
             return 0;
         }
+        if (args.command.equals("list")) return list(args);
+        if (args.command.equals("diff")) return diff(args);
         State state = State.load();
         state.prune();
         if (args.command.equals("clean")) {
             Cleanup.run(Double.parseDouble(args.get("older-than", Double.toString(config.retentionHours))), state);
             return 0;
         }
-        if (config.retentionHours > 0 && List.of("up", "restart", "run").contains(args.command)) {
+        if (config.retentionHours > 0 && List.of("up", "restart", "run", "matrix").contains(args.command)) {
             Cleanup.run(config.retentionHours, state);
         }
         switch (args.command) {
@@ -122,11 +147,12 @@ public final class Main {
             case "spec": {
                 Nodes.Node node = Nodes.get(args.require("node"));
                 Path log = Paths.out().resolve("gradle").resolve(node.name() + "-" + Launcher.stamp() + ".log");
-                LaunchSpec spec = Launcher.spec(node, true, log);
+                LaunchSpec spec = Launcher.spec(node, options(args).props, log);
                 System.out.println(spec.mainClass() + " with " + spec.classpath().size() + " classpath entries; spec at " + Paths.specFile(node));
                 return 0;
             }
             case "run": return runScenario(args, state);
+            case "matrix": return matrix(args, state);
             case "world": return world(args, state);
             case "cmd": case "key": case "type": case "click": case "look": case "lookat": case "use": case "attack":
             case "hotbar": case "tp": case "wait": case "query": case "screenshot": case "exec":
@@ -143,7 +169,8 @@ public final class Main {
         Launcher.Options o = new Launcher.Options();
         o.build = args.flag("no-build") ? "never" : args.flag("rebuild") ? "always" : "auto";
         o.sodium = !args.flag("no-sodium");
-        o.show = args.flag("show");
+        o.show = args.flag("show") || args.flag("interactive");
+        o.interactive = args.flag("interactive");
         o.heap = args.get("heap", o.heap);
         o.worldType = args.get("world-type", "flat");
         if (!o.worldType.equals("flat") && !o.worldType.equals("seeded")) throw new HarnessException("--world-type flat | seeded");
@@ -152,6 +179,7 @@ public final class Main {
         o.server = args.get("server", null);
         o.verbose = args.flag("verbose");
         o.guiScale = Integer.parseInt(args.get("gui-scale", "2"));
+        o.props = LaunchProps.requested(args.get("with", null), args.get("without", null), args.get("prop", null));
         String size = args.get("size", null);
         if (size != null) {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{3,5})x(\\d{3,5})").matcher(size);
@@ -181,13 +209,7 @@ public final class Main {
         }
     }
 
-    /**
-     * Starts the requested clients. One Gradle run captures every launch that needs rebuilding (none
-     * when the inputs are unchanged); it runs in the background and each client is launched the moment
-     * its own spec lands, so a client boots while Gradle still builds the next node. All clients then
-     * reach their world in parallel.
-     */
-    private static int up(Args args, State state) throws IOException {
+    private static int up(Args args, State state) {
         // `--all` is the explicit opt-in to run every declared node at once. Without it the ordinary
         // maxClients cap (2) applies, so `--nodes all` alone still refuses past the second client.
         boolean all = args.flag("all");
@@ -203,10 +225,17 @@ public final class Main {
         }
         List<Nodes.Node> nodes = new ArrayList<>();
         for (Nodes.Node node : requested) {
-            if (state.get(node.name()).map(State.Live::alive).orElse(false)) {
-                System.out.println("[harness] " + node.name() + ": already up on port " + node.port());
-            } else if (!nodes.contains(node)) {
+            State.Live live = state.running(node.name()).orElse(null);
+            if (live == null) {
                 nodes.add(node);
+            } else if (!live.mine()) {
+                throw new HarnessException(node.name() + " is already running for " + live.owner() + "; it is not yours to use. Pick another"
+                        + " node, wait, or work in a worktree of your own");
+            } else if (!live.props().equals(options.props)) {
+                throw new HarnessException(node.name() + " is up with " + LaunchProps.describe(live.props()) + ", not "
+                        + LaunchProps.describe(options.props) + "; use `harness restart`");
+            } else {
+                System.out.println("[harness] " + node.name() + ": already up on port " + live.port());
             }
         }
         if (nodes.isEmpty()) return 0;
@@ -216,159 +245,34 @@ public final class Main {
                     + max + ". Run `harness down` first"
                     + (all ? "." : ", or use `up --all` to run every node at once (only when more than two nodes were asked for)."));
         }
-
-        List<Nodes.Node> build = new ArrayList<>();
-        for (Nodes.Node node : nodes) {
-            boolean needed = switch (options.build) {
-                case "always" -> true;
-                case "never" -> !Files.exists(Paths.specFile(node));
-                default -> !Launcher.specCurrent(node);
-            };
-            if (needed) build.add(node);
-            else System.out.println("[harness] " + node.name() + ": build inputs unchanged since the last capture, skipping Gradle"
-                    + (options.build.equals("never") ? "" : " (--rebuild forces it)"));
+        List<Ports.Claim> elsewhere = Ports.elsewhere();
+        if (!elsewhere.isEmpty()) {
+            System.out.println("[harness] note: " + elsewhere.size() + " client(s) of other checkouts are also running on this machine (harness status)");
         }
-        Path gradleLog = Paths.out().resolve("gradle").resolve(String.join("+", Nodes.namesOf(build)) + "-" + Launcher.stamp() + ".log");
-        Launcher.Capture capture = null;
-        if (!build.isEmpty()) {
-            try {
-                capture = Launcher.Capture.start(build, gradleLog);
-            } catch (HarnessException e) {
-                System.err.println("[harness] " + e.getMessage());
-                return 1;
-            }
-        }
-
-        int failures = 0;
-        List<Thread> waiters = new ArrayList<>();
-        int[] waitFailures = {0};
-        // Launch in whichever order Gradle finishes the captures, not the order the nodes were named.
-        List<Nodes.Node> pending = new ArrayList<>(nodes);
-        while (!pending.isEmpty()) {
-            Nodes.Node node = null;
-            for (Nodes.Node candidate : pending) {
-                try {
-                    if (capture == null || !build.contains(candidate) || capture.ready(candidate)) {
-                        node = candidate;
-                        break;
-                    }
-                } catch (HarnessException e) {
-                    System.err.println("[harness] " + candidate.name() + ": " + e.getMessage());
-                    pending.remove(candidate);
-                    failures++;
-                    break;
-                }
-            }
-            if (node == null) {
-                if (!pending.isEmpty()) Launcher.sleep(250);
-                continue;
-            }
-            pending.remove(node);
-            launchOne(node, options, state, waiters, waitFailures);
-        }
-        for (Thread waiter : waiters) {
-            try {
-                waiter.join();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }
-        if (capture != null) capture.join();
-        synchronized (waitFailures) {
-            failures += waitFailures[0];
-        }
-        return failures == 0 ? 0 : 1;
-    }
-
-    /** Launches one client from its captured spec and starts a thread that waits for it to reach its world. */
-    private static void launchOne(Nodes.Node node, Launcher.Options options, State state, List<Thread> waiters, int[] waitFailures) {
-        try {
-            LaunchSpec spec = LaunchSpec.read(Paths.specFile(node));
-            Launcher.prepareRunDir(node, options);
-            boolean worldExists = options.server != null || World.exists(node, options.world);
-            Path clientLog = Paths.out().resolve("clients").resolve(node.name() + "-" + Launcher.stamp() + ".log");
-            Files.createDirectories(clientLog.getParent());
-            System.out.println("[harness] " + node.name() + ": launching (heap " + options.heap + ", port " + node.port()
-                    + (options.server != null ? ", joining server " + options.server : worldExists ? ", quick play '" + options.world + "'" : ", no world yet") + ")");
-            Process process = Launcher.launch(node, spec, options, clientLog, worldExists);
-            state.put(new State.Live(node.name(), process.pid(), node.port(), Paths.runDir(node).toString(),
-                    clientLog.toString(), options.world, System.currentTimeMillis()));
-            Thread waiter = new Thread(() -> {
-                if (!awaitClient(node, process, options, worldExists, clientLog, state)) {
-                    synchronized (waitFailures) {
-                        waitFailures[0]++;
-                    }
-                }
-            }, "harness-up-" + node.name());
-            waiter.start();
-            waiters.add(waiter);
-        } catch (HarnessException | IOException e) {
-            System.err.println("[harness] " + node.name() + ": " + e.getMessage());
-            synchronized (waitFailures) {
-                waitFailures[0]++;
-            }
-        }
-    }
-
-    /** Waits for one launched client to reach its world (taking the first snapshot if it made the world). */
-    private static boolean awaitClient(Nodes.Node node, Process process, Launcher.Options options, boolean worldExists, Path clientLog, State state) {
-        try {
-            Launcher.waitReady(node, process, options, worldExists);
-        } catch (HarnessException e) {
-            System.err.println("[harness] " + node.name() + ": " + e.getMessage() + "\n" + Gradle.tail(clientLog, 40));
-            if (process.isAlive()) process.destroyForcibly();
-            state.remove(node.name());
-            return false;
-        }
-        if (!worldExists) {
-            // First boot created the world; the client must leave it for a clean copy of the save.
-            try (Client client = Client.connect(node.name(), node.port())) {
-                client.leaveWorld(60_000L);
-                World.snapshot(node, options.world);
-                client.joinWorld(options.world, 180_000L);
-            } catch (HarnessException | IOException e) {
-                System.err.println("[harness] " + node.name() + ": first world snapshot failed: " + e.getMessage());
-                return false;
-            }
-        }
-        return true;
+        return Clients.start(nodes, options, state) == 0 ? 0 : 1;
     }
 
     private static int down(Args args, State state) {
-        List<Nodes.Node> nodes;
-        if (args.has("nodes")) nodes = Nodes.parse(args.get("nodes", ""));
-        else nodes = state.all().keySet().stream().map(Nodes::get).toList();
-        for (Nodes.Node node : nodes) {
-            State.Live live = state.get(node.name()).orElse(null);
-            if (live == null) continue;
-            if (live.alive()) {
-                try (Client client = Client.connect(node.name(), node.port())) {
-                    client.stop();
-                } catch (RuntimeException ignored) {
-                    // fall through to the hard kill
-                }
-                ProcessHandle.of(live.pid()).ifPresent(handle -> {
-                    long deadline = System.currentTimeMillis() + 20_000L;
-                    while (handle.isAlive() && System.currentTimeMillis() < deadline) Launcher.sleep(500);
-                    if (handle.isAlive()) {
-                        handle.descendants().forEach(ProcessHandle::destroyForcibly);
-                        handle.destroyForcibly();
-                    }
-                });
-                System.out.println("[harness] " + node.name() + ": stopped");
+        List<Nodes.Node> named = args.has("nodes") ? Nodes.parse(args.get("nodes", "")) : null;
+        int refused = 0;
+        for (State.Live live : state.all().values()) {
+            boolean wanted = named == null || named.contains(Nodes.get(live.node()));
+            if (!wanted) continue;
+            if (!live.mine() && !args.flag("force")) {
+                System.out.println("[harness] " + live.node() + ": left running, it belongs to " + live.owner() + " (--force stops it anyway)");
+                if (named != null) refused++;
+                continue;
             }
-            state.remove(node.name());
+            Clients.stop(live, state);
         }
-        return 0;
+        return refused == 0 ? 0 : 1;
     }
 
     private static int status(State state) {
-        if (state.all().isEmpty()) {
-            System.out.println("no harness clients running");
-            return 0;
-        }
+        if (state.all().isEmpty()) System.out.println("no harness clients running from this checkout");
         for (State.Live live : state.all().values()) {
-            StringBuilder line = new StringBuilder(live.node()).append("  pid ").append(live.pid()).append("  port ").append(live.port());
+            StringBuilder line = new StringBuilder(live.node()).append("  pid ").append(live.pid()).append("  port ").append(live.port())
+                    .append("  owner ").append(live.mine() ? "you" : live.owner()).append("  ").append(LaunchProps.describe(live.props()));
             try (Client client = Client.connect(live.node(), live.port())) {
                 JsonObject s = client.status();
                 line.append("  in_world=").append(s.get("in_world")).append("  screen=").append(s.get("screen"))
@@ -382,6 +286,10 @@ public final class Main {
                 line.append("  (listener not answering: ").append(e.getMessage()).append(')');
             }
             System.out.println(line);
+        }
+        for (Ports.Claim claim : Ports.elsewhere()) {
+            System.out.println("elsewhere: " + claim.node() + "  pid " + claim.pid() + "  port " + claim.port() + "  owner " + claim.owner()
+                    + "  in " + claim.checkout());
         }
         return 0;
     }
@@ -401,21 +309,36 @@ public final class Main {
     // ---- driving ---------------------------------------------------------------------------
 
     private static Nodes.Node oneNode(Args args, State state) {
-        if (args.has("node")) return Nodes.get(args.get("node", ""));
-        List<String> live = state.all().values().stream().filter(State.Live::alive).map(State.Live::node).toList();
+        if (args.has("node")) {
+            Nodes.Node node = Nodes.get(args.get("node", ""));
+            state.running(node.name()).ifPresent(live -> requireMine(live, args));
+            return node;
+        }
+        List<String> live = state.mine().stream().map(State.Live::node).toList();
         if (live.size() == 1) return Nodes.get(live.get(0));
-        throw new HarnessException("--node required (" + (live.isEmpty() ? "no client up" : "up: " + live) + ")");
+        throw new HarnessException("--node required (" + (live.isEmpty() ? "you have no client up" : "up: " + live) + ")");
+    }
+
+    private static void requireMine(State.Live live, Args args) {
+        if (live.mine() || args.flag("force")) return;
+        throw new HarnessException(live.node() + " belongs to " + live.owner() + "; --force uses it anyway");
+    }
+
+    private static State.Live live(Nodes.Node node, State state) {
+        return state.running(node.name()).orElseThrow(() -> new HarnessException(node.name() + " is not up"));
     }
 
     private static int drive(Args args, State state) {
         Nodes.Node node = oneNode(args, state);
-        if (!state.get(node.name()).map(State.Live::alive).orElse(false)) throw new HarnessException(node.name() + " is not up");
-        try (Client client = Client.connect(node.name(), node.port())) {
+        try (Client client = Client.connect(node.name(), live(node, state).port())) {
             client.setScreenshotDir(Paths.out().resolve("adhoc").resolve(node.name()));
             List<String> p = args.positional;
             JsonObject out;
             switch (args.command) {
-                case "cmd": client.cmd(String.join(" ", p)); out = null; break;
+                case "cmd":
+                    CommandResult result = client.tryCmd(String.join(" ", p));
+                    System.out.println(result);
+                    return result.failed() ? 1 : 0;
                 case "key": client.key(p.get(0), Integer.parseInt(args.get("hold", "1"))); out = null; break;
                 case "type": client.type(String.join(" ", p)); out = null; break;
                 case "click": client.click(Double.parseDouble(p.get(0)), Double.parseDouble(p.get(1)), Integer.parseInt(args.get("button", "0"))); out = null; break;
@@ -466,26 +389,95 @@ public final class Main {
     // ---- scenarios and worlds --------------------------------------------------------------
 
     private static int runScenario(Args args, State state) throws IOException {
-        if (args.positional.isEmpty()) throw new HarnessException("run: scenario file required");
-        Path source = Path.of(args.positional.get(0));
-        if (!Files.exists(source)) source = Paths.scenarios().resolve(args.positional.get(0));
-        if (!Files.exists(source)) throw new HarnessException("no such scenario: " + args.positional.get(0));
+        if (args.positional.isEmpty()) throw new HarnessException("run: scenario required");
+        ScenarioFile scenario = ScenarioFile.of(args.positional.get(0));
         List<Nodes.Node> nodes = args.has("nodes") ? Nodes.parse(args.get("nodes", ""))
-                : state.all().values().stream().filter(State.Live::alive).map(l -> Nodes.get(l.node())).toList();
-        if (nodes.isEmpty()) throw new HarnessException("no live clients; run `harness up` first");
-        String label = args.get("label", source.getFileName().toString().replaceFirst("\\.java$", ""));
+                : state.mine().stream().map(live -> Nodes.get(live.node())).toList();
+        if (nodes.isEmpty()) throw new HarnessException("you have no live clients; run `harness up` first");
+        for (Nodes.Node node : nodes) state.running(node.name()).ifPresent(live -> requireMine(live, args));
+        String label = args.get("label", scenario.name());
         Path outDir = Paths.out().resolve("runs").resolve(Launcher.stamp() + "-" + label);
-        Scenario scenario = Runner.load(source);
-        System.out.println("[harness] running " + source.getFileName() + " on " + Nodes.namesOf(nodes) + " -> " + outDir);
-        List<Runner.Result> results = Runner.run(scenario, nodes, state, outDir, args.flag("echo"));
-        Report.write(outDir, source.getFileName().toString(), results);
-        boolean allPassed = true;
+        Path against = args.has("against") ? Compare.find(args.get("against", "").equals("last") ? label : args.get("against", ""), outDir) : null;
+        Runner.Compiled compiled = Runner.compile(scenario.file());
+        System.out.println("[harness] running " + scenario.name() + " on " + Nodes.namesOf(nodes) + " -> " + outDir);
+        List<Runner.Result> results = Runner.run(scenario, compiled, nodes, state, outDir, args.flag("echo"), reset(args, Runner.Reset.STATE));
+        Report.write(outDir, scenario.name(), results);
         for (Runner.Result r : results) {
-            System.out.println("  " + (r.passed() ? "PASS" : "FAIL") + "  " + r.node() + "  " + (r.millis() / 1000.0) + " s  " + r.message());
-            allPassed &= r.passed();
+            System.out.println("  " + Matrix.line(r));
+            for (String command : r.commands()) System.out.println("      " + command);
         }
         System.out.println("[harness] report: " + outDir.resolve("report.md"));
-        return allPassed ? 0 : 1;
+        int changed = against == null ? 0 : compare(args, against, outDir, outDir.resolve("diff"));
+        return changed > 0 ? 1 : exitCode(results);
+    }
+
+    private static Runner.Reset reset(Args args, Runner.Reset usual) {
+        return args.flag("no-reset") ? Runner.Reset.NONE : args.flag("fresh") ? Runner.Reset.WORLD : usual;
+    }
+
+    private static int matrix(Args args, State state) throws IOException {
+        List<ScenarioFile> scenarios = select(args);
+        if (scenarios.isEmpty()) throw new HarnessException("matrix: no scenario matches");
+        long live = state.all().values().stream().filter(State.Live::alive).count();
+        if (live > 0) throw new HarnessException("matrix starts its own clients, but " + live + " are up; run `harness down` first");
+        int clients = Integer.parseInt(args.get("max-clients", Integer.toString(Config.get().maxClients)));
+        Path out = Paths.out().resolve("runs").resolve(Launcher.stamp() + "-" + args.get("label", "matrix"));
+        List<Nodes.Node> nodes = Nodes.parse(args.get("nodes", "all"));
+        System.out.println("[harness] " + scenarios.size() + " scenario(s) on " + Nodes.namesOf(nodes) + ", " + clients + " client(s) at a time -> " + out);
+        return exitCode(new Matrix(state, options(args), clients, reset(args, Runner.Reset.WORLD), args.flag("echo"), out, nodes).run(scenarios));
+    }
+
+    private static int exitCode(List<Runner.Result> results) {
+        if (results.stream().anyMatch(Runner.Result::failed)) return 1;
+        return results.stream().allMatch(r -> r.status() == Runner.Status.SKIPPED) ? NOTHING_TESTED : 0;
+    }
+
+    /** The scenarios a matrix or list names. One marked manual is only taken when its exact name is given. */
+    private static List<ScenarioFile> select(Args args) throws IOException {
+        List<ScenarioFile> out = new ArrayList<>();
+        for (String name : args.positional) if (!name.contains("*")) out.add(ScenarioFile.of(name));
+        List<String> patterns = args.positional.stream().filter(name -> name.contains("*")).toList();
+        String tag = args.get("tag", null);
+        if (patterns.isEmpty() && tag == null && !args.flag("all-scenarios")) return out;
+        for (ScenarioFile scenario : ScenarioFile.all()) {
+            boolean named = patterns.stream().anyMatch(pattern -> scenario.name().matches(pattern.replace("*", ".*")));
+            boolean wanted = args.flag("all-scenarios") || named || tag != null && scenario.tags().contains(tag);
+            if (wanted && scenario.manual().isEmpty() && !out.contains(scenario)) out.add(scenario);
+        }
+        return out;
+    }
+
+    private static int list(Args args) throws IOException {
+        String tag = args.get("tag", null);
+        List<String> patterns = args.positional;
+        int shown = 0;
+        for (ScenarioFile scenario : ScenarioFile.all()) {
+            if (tag != null && !scenario.tags().contains(tag)) continue;
+            if (!patterns.isEmpty() && patterns.stream().noneMatch(pattern -> scenario.name().matches(pattern.replace("*", ".*")))) continue;
+            List<String> needs = new ArrayList<>();
+            if (!scenario.on().isEmpty()) needs.add("on " + String.join(", ", scenario.on()));
+            if (!scenario.with().isEmpty()) needs.add(LaunchProps.describe(scenario.props()));
+            if (!scenario.env().isEmpty()) needs.add("env " + String.join(", ", scenario.env()));
+            if (!scenario.tags().isEmpty()) needs.add("tags " + String.join(", ", scenario.tags()));
+            if (scenario.keepState()) needs.add("keeps state");
+            if (!scenario.manual().isEmpty()) needs.add("manual: " + scenario.manual());
+            System.out.println(scenario.name() + (needs.isEmpty() ? "" : "  [" + String.join("; ", needs) + "]"));
+            shown++;
+        }
+        System.out.println(shown + " scenario(s)");
+        return 0;
+    }
+
+    private static int diff(Args args) throws IOException {
+        if (args.positional.size() != 2) throw new HarnessException("diff: two runs required");
+        Path after = Compare.find(args.positional.get(1), null);
+        Path before = Compare.find(args.positional.get(0), after);
+        return compare(args, before, after, Paths.out().resolve("runs").resolve(Launcher.stamp() + "-diff")) > 0 ? 1 : 0;
+    }
+
+    private static int compare(Args args, Path before, Path after, Path out) throws IOException {
+        System.out.println("[harness] comparing with " + before);
+        return Compare.run(before, after, Integer.parseInt(args.get("tolerance", "2")), Integer.parseInt(args.get("max-pixels", "0")), out);
     }
 
     private static int world(Args args, State state) throws IOException {
@@ -497,7 +489,7 @@ public final class Main {
         switch (action) {
             case "snapshot": {
                 if (live) {
-                    try (Client client = Client.connect(node.name(), node.port())) {
+                    try (Client client = Client.connect(node.name(), live(node, state).port())) {
                         client.leaveWorld(60_000L);
                         World.snapshot(node, world);
                         client.joinWorld(world, 180_000L);
@@ -509,7 +501,7 @@ public final class Main {
             }
             case "reset": {
                 if (live) {
-                    try (Client client = Client.connect(node.name(), node.port())) {
+                    try (Client client = Client.connect(node.name(), live(node, state).port())) {
                         World.reset(node, client, world);
                     }
                 } else {
@@ -520,7 +512,7 @@ public final class Main {
             }
             case "create": {
                 if (!live) throw new HarnessException(node.name() + " must be up to create a world");
-                try (Client client = Client.connect(node.name(), node.port())) {
+                try (Client client = Client.connect(node.name(), live(node, state).port())) {
                     if (client.status().get("in_world").getAsBoolean()) client.leaveWorld(60_000L);
                     String type = args.get("world-type", "flat");
                     client.createWorld(world, type, Client.SEEDED_WORLD_SEED, 420_000L);
@@ -541,7 +533,8 @@ public final class Main {
         final String command;
         final Map<String, String> options = new LinkedHashMap<>();
         final List<String> positional = new ArrayList<>();
-        private static final List<String> FLAGS = List.of("no-build", "rebuild", "no-sodium", "show", "all", "echo", "verbose");
+        private static final List<String> FLAGS = List.of("no-build", "rebuild", "no-sodium", "show", "all", "echo", "verbose",
+                "force", "fresh", "no-reset", "all-scenarios", "interactive");
 
         private Args(String command) {
             this.command = command;

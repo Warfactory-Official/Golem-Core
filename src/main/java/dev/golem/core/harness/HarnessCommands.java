@@ -47,7 +47,7 @@ final class HarnessCommands {
             handlers.keySet().forEach(names::add);
             json.add("commands", names);
             JsonArray kinds = new JsonArray();
-            for (String kind : new String[] {"status", "player", "inventory", "block", "block_entity", "entities", "screen", "log", "gem"}) kinds.add(kind);
+            for (String kind : new String[] {"status", "player", "inventory", "block", "block_entity", "block_entities", "entities", "screen", "log", "gem"}) kinds.add(kind);
             HarnessQueryRegistry.kinds().forEach(kinds::add);
             json.add("queries", kinds);
             return json;
@@ -60,9 +60,10 @@ final class HarnessCommands {
             if (mc.player == null) return Json.error("no player");
             String text = Json.str(req, "text", "");
             if (text.startsWith("/")) text = text.substring(1);
-            mc.player.connection.sendCommand(text);
-            return null;
+            return HarnessCommandResults.send(mc, text);
         });
+        handlers.put("late_failures", (mc, req) -> HarnessCommandResults.late());
+        handlers.put("reset_state", (mc, req) -> HarnessReset.all(mc));
         handlers.put("chat", (mc, req) -> {
             if (mc.player == null) return Json.error("no player");
             mc.player.connection.sendChat(Json.str(req, "text", ""));
@@ -229,7 +230,12 @@ final class HarnessCommands {
             return json;
         });
 
-        handlers.put("set_option", (mc, req) -> setOption(mc, Json.str(req, "key", ""), Json.str(req, "value", "")));
+        handlers.put("set_option", (mc, req) -> {
+            String key = Json.str(req, "key", "");
+            JsonObject json = setOption(mc, key, Json.str(req, "value", ""));
+            if (json.has("previous") && !key.equals("paused")) HarnessReset.changed(key, json.get("previous").getAsString());
+            return json;
+        });
         handlers.put("window", (mc, req) -> {
             if (req.has("minimized")) HarnessWindow.setMinimized(mc, req.get("minimized").getAsBoolean());
             JsonObject json = Json.ok();
@@ -310,6 +316,7 @@ final class HarnessCommands {
             case "inventory": return HarnessQueries.inventory(mc);
             case "block": return HarnessQueries.block(mc, req);
             case "block_entity": return HarnessQueries.blockEntity(mc, req);
+            case "block_entities": return HarnessQueries.blockEntities(mc, req);
             case "entities": return HarnessQueries.entities(mc, req);
             case "screen": return HarnessQueries.screen(mc);
             case "log": return HarnessLog.tail(Json.integer(req, "lines", 50), Json.str(req, "filter", ""),
@@ -336,7 +343,7 @@ final class HarnessCommands {
      * Sets one client option and answers {@code previous}, the value it replaced (in the same string form), so a
      * scenario can restore exactly what the client had instead of guessing a default.
      */
-    private static Object setOption(Minecraft mc, String key, String value) {
+    static JsonObject setOption(Minecraft mc, String key, String value) {
         String previous;
         switch (key) {
             case "gui_scale":
@@ -422,6 +429,10 @@ final class HarnessCommands {
             case "view_bobbing":
                 previous = String.valueOf(mc.options.bobView().get());
                 mc.options.bobView().set(Boolean.parseBoolean(value));
+                break;
+            case "toggle_sneak":
+                previous = String.valueOf(mc.options.toggleCrouch().get());
+                mc.options.toggleCrouch().set(Boolean.parseBoolean(value));
                 break;
             case "camera":
                 previous = mc.options.getCameraType().name().toLowerCase(java.util.Locale.ROOT);

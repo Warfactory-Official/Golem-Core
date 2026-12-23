@@ -13,5 +13,5 @@ if not exist "%JAR%" (
 set "JAVA_EXE=java"
 if defined JAVA_HOME if exist "%JAVA_HOME%\bin\java.exe" set "JAVA_EXE=%JAVA_HOME%\bin\java.exe"
 for /d %%D in ("%USERPROFILE%\.gradle\jdks\*21*") do if exist "%%~D\bin\java.exe" set "JAVA_EXE=%%~D\bin\java.exe"
-"%JAVA_EXE%" -jar "%JAR%" %*
+"%JAVA_EXE%" -Xms16m -Xmx1g -jar "%JAR%" %*
 exit /b %ERRORLEVEL%

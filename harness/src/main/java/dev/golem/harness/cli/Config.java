@@ -21,6 +21,7 @@ import java.util.List;
  *   "mod": ".",                            // Stonecutter mod project (has gradlew, versions/<node>)
  *   "golemCore": "../Golem-Core",          // Golem Core checkout used by the composite build; null without one
  *   "scenarios": "harness/scenarios",      // where `run` looks for bare scenario names
+ *   "lib": "harness/lib",                  // helper classes scenarios may use
  *   "fixtures": "harness/fixtures",        // .nbt templates published into the harness world
  *   "out": "harness/out",                  // screenshots, logs, reports
  *   "optionsTemplate": null,               // optional options.txt override (${guiScale} placeholder)
@@ -29,6 +30,7 @@ import java.util.List;
  *   "maxClients": 2,                       // cap for an ordinary `up` (keep it 2)
  *   "allNodesMaxClients": 6,               // cap for `up --all` (default: every declared node)
  *   "retentionHours": 10,                  // older runs/screenshots/logs under "out" are deleted; 0 = keep all
+ *   "failedCommands": "fail",              // a scenario whose slash command failed: "fail" it, or only "warn"
  *   "nodes": [
  *     {"name": "26.1-neoforge", "minecraft": "26.1", "loader": "neoforge", "port": 47601, "packFormat": 84, "java": 21}
  *   ]
@@ -46,6 +48,7 @@ public final class Config {
     /** Null when the mod builds against released Golem Core jars instead of a checkout. */
     public final Path golemCore;
     public final Path scenarios;
+    public final Path lib;
     public final Path fixtures;
     public final Path out;
     public final Path optionsTemplate;
@@ -56,6 +59,8 @@ public final class Config {
     public final double retentionHours;
     /** Cap for {@code up --all}, the explicit opt-in to run every declared node at once. */
     public final int allNodesMaxClients;
+    /** Whether a failed slash command fails its scenario instead of only being reported. */
+    public final boolean failOnCommands;
     public final List<Nodes.Node> nodes;
 
     private static Config current;
@@ -67,6 +72,7 @@ public final class Config {
         golemCore = json.has("golemCore") && json.get("golemCore").isJsonNull() ? null
                 : dir.resolve(str(json, "golemCore", "../Golem-Core")).normalize();
         scenarios = dir.resolve(str(json, "scenarios", "harness/scenarios")).normalize();
+        lib = dir.resolve(str(json, "lib", "harness/lib")).normalize();
         fixtures = dir.resolve(str(json, "fixtures", "harness/fixtures")).normalize();
         out = dir.resolve(str(json, "out", "harness/out")).normalize();
         String template = str(json, "optionsTemplate", null);
@@ -74,6 +80,7 @@ public final class Config {
         world = str(json, "world", "harness");
         maxClients = json.has("maxClients") ? json.get("maxClients").getAsInt() : 2;
         retentionHours = json.has("retentionHours") ? json.get("retentionHours").getAsDouble() : 10;
+        failOnCommands = !str(json, "failedCommands", "fail").equals("warn");
         List<Nodes.Node> list = new ArrayList<>();
         JsonArray array = json.has("nodes") ? json.getAsJsonArray("nodes") : new JsonArray();
         int i = 0;

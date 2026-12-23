@@ -44,6 +44,11 @@ public final class Paths {
         return Config.get().fixtures;
     }
 
+    /** Helper classes that scenarios may use by name. */
+    public static Path lib() {
+        return Config.get().lib;
+    }
+
     public static Path scenarios() {
         return Config.get().scenarios;
     }

@@ -54,6 +54,18 @@ public final class HarnessPacing {
         clientMillis = 1000F / rate;
     }
 
+    /** Vanilla pacing again, also after a {@code /tick rate} or {@code /tick freeze}. */
+    static void reset(MinecraftServer server) {
+        clientMillis = 0F;
+        if (server == null) return;
+        server.execute(() -> {
+            serverRate(server, 20F);
+            //? if >=1.21 {
+            server.tickRateManager().setFrozen(false);
+            //?}
+        });
+    }
+
     static void serverStarted(MinecraftServer server) {
         var requested = clientMillis;
         if (requested != 0F) serverRate(server, 1000F / requested);

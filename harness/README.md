@@ -10,7 +10,8 @@ supplies one `harness.json` plus its own scenarios.
 
 - **Two clients** run at the same time by default, each with a 2 GB heap. `up --all` runs every declared
   node at once (all six for HBM, about 12 GB of working set) — see "Running all nodes at once".
-- Client windows are **minimized, never focused and never grab the mouse**, so you can keep working.
+- Client windows go **straight to the taskbar, never take focus, and ignore your keyboard and mouse**, so you can keep
+  working. Restoring one only lets you look; `up --interactive` starts a client you can also control.
 - Clients start from `java` directly (a launch captured once from Gradle). No Gradle daemon stays alive.
 - All six nodes are supported: 26.1 NeoForge/Fabric, 1.21.1 NeoForge/Fabric, 1.20.1 Forge/Fabric.
 - Dev builds only. The uploaded Golem Core jars (`releaseJar`, `gradle/release-jar.gradle.kts`) leave the listener,
@@ -29,6 +30,7 @@ supplies one `harness.json` plus its own scenarios.
 | `Golem-Core/gradle/mod/harness-spec.gradle.kts` | Captures a node's real `runClient` launch as a JSON spec | Golem Core |
 | `<mod>/harness.json` | The mod's configuration: nodes, ports, paths | the mod |
 | `<mod>/harness/scenarios/*.java` | The mod's scenarios | the mod |
+| `<mod>/harness/lib/*.java` | Helper classes that any scenario of the mod may use by name | the mod |
 | `<mod>/harness/fixtures/*.nbt` | Structure templates, published into the world as `harness:<name>` | the mod |
 | `<mod>/harness/out/` | Screenshots, client logs, Gradle logs, reports (git-ignored) | the mod |
 | `<mod>/.harness/state.json` | Which clients are running (git-ignored) | the mod |
@@ -99,6 +101,7 @@ The CLI finds `harness.json` by walking up from the working directory, so run it
      "mod": ".",
      "golemCore": "../Golem-Core",
      "scenarios": "harness/scenarios",
+     "lib": "harness/lib",
      "fixtures": "harness/fixtures",
      "out": "harness/out",
      "world": "harness",
@@ -112,10 +115,12 @@ The CLI finds `harness.json` by walking up from the working directory, so run it
    }
    ```
 
-   Give every node a distinct `port`. `maxClients` caps an ordinary `up` (keep it 2); `allNodesMaxClients`
+   Give every node a distinct `port`; when it is taken (another worktree is running that node) the client gets the
+   next free one, 100 higher, so worktrees need no edited configuration. `maxClients` caps an ordinary `up` (keep it 2); `allNodesMaxClients`
    (default: the number of nodes) caps `up --all`. `optionsTemplate` (optional) replaces the bundled `options.txt`.
    `retentionHours` (default 10, `0` keeps everything) is how long run folders, ad-hoc screenshots and logs
-   under `out` are kept (see Disk use).
+   under `out` are kept (see Disk use). `"failedCommands": "warn"` only reports failed slash commands instead of
+   failing the scenario; `lib` defaults to `harness/lib`.
 
 3. Ignore `harness/out/` and `.harness/` in the mod's `.gitignore`.
 
@@ -167,12 +172,15 @@ block-entity sync are tested over the real network.
 ## Commands
 
 ```bash
-harness up [--nodes a,b | --all] [--rebuild | --no-build] [--no-sodium] [--show] [--heap 2G] [--world harness] [--world-type seeded] [--username Name] [--server host:port] [--size 1920x1080]
-harness down [--nodes a,b | --all]
+harness up [--nodes a,b | --all] [--with shaders,sable] [--without gemrender] [--rebuild | --no-build] [--no-sodium] [--show | --interactive] [--heap 2G] [--world harness] [--world-type seeded] [--username Name] [--server host:port] [--size 1920x1080]
+harness down [--nodes a,b] [--force]     # your own clients; another owner's only with --force
 harness restart [--nodes a,b | --all]    # down + up, same options as up
-harness status                           # live clients: in world, screen, fps, heap
+harness status                           # live clients: owner, launch options, in world, screen, fps, heap
 harness logs --node N                    # tail of the client log
-harness run <Scenario.java> [--nodes a,b] [--label name] [--echo]
+harness run <Scenario> [--nodes a,b] [--label name] [--echo] [--fresh | --no-reset] [--against <run>]
+harness matrix <Scenario...> | --tag <tag> | --all-scenarios [--nodes all] [up options]
+harness list [--tag <tag>] [name with *] # scenarios and what they need
+harness diff <run> <run> [--tolerance 2] [--max-pixels 0]
 harness world snapshot|reset|create --node N [--world name] [--world-type seeded]
 harness clean [--older-than <hours>]     # delete old runs/screenshots/logs now (0 = everything)
 harness config                           # print the resolved harness.json
@@ -181,13 +189,15 @@ harness help                             # everything
 
 | `up` option | Effect |
 |---|---|
-| `--nodes a,b` | Any two nodes declared in `harness.json` (default: `defaultNodes`) |
+| `--nodes a,b` | Any two nodes declared in `harness.json` (default: `defaultNodes`); a Minecraft version or loader stands for all its nodes |
 | `--all` | Every declared node at once, capped by `allNodesMaxClients` (opt-in; see below) |
-| (default) | Run Gradle only for nodes whose build inputs changed since their last captured launch |
+| `--with a,b` / `--without c` | Add or leave out optional mods: `--with sable` is `-Psable.run=true`. A name no build script reads is refused. `--prop name=value` passes any other property |
+| (default) | Run Gradle only for nodes whose build inputs or launch options changed since their last captured launch |
 | `--rebuild` | Always run Gradle, even when no input looks newer than the captured launch |
-| `--no-build` | Never run Gradle; reuse the captured launch even if sources changed |
+| `--no-build` | Never run Gradle; reuse the captured launch even if sources changed (refused when it was captured with other launch options) |
 | `--no-sodium` | Leave out Sodium/Embeddium (and Indium) |
-| `--show` | Keep the windows visible (still unfocused) |
+| `--show` | Keep the windows visible (still unfocused and deaf to your input) |
+| `--interactive` | Visible, and controlled by your own keyboard and mouse as well |
 | `--heap 1500M` | Change the heap per client |
 | `--size 1920x1080` | Window size (default 1280x720). Windows shrinks a window larger than the screen to fit it, *after* boot, so `status` may still show the requested size; `up` warns when the size exceeds the screen. Read the real size from the framebuffer (`Minecraft.getWindow().getWidth()`) when it matters |
 | `--world-type seeded` | Use the seeded normal world (see Worlds) |
@@ -196,7 +206,7 @@ harness help                             # everything
 How `up` saves time:
 
 - **Gradle is skipped when nothing changed.** A node's launch spec (`versions/<node>/build/harness/spec.json`)
-  is reused when no file in either project's `src/`, `gradle/`, top-level `*.kts`/`*.properties` or the
+  is reused when it was captured with the same launch options and no file in either project's `src/`, `gradle/`, top-level `*.kts`/`*.properties` or the
   node's `versions/<node>/` folder (minus `build`, `runs`, `logs`) is newer than it. This is a timestamp
   check, so a touched-but-unchanged file still rebuilds; something it cannot see (a changed dependency in
   the Gradle cache, a file outside those folders) needs `--rebuild`.
@@ -208,6 +218,15 @@ How `up` saves time:
 
 Measured on the 1.21.1 pair (2026-10-03): nothing changed **47 s** to both in world; one touched source
 file **1 min 48 s** (both nodes recompiled).
+
+### Who owns a client
+
+Every client belongs to who started it: `--owner` or `HARNESS_OWNER`, otherwise the Claude Code session or the user name.
+`down` without `--nodes` stops only your own clients, `run` uses only your own, and `up` refuses a node that somebody else
+is running in this checkout instead of handing you their client. `--force` overrides `down`, `run` and the driving commands.
+`status` also lists clients started from other checkouts on the machine.
+
+### Driving one client
 
 Driving one client from the shell (`--node` may be left out when only one client is up):
 
@@ -224,8 +243,10 @@ harness screenshot --node 1.21.1-fabric after-click --crop 0,0,200,120
 harness exec --node 1.21.1-fabric '{"cmd":"wait_screen","contains":"Crate","timeout_ms":5000}'
 ```
 
+`cmd` prints what the server answered and exits with 1 when the command failed.
+
 All input goes through vanilla's own keyboard and mouse handlers, so key bindings, screens and slots react
-as they do for a real device.
+as they do for a real device. A screen that asks whether Shift is held sees the keys the harness holds.
 
 ## Writing a scenario
 
@@ -252,16 +273,49 @@ public class OpenCrate implements Scenario {
 
 `harness run OpenCrate.java` runs it once on every live client, in parallel. It writes `report.md` and
 `report.json` (one row per node, every screenshot, the full command transcript) and a `failure.png` for a
-failing node. The exit code is 1 when any node fails.
+failing node. The exit code is 1 when any node fails and 4 when every node skipped it.
+
+| Result | Meaning |
+|---|---|
+| PASS | It checked something and everything held |
+| FAIL | A check failed, it threw, or one of its slash commands failed |
+| SKIPPED | It does not apply to that node or launch (`@Runs`, `c.skip(reason)`) |
+| LOOK | It ran but checked nothing: only looking at its screenshots tells whether it is right |
+
+**Slash commands count.** `c.cmd` waits until the server has run the command. One that fails (`/fill` over the block
+limit, an unloaded position, a misspelled item) fails the scenario when it ends. A command that found nothing left to do is
+fine: a `kill` that matched nobody, a `fill` or `setblock` of what is already there, a `clear` of an empty inventory. Use
+`c.tryCmd`, which returns a `CommandResult`, for a command that may fail. Client-only commands and dedicated servers
+cannot be checked.
+
+**Say what a scenario needs** with `@Runs` above the class, so other nodes report SKIPPED and `matrix` starts the right
+clients:
+
+```java
+@Runs(on = "1.21.1", with = "sable")                    // 1.21.1 nodes, client started --with sable
+@Runs(on = {"neoforge", "forge"}, tags = "power")       // for matrix --tag power
+@Runs(env = "DE_WORLD_16")                              // an environment variable the CLI must have
+@Runs(manual = "needs a dedicated server")              // left out of a matrix unless it is named
+@Runs(manual = "part 2 of 2", keepState = true)         // nothing is reset before it
+```
+
+**Every scenario starts from the same state.** Before it runs, client options, camera, tick rate and game rules (vanilla's
+and the ones mods declare) go back to what they were, and the player is alive, creative, empty-handed and without effects at
+noon in the client's own world. `--fresh` also restores the world from its snapshot (a few seconds), `--no-reset` changes
+nothing. Each node gets its own instance and static fields.
+
+**Shared helpers** go in `<mod>/harness/lib` as ordinary classes; a scenario uses them by name (`Machines.core(...)` in HBM).
 
 - `Fixtures`: `platform`, `fill`, `waitForSkylight`, `waitForTarget`, `give`, `giveOnly`, `placeOnTop`, `interact`,
-  `template`, `setBlock`.
+  `worldShot`, `template`, `setBlock`.
 - `Expect`: `screenOpen`, `noScreen`, `screenStaysOpen`, `block`, `slotHolds`, `slotEmpty`, `inventoryHolds`,
-  `logMatches`, `logClean`, `logCleanSinceMark`, `equal`, `that`.
-- `Client`: `cmd`, `chat`, `key`, `keyDown/Up`, `type`, `mouseMove`, `click`, `scroll`, `use`, `attack`,
+  `logMatches`, `logClean`, `logCleanSinceMark`, `sameShot`, `shotsDiffer`, `equal`, `that`.
+- `Pixels`: `read`, `count` (pixels passing a test, optionally inside a rectangle), `differing`, `compare`.
+- `Client`: `cmd`, `tryCmd`, `waitUntil` and `waitFor` (poll a condition or value instead of guessing a number of ticks), `chat`, `key`, `keyDown/Up`, `type`, `mouseMove`, `click`, `scroll`, `use`, `attack`,
   `hotbar`, `slotClick`, `clickSlot`, `doubleClickSlot`, `clickWidget`, `look`, `lookAt`, `teleport`, `waitTicks`, `waitServerTicks`,
   `waitScreen`, `waitInWorld`, `tickRate`, `setOption`, `leaveWorld`, `joinWorld`, `createWorld`, `screenshot`, `node()`, and the
-  queries `status`, `player`, `inventory`, `screen`, `block`, `blockEntity` (server-side NBT as SNBT),
+  queries `status`, `player`, `inventory`, `count`, `screen`, `block`, `blockEntity` (server-side NBT as SNBT), `nbt`,
+  `blockEntities` (every match in a box with one query),
   `entities(radius)` (the raw `entities` query with `server:true` returns server positions, game time and effects), `log`, plus mod queries.
 `tickRate` applies to the client and integrated server and persists across world rejoins. `waitTicks`
 counts client ticks; RPC `timeout_ms` uses elapsed wall time. Screenshot `skip_frames` counts completed
@@ -270,6 +324,12 @@ rendered frames, so captures remain synchronized when ticks run faster than rend
 when rendering and server simulation achieve different tick rates.
 View changes complete after a rendered frame, including vanilla's crosshair pick. The raw `clear_chat`
 command removes chat history before a pixel comparison.
+
+**Comparing screenshots.** `harness diff <before> <after>` compares the shots of two runs (a folder, or a label for its
+newest run), prints how many pixels differ and where, and writes a picture per changed shot with the differences in red.
+`run --against last` does the same against the previous run of the scenario. A channel may differ by `--tolerance` (2) levels
+before a pixel counts. Make both runs with `--fresh`, or what other scenarios left in the world shows up too, and compare two
+runs of the same build first: particles, water and mobs never match.
 
 **Look at the screenshots.** A passing check proves only what it checks: several real rendering bugs passed
 every assertion and were visible only in the PNG.
@@ -285,15 +345,15 @@ every assertion and were visible only in the PNG.
   commands on, time 6000, clear weather, no daylight/weather cycle, no mob spawning, with its own snapshot.
   From a scenario: `c.useSeededWorld()`, `c.useFlatWorld()`, `c.resetWorld()`, `c.currentWorld()`,
   `c.freezeWorld()`. The default stays the superflat `harness` world.
-- The fixtures send both game-rule spellings: 26.1 renamed `doDaylightCycle`/`doWeatherCycle`/`doMobSpawning`/
-  `naturalRegeneration` to `advance_time`/`advance_weather`/`spawn_mobs`/`natural_health_regeneration`.
+- `c.cmd` takes vanilla's game rules in either spelling on every node (1.21.11 renamed `doDaylightCycle` to `advance_time`
+  and so on).
 
 ## Version differences scenarios must allow for
 
 - **Reach:** 26.1 uses `minecraft:block_interaction_range`, 1.21.1 `minecraft:player.block_interaction_range`,
   and 1.20.1 has no reach attribute at all. Keep clicks within 5 blocks of the eye on every node.
 - **Item syntax in `/give`:** 26.1 and 1.21.1 use components (`item[custom_name='x']`), 1.20.1 uses NBT.
-- **Fabric before 26.1** gives a key to one key binding only; two bindings on one key do not both fire.
+- **Fabric before 1.21.11** gives a key to one key binding only, except a key that a Golem Core mapping shares.
 - On 1.20.1, vanilla's "Loaded N recipes" line counts recipe *types*, not recipes.
 
 ## Troubleshooting
@@ -301,6 +361,8 @@ every assertion and were visible only in the PNG.
 | Symptom | Cause and fix |
 |---|---|
 | `no harness.json found` | Run the CLI from inside the mod folder, or pass `--config <file>` / set `HARNESS_CONFIG`. |
+| `up` says a node is running for somebody else | Another session owns it. Use another node or your own worktree; `harness status` names the owner. |
+| `The paging file is too small` in the Gradle log | The machine has no memory left to promise. Stop other clients and Gradle daemons, or set `JAVA_TOOL_OPTIONS=-Xms64m`: every helper JVM otherwise reserves a 64th of the RAM. |
 | JSON arguments break on Windows | Use `./harness` from Git Bash, not `harness.cmd`. |
 | `up` reused a launch although something changed | The freshness check only looks at timestamps in `src/`, `gradle/`, build files and `versions/<node>/`. Run `up --rebuild`. |
 | `up` hangs at "building and capturing the client launch" | The capture fell through to a real client. Build the node by hand, then `up --no-build` to reuse `versions/<node>/build/harness/spec.json`. |
@@ -309,6 +371,18 @@ every assertion and were visible only in the PNG.
 | "client thread did not answer in time" | A query or command blocked the client, often on chunk generation after a big `/forceload`. Make the query non-blocking (see "Adding the harness"); restart the clients. |
 | Log checks fail on boot warnings | Scope them with `c.markLog()` and `Expect.logCleanSinceMark`. |
 | 1.21.1 on the wrong Java dies with `ClassNotFoundException: java.lang.Boolean` | Each node must run on its own Java (26.1 → 25, 1.21.1 → 21, 1.20.1 → 17); the captured spec does this. |
+
+## Running scenarios on every node
+
+```bash
+harness matrix BarrelVsChest 'Gh29*'       # these scenarios on every node, two clients at a time
+harness matrix --tag import --nodes 1.21.1
+```
+
+`matrix` starts and stops its own clients, so nothing may be up. It takes the nodes `maxClients` at a time, runs every
+scenario on them in a freshly restored world, restarts a client that died, and gives scenarios that need other launch
+options a round of their own. `out/runs/<stamp>-matrix/summary.md` holds one table of all results, written after every
+scenario, next to each scenario's own report. `--all-scenarios` takes everything not marked `manual`.
 
 ## Running all nodes at once
 
@@ -329,7 +403,7 @@ harness down
 
 ## Limits
 
-- Singleplayer only (integrated server). Server-side queries run on the integrated server thread.
+- Server-side queries and command results need the integrated server; see Multiplayer for a dedicated one.
 - `look`/`lookAt` set the rotation directly; there is no mouse-delta camera path while the cursor is free.
 - Minimized windows still render. On 26.1 the idle FPS limit is `afk` (30 fps after a minute without
   physical input); screenshots are unaffected.

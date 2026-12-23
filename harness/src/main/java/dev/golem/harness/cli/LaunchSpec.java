@@ -29,6 +29,11 @@ public record LaunchSpec(String javaExecutable, String javaHome, String mainClas
                 list(json.getAsJsonArray("programArgs")), env);
     }
 
+    /** The Gradle properties the launch was captured with. */
+    public Map<String, String> props() {
+        return LaunchProps.of(env);
+    }
+
     private static List<String> list(JsonArray array) {
         List<String> out = new ArrayList<>();
         for (JsonElement el : array) out.add(el.getAsString());

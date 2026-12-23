@@ -84,7 +84,7 @@ public final class Harness {
         HarnessCommands.registerDefaults();
         HarnessParticles.register();
         HarnessCameraTransform.register();
-        HarnessHooks.install(HarnessInput::keyHeld, HarnessInput::mouseHeld);
+        HarnessHooks.install(HarnessInput::keyHeld, HarnessInput::mouseHeld, HarnessWindow.blockPhysicalInput());
         Lifecycle.onServerStarted(HarnessPacing::serverStarted);
         ClientTicks.onEndTick(Harness::onTick);
         //? if neoforge {

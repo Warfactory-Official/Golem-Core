@@ -11,6 +11,10 @@
   "client": [
     "MixinHarnessWindow",
     "MixinHarnessMouseGrab",
+    "MixinHarnessKeyboard",
+    "MixinHarnessKeyState",
+    "MixinHarnessCommands",
+    "MixinHarnessCommandErrors",
     "HarnessKeyboardHandlerAccessor",
     "HarnessMouseHandlerAccessor",
     "HarnessCreateWorldScreenAccessor",

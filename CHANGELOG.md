@@ -10,6 +10,11 @@ Each release has a `## <version>` section; the release workflow uploads only the
 - `GuiShapes.Batch.mask`: cuts what follows to a rounded box, smooth along its edge. The mask goes to the shader with each
   vertex or instance of batches that have one, so any number share a draw and batches without cost what they did.
 - `GuiShapes.world`, `worldLine` and `worldArc` also cut to a convex polygon after the clip rectangle.
+- Harness: `up --with <mods>` / `--without`, `matrix` (scenarios on every node, two clients at a time, one table), `diff`
+  and `run --against` (screenshots compared), `list`, and `@Runs` for the nodes, mods and variables a scenario needs.
+  Scenarios may share helpers in `harness/lib`; `Client` gains `tryCmd`, `waitUntil`, `waitFor`, `nbt`, `count` and
+  `blockEntities`, and `Pixels` counts and compares.
+- `WorldRules.resetAll(server)`: every declared rule back to its default.
 
 ### Changed
 - `GuiShapes.Batch` writes its quads packed, straight into vanilla's vertex memory, and copies them whole into the GUI's
@@ -17,12 +22,17 @@ Each release has a `## <version>` section; the release workflow uploads only the
   36-byte vertices, streamed through one buffer (`gui_shapes_instanced_legacy`); slanted glyphs, turned rectangles and
   drivers without instanced attributes keep the four vertices. The pixels are the same. 2,000 a frame against 1.0.9: on
   1.21.1 shapes 0.16-0.20 ms to 0.08-0.10 ms, text 1.33 ms to 0.35 ms; recording on 26.1 falls by up to 37%.
+- Harness: a run is PASS, FAIL, SKIPPED or LOOK (it checked nothing), and a scenario whose slash command failed fails.
+  Every scenario starts from reset options, game rules and player. A client belongs to who started it, and takes the
+  next free port when its own is in use.
 
 ### Fixed
 - On 26.3 and newer, a `GuiShapes.Batch` with two textures drew the second as the first: their shader copy lacked the
   second sampler.
 - Fabric 1.21.1 and 1.20.1: a key that a mod's `KeyMappings` mapping shares goes to every mapping on it, as on the other
   loaders. With JEI installed the player could not sneak: JEI also binds left Shift, and Sneak never got the key.
+- Harness: a client window no longer shows, or takes focus, while the game loads, and ignores the real keyboard and mouse
+  (`up --interactive` lets them through).
 
 ## 1.0.9
 

@@ -2,6 +2,7 @@ package dev.golem.harness.api;
 
 import com.google.gson.JsonObject;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -31,13 +32,10 @@ public final class Fixtures {
         c.cmd("gamerule doDaylightCycle false");
         c.cmd("gamerule doWeatherCycle false");
         c.cmd("gamerule doMobSpawning false");
-        // 26.1 renamed these three; the spelling a node does not know is only a chat error.
-        c.cmd("gamerule advance_time false");
-        c.cmd("gamerule advance_weather false");
-        c.cmd("gamerule spawn_mobs false");
         c.cmd("gamerule sendCommandFeedback true");
-        c.cmd("time set day");
-        c.cmd("weather clear");
+        // A mod's dimension may have no day or weather of its own to set.
+        c.tryCmd("time set day");
+        c.tryCmd("weather clear");
         c.cmd("kill @e[type=!player]");
         fill(c, x - radius, y, z - radius, x + radius, y, z + radius, block);
         fill(c, x - radius, y + 1, z - radius, x + radius, y + 8, z + radius, "minecraft:air");
@@ -46,7 +44,9 @@ public final class Fixtures {
         c.look(0, 0);
         c.cmd("clear");
         c.waitTicks(2);
-        Expect.block(c, x, y, z, block);
+        // Not an Expect: a scenario that only builds its platform has checked nothing.
+        String built = c.block(x, y, z).get("block").getAsString();
+        if (!built.equals(block)) throw new HarnessException("the platform is " + built + " instead of " + block);
     }
 
     /** Fills an ordered cuboid in batches within vanilla's default 32,768-block limit. */
@@ -167,6 +167,23 @@ public final class Fixtures {
         } while (System.nanoTime() < deadline);
         throw new AssertionError("Crosshair did not reach " + x + "," + y + "," + z + ": " + player);
     }
+
+    /** Shoots the world from a spectator's eye, so no hand, item or HUD state is in the picture. */
+    public static Path worldShot(Client c, String name, double x, double y, double z, double tx, double ty, double tz) {
+        c.hotbar(9);
+        c.waitTicks(1);
+        c.cmd("gamemode spectator");
+        c.waitTicks(2);
+        c.teleport(x, y, z);
+        c.waitTicks(8);
+        c.lookAt(tx, ty, tz);
+        c.waitTicks(8);
+        Path shot = c.screenshot(name);
+        c.cmd("gamemode creative");
+        c.waitTicks(2);
+        return shot;
+    }
+
     /** Places a structure template published from {@code harness/fixtures/<name>.nbt}. */
     public static void template(Client c, String name, int x, int y, int z) {
         c.cmd("place template harness:" + name + " " + x + " " + y + " " + z);

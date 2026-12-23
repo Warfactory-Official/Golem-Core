@@ -35,7 +35,21 @@ public final class World {
         Path to = snapshotDir(node, world);
         deleteTree(to);
         copyTree(from, to);
+        Files.writeString(cleanMark(node, world), "");
         System.out.println("[harness] " + node.name() + ": snapshot of '" + world + "' stored");
+    }
+
+    /** Its modification time is when save and snapshot were last the same. */
+    private static Path cleanMark(Nodes.Node node, String world) {
+        return snapshotDir(node, world).resolveSibling(world + ".clean");
+    }
+
+    /** Whether the save has a snapshot and has been written to since it last matched it. */
+    public static boolean changed(Nodes.Node node, String world) throws IOException {
+        Path mark = cleanMark(node, world), level = save(node, world).resolve("level.dat");
+        if (!Files.exists(snapshotDir(node, world).resolve("level.dat"))) return false;
+        return !Files.exists(mark) || !Files.exists(level)
+                || Files.getLastModifiedTime(level).compareTo(Files.getLastModifiedTime(mark)) > 0;
     }
 
     /** Restores the snapshot over the save (the client must be out of the world or stopped). */
@@ -46,6 +60,7 @@ public final class World {
         deleteTree(to);
         copyTree(from, to);
         syncFixtures(node, world);
+        Files.writeString(cleanMark(node, world), "");
     }
 
     /** Live reset: leave the world, restore the snapshot, rejoin. No JVM restart. */

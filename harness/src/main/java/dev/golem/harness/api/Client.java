@@ -18,6 +18,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import javax.imageio.ImageIO;
 
 /**
@@ -37,6 +40,8 @@ public final class Client implements AutoCloseable {
     private Path screenshotDir = Path.of("out", "adhoc");
     private final List<String> screenshots = new ArrayList<>();
     private final List<String> transcript = new ArrayList<>();
+    private final List<CommandResult> failedCommands = new ArrayList<>();
+    private Map<String, String> launchProps = Map.of();
     public boolean echo = false;
 
     private Client(String node, int port) {
@@ -206,6 +211,38 @@ public final class Client implements AutoCloseable {
         return query("block_entity", obj("x", x, "y", y, "z", z));
     }
 
+    /** The block entity's saved data on the server as SNBT without white space; empty when there is none. */
+    public String nbt(int x, int y, int z) {
+        return nbt(blockEntity(x, y, z));
+    }
+
+    /** The same from a {@link #blockEntity} or {@link #blockEntities} answer. */
+    public static String nbt(JsonObject blockEntity) {
+        JsonElement nbt = blockEntity.get("nbt");
+        return nbt == null || nbt.isJsonNull() ? "" : nbt.getAsString().replaceAll("\\s+", "");
+    }
+
+    /**
+     * The server's block entities in a box whose class name or saved data contains {@code contains}, each as
+     * {@link #blockEntity} answers it plus its {@code x}, {@code y} and {@code z}.
+     */
+    public List<JsonObject> blockEntities(int x1, int y1, int z1, int x2, int y2, int z2, String contains) {
+        List<JsonObject> out = new ArrayList<>();
+        JsonObject reply = query("block_entities", obj("x1", x1, "y1", y1, "z1", z1, "x2", x2, "y2", y2, "z2", z2, "contains", contains));
+        for (JsonElement e : reply.getAsJsonArray("block_entities")) out.add(e.getAsJsonObject());
+        return out;
+    }
+
+    /** How many of an item the player carries. */
+    public int count(String itemId) {
+        int total = 0;
+        for (JsonElement e : inventory().getAsJsonArray("slots")) {
+            JsonObject s = e.getAsJsonObject();
+            if (s.get("id").getAsString().equals(itemId)) total += s.get("count").getAsInt();
+        }
+        return total;
+    }
+
     public JsonArray entities(double radius) {
         return query("entities", obj("radius", radius)).getAsJsonArray("entities");
     }
@@ -241,9 +278,56 @@ public final class Client implements AutoCloseable {
 
     // ---- actions ---------------------------------------------------------------------------
 
-    /** Runs a slash command as the player (leading slash optional). */
+    /**
+     * Runs a slash command as the player (leading slash optional) and waits until the server has run it. One that fails
+     * fails the scenario when it ends, unless there was simply nothing to do ({@link CommandResult#nothingToDo}). Vanilla
+     * game rules may be spelled as before or after their 1.21.11 rename.
+     */
     public void cmd(String text) {
-        send("cmd", obj("text", text));
+        CommandResult result = tryCmd(text);
+        if (result.failed() && !result.nothingToDo()) failedCommands.add(result);
+    }
+
+    /** Runs a slash command that is allowed to fail and returns how it went. */
+    public CommandResult tryCmd(String text) {
+        String command = GameRuleNames.forNode(node, text.startsWith("/") ? text.substring(1) : text);
+        return result(command, send("cmd", obj("text", command)));
+    }
+
+    private static CommandResult result(String command, JsonObject reply) {
+        List<String> keys = new ArrayList<>();
+        if (reply.has("error_keys")) for (JsonElement key : reply.getAsJsonArray("error_keys")) keys.add(key.getAsString());
+        return new CommandResult(command, reply.has("checked") && reply.get("checked").getAsBoolean(), List.copyOf(keys),
+                reply.has("error") ? reply.get("error").getAsString() : "");
+    }
+
+    /** Commands sent with {@link #cmd} that failed. */
+    public List<CommandResult> failedCommands() {
+        return failedCommands;
+    }
+
+    /** Adds failures of commands a busy server ran after {@link #cmd} had stopped waiting for them. */
+    public void collectLateFailures() {
+        for (JsonElement e : send("late_failures").getAsJsonArray("failures")) {
+            JsonObject late = e.getAsJsonObject();
+            CommandResult result = result(late.get("command").getAsString(), late);
+            if (!result.nothingToDo()) failedCommands.add(result);
+        }
+    }
+
+    /** Whether the client was started with {@code up --with name}. */
+    public boolean launchedWith(String name) {
+        return "true".equals(launchProps.get(name + ".run"));
+    }
+
+    /** The Gradle properties the client was launched with; set by the runner. */
+    public void setLaunchProps(Map<String, String> props) {
+        launchProps = Map.copyOf(props);
+    }
+
+    /** Ends the scenario as SKIPPED: it does not apply to this client. */
+    public void skip(String reason) {
+        throw new SkipException(reason);
     }
 
     /** Sets the integrated server and client clock together, returning the previous server rate. */
@@ -375,8 +459,27 @@ public final class Client implements AutoCloseable {
         } while (System.nanoTime() < deadline);
         throw new AssertionError("Server game time did not reach " + target + ": " + time);
     }
+
+    /** Checks {@code condition} every tick until it holds; fails, naming {@code what}, after {@code timeoutMs}. */
+    public void waitUntil(String what, long timeoutMs, BooleanSupplier condition) {
+        waitFor(what, timeoutMs, () -> condition.getAsBoolean() ? Boolean.TRUE : null);
+    }
+
+    /** Asks {@code value} every tick until it is not null and returns it; fails, naming {@code what}, after {@code timeoutMs}. */
+    public <T> T waitFor(String what, long timeoutMs, Supplier<T> value) {
+        Expect.count();
+        long deadline = System.nanoTime() + timeoutMs * 1_000_000L;
+        while (true) {
+            T found = value.get();
+            if (found != null) return found;
+            if (System.nanoTime() >= deadline) throw new HarnessException("expectation failed: " + what + " within " + timeoutMs + " ms");
+            waitTicks(1);
+        }
+    }
+
     /** Waits until a screen whose class name contains {@code contains} is open ("none" = no screen). */
     public JsonObject waitScreen(String contains, long timeoutMs) {
+        if (!contains.equals("none")) Expect.count();
         return send("wait_screen", obj("contains", contains), timeoutMs);
     }
 
@@ -448,20 +551,16 @@ public final class Client implements AutoCloseable {
 
     /**
      * Freezes the environment the way the flat-world fixtures do: creative, peaceful, day, clear
-     * weather, no daylight/weather cycle, no mob spawning. Both gamerule spellings are sent: 26.1
-     * renamed them (advance_time, advance_weather, spawn_mobs); the unknown one is only a chat error.
+     * weather, no daylight/weather cycle, no mob spawning.
      */
     public void freezeWorld() {
         cmd("gamemode creative");
-        cmd("difficulty peaceful");
+        tryCmd("difficulty peaceful");
         cmd("gamerule doDaylightCycle false");
-        cmd("gamerule advance_time false");
         cmd("gamerule doWeatherCycle false");
-        cmd("gamerule advance_weather false");
         cmd("gamerule doMobSpawning false");
-        cmd("gamerule spawn_mobs false");
-        cmd("time set 6000");
-        cmd("weather clear");
+        tryCmd("time set 6000");
+        tryCmd("weather clear");
         waitTicks(2);
     }
 
@@ -571,6 +670,14 @@ public final class Client implements AutoCloseable {
     public String screenClass() {
         JsonObject s = status();
         return s.get("screen").isJsonNull() ? null : s.get("screen").getAsString();
+    }
+
+    /** Leaves the open screen with Escape and waits until it is gone. */
+    public void closeScreen() {
+        if (screenClass() == null) return;
+        key("escape");
+        waitScreen("none", 5_000L);
+        waitTicks(2);
     }
 
     /** Finds a slot in the open container screen by index; null when absent. */

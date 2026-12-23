@@ -19,4 +19,10 @@ for d in "$HOME"/.gradle/jdks/*21* "$USERPROFILE"/.gradle/jdks/*21*; do
 done
 if [ -z "$JAVA_EXE" ] && [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/java" ]; then JAVA_EXE="$JAVA_HOME/bin/java"; fi
 [ -z "$JAVA_EXE" ] && JAVA_EXE=java
-exec "$JAVA_EXE" -jar "$JAR" "$@"
+# Git Bash rewrites an argument such as /give into a Windows path before it reaches Java.
+if command -v cygpath >/dev/null 2>&1; then
+    JAR="$(cygpath -w "$JAR")"
+    case "$1" in cmd|exec|type) export MSYS_NO_PATHCONV=1 ;; esac
+fi
+# A small heap: Java would otherwise reserve a 64th of the machine's memory for every call.
+exec "$JAVA_EXE" -Xms16m -Xmx1g -jar "$JAR" "$@"

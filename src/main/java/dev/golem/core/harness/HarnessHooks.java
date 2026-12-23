@@ -11,12 +11,19 @@ public final class HarnessHooks {
 
     private static IntPredicate keys = key -> false;
     private static IntPredicate buttons = button -> false;
+    private static boolean synthetic;
 
     private HarnessHooks() {}
 
-    static void install(IntPredicate heldKeys, IntPredicate heldButtons) {
+    static void install(IntPredicate heldKeys, IntPredicate heldButtons, boolean only) {
         keys = heldKeys;
         buttons = heldButtons;
+        synthetic = only;
+    }
+
+    /** Whether the harness is the only input, so a physical poll must not be asked at all. */
+    public static boolean synthetic() {
+        return synthetic;
     }
 
     public static boolean keyHeld(int glfwKey) {

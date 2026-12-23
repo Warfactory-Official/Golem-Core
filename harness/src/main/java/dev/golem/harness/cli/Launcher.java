@@ -29,6 +29,8 @@ public final class Launcher {
         public String build = "auto";
         public boolean sodium = true;
         public boolean show = false;
+        /** Lets the real keyboard and mouse reach the client. */
+        public boolean interactive = false;
         public String heap = "2G";
         public String initialHeap = "512M";
         public String world = Config.get().world;
@@ -43,6 +45,8 @@ public final class Launcher {
         public int guiScale = 2;
         public int readyTimeoutSeconds = 420;
         public boolean verbose = false;
+        /** Gradle properties of the launch, mostly the flags of optional mods; see {@link LaunchProps}. */
+        public Map<String, String> props = Map.of();
     }
 
     private Launcher() {}
@@ -51,13 +55,11 @@ public final class Launcher {
         return LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
     }
 
-    /** Captures (or reuses) the launch spec for one node. */
-    public static LaunchSpec spec(Nodes.Node node, boolean build, Path log) throws IOException {
-        if (build || !Files.exists(Paths.specFile(node))) {
-            Capture capture = Capture.start(List.of(node), log);
-            capture.await(node);
-            capture.join();
-        }
+    /** Captures the launch spec for one node. */
+    public static LaunchSpec spec(Nodes.Node node, Map<String, String> props, Path log) throws IOException {
+        Capture capture = Capture.start(List.of(node), props, log);
+        capture.await(node);
+        capture.join();
         return LaunchSpec.read(Paths.specFile(node));
     }
 
@@ -73,7 +75,7 @@ public final class Launcher {
         private final Thread thread;
         private volatile Integer exitCode;
 
-        private Capture(List<Nodes.Node> nodes, Path log) {
+        private Capture(List<Nodes.Node> nodes, Map<String, String> props, Path log) {
             this.log = log;
             for (Nodes.Node node : nodes) before.put(node.name(), modified(Paths.specFile(node)));
             List<String> args = new ArrayList<>();
@@ -84,7 +86,7 @@ public final class Launcher {
             args.add("-q");
             thread = new Thread(() -> {
                 try {
-                    exitCode = Gradle.run(Paths.mod(), log, args.toArray(String[]::new));
+                    exitCode = Gradle.run(Paths.mod(), log, props, args.toArray(String[]::new));
                 } catch (RuntimeException e) {
                     System.err.println("[harness] " + e.getMessage());
                     exitCode = -1;
@@ -93,7 +95,7 @@ public final class Launcher {
             thread.setDaemon(true);
         }
 
-        public static Capture start(List<Nodes.Node> nodes, Path log) {
+        public static Capture start(List<Nodes.Node> nodes, Map<String, String> props, Path log) {
             List<Nodes.Node> fabric = nodes.stream().filter(Nodes.Node::fabric).toList();
             if (!fabric.isEmpty() && Paths.golemCore() != null) {
                 // Loom refuses to remap a Golem Core jar older than its sources; build it first. `build`,
@@ -103,11 +105,12 @@ public final class Launcher {
                 List<String> args = new ArrayList<>();
                 for (Nodes.Node node : fabric) args.add(":" + node.name() + ":build");
                 args.addAll(List.of("-x", "test", "-q"));
-                int code = Gradle.run(Paths.golemCore(), log, args.toArray(String[]::new));
+                int code = Gradle.run(Paths.golemCore(), log, props, args.toArray(String[]::new));
                 if (code != 0) throw new HarnessException("Golem Core build failed for " + Nodes.namesOf(fabric) + "; see " + log);
             }
-            System.out.println("[harness] building and capturing the client launch of " + Nodes.namesOf(nodes) + " (one Gradle run)");
-            Capture capture = new Capture(nodes, log);
+            System.out.println("[harness] building and capturing the client launch of " + Nodes.namesOf(nodes) + ", "
+                    + LaunchProps.describe(props) + " (one Gradle run)");
+            Capture capture = new Capture(nodes, props, log);
             capture.thread.start();
             return capture;
         }
@@ -149,17 +152,18 @@ public final class Launcher {
     }
 
     /**
-     * True when no build input of the node is newer than its captured spec, so Gradle would only
-     * confirm that everything is up to date (half a minute or more of JVM start and configuration).
+     * True when the spec was captured with the same Gradle properties and no build input of the node is newer
+     * than it, so Gradle would only confirm that everything is up to date (half a minute or more of JVM start and configuration).
      * Inputs are the mod's and any Golem Core checkout's {@code src}, {@code gradle} and top-level build
      * files plus the node's own {@code versions/<node>} folder (outputs, run directories and logs excluded). Stonecutter 0.9
      * generates each node into its own build directory, so building another node does not touch
      * {@code src} and does not defeat this check.
      */
-    public static boolean specCurrent(Nodes.Node node) {
+    public static boolean specCurrent(Nodes.Node node, Map<String, String> props) {
         Path spec = Paths.specFile(node);
         if (!Files.exists(spec)) return false;
         try {
+            if (!LaunchSpec.read(spec).props().equals(props)) return false;
             long specTime = Files.getLastModifiedTime(spec).toMillis();
             List<Path> projects = Paths.golemCore() == null ? List.of(Paths.mod()) : List.of(Paths.mod(), Paths.golemCore());
             for (Path project : projects) {
@@ -283,7 +287,7 @@ public final class Launcher {
     }
 
     /** Starts the game JVM from the spec. The returned process writes to {@code log}. */
-    public static Process launch(Nodes.Node node, LaunchSpec spec, Options options, Path log, boolean quickPlay) throws IOException {
+    public static Process launch(Nodes.Node node, LaunchSpec spec, Options options, int port, Path log, boolean quickPlay) throws IOException {
         Path run = Paths.runDir(node);
         List<String> argfile = new ArrayList<>();
         for (String arg : spec.jvmArgs()) {
@@ -292,8 +296,9 @@ public final class Launcher {
         }
         argfile.add("-Xms" + options.initialHeap);
         argfile.add("-Xmx" + options.heap);
-        argfile.add("-Dgolem.harness.port=" + node.port());
+        argfile.add("-Dgolem.harness.port=" + port);
         argfile.add("-Dgolem.harness.minimize=" + !options.show);
+        argfile.add("-Dgolem.harness.interactive=" + options.interactive);
         argfile.add("-cp");
         argfile.add(String.join(java.io.File.pathSeparator, spec.classpath()));
         argfile.add(spec.mainClass());
@@ -328,7 +333,7 @@ public final class Launcher {
                 .redirectOutput(log.toFile());
         builder.environment().clear();
         builder.environment().putAll(spec.env());
-        builder.environment().put("GOLEM_HARNESS_PORT", Integer.toString(node.port()));
+        builder.environment().put("GOLEM_HARNESS_PORT", Integer.toString(port));
         if (options.verbose) System.out.println("[harness] " + node.name() + ": " + String.join(" ", command));
         return builder.start();
     }
@@ -344,14 +349,14 @@ public final class Launcher {
     }
 
     /** Waits until the listener answers, then until the client is in a world (creating it if needed). */
-    public static void waitReady(Nodes.Node node, Process process, Options options, boolean worldExists) {
+    public static void waitReady(Nodes.Node node, int port, Process process, Options options, boolean worldExists) {
         long deadline = System.currentTimeMillis() + options.readyTimeoutSeconds * 1000L;
         Client client = null;
         while (client == null) {
             if (!process.isAlive()) throw new HarnessException(node.name() + " exited with code " + process.exitValue() + " before the listener came up");
             if (System.currentTimeMillis() > deadline) throw new HarnessException(node.name() + " listener did not answer within " + options.readyTimeoutSeconds + " s");
             try {
-                client = Client.connect(node.name(), node.port());
+                client = Client.connect(node.name(), port);
                 client.ping();
             } catch (RuntimeException e) {
                 client = null;

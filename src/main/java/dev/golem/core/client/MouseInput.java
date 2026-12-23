@@ -38,6 +38,7 @@ public final class MouseInput {
     public static boolean isDown(int button) {
         if (button < 0) return false;
         if (HarnessHooks.mouseHeld(button)) return true;
+        if (HarnessHooks.synthetic()) return false;
         //? if >=1.21.11 {
         long window = net.minecraft.client.Minecraft.getInstance().getWindow().handle();
         //?} else {

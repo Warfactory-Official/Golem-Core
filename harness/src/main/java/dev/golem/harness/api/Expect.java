@@ -1,6 +1,7 @@
 package dev.golem.harness.api;
 
 import com.google.gson.JsonObject;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -8,13 +9,31 @@ import java.util.regex.Pattern;
 /** Assertions that read like the report line they produce. Every failure is a {@link HarnessException}. */
 public final class Expect {
 
+    private static final ThreadLocal<int[]> COUNT = ThreadLocal.withInitial(() -> new int[1]);
+
     private Expect() {}
 
+    /** Called by the runner before a scenario; {@link #counted} then says whether it checked anything. */
+    public static void startCounting() {
+        COUNT.get()[0] = 0;
+    }
+
+    /** Checks made on this thread since {@link #startCounting}. */
+    public static int counted() {
+        return COUNT.get()[0];
+    }
+
+    static void count() {
+        COUNT.get()[0]++;
+    }
+
     public static void that(boolean condition, String message) {
+        count();
         if (!condition) throw new HarnessException("expectation failed: " + message);
     }
 
     public static void equal(Object expected, Object actual, String what) {
+        count();
         if (expected == null ? actual != null : !expected.equals(actual)) {
             throw new HarnessException("expectation failed: " + what + " expected <" + expected + "> but was <" + actual + ">");
         }
@@ -74,6 +93,20 @@ public final class Expect {
             if (s.get("id").getAsString().equals(itemId)) total += s.get("count").getAsInt();
         }
         that(total >= count, "inventory holds " + count + " x " + itemId + " (has " + total + ")");
+    }
+
+    /** Two shots are the same but for at most {@code maxPixels} pixels that differ by more than {@code tolerance}. */
+    public static void sameShot(Path expected, Path actual, int tolerance, int maxPixels) {
+        Pixels.Diff diff = Pixels.compare(Pixels.read(expected), Pixels.read(actual), tolerance);
+        that(diff.differing() <= maxPixels, actual.getFileName() + " looks like " + expected.getFileName() + ", but "
+                + diff.differing() + " pixels differ (allowed " + maxPixels + ") within " + diff.bounds());
+    }
+
+    /** Two shots differ in at least {@code minPixels} pixels: the change is visible. */
+    public static void shotsDiffer(Path before, Path after, int tolerance, int minPixels) {
+        int differing = Pixels.differing(Pixels.read(before), Pixels.read(after), tolerance);
+        that(differing >= minPixels, after.getFileName() + " differs from " + before.getFileName() + ", but only in "
+                + differing + " pixels (expected " + minPixels + ")");
     }
 
     /** The recent log has a line matching the regex. */

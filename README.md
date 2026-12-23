@@ -51,7 +51,7 @@ and block entities, and takes screenshots. Tests are single-file Java **scenario
 report with a result per node and every screenshot.
 
 - **Two clients** run at the same time by default, each with a 2 GB heap.
-- Client windows stay minimized, are never focused and never grab the mouse, so you can keep working.
+- Client windows go straight to the taskbar, never take focus and ignore your keyboard and mouse, so you can keep working.
 - All twelve nodes are supported. Golem Core's own `harness.json` runs the modern nodes against the dev-only probe
   mod (`src/probe`, never in a jar) with its scenario `harness/scenarios/ProbeLooks.java`.
 - On NeoForge the harness presses "Proceed to main menu" when another mod only warns at loading; an error still stops

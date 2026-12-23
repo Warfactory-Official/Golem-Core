@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /** Serialised Gradle invocations with no daemon left behind. */
 public final class Gradle {
@@ -13,8 +14,11 @@ public final class Gradle {
 
     private Gradle() {}
 
-    /** Runs {@code gradlew <args>} ({@code gradlew.bat} on Windows) in {@code project}, appending output to {@code log}. */
-    public static int run(Path project, Path log, String... args) {
+    /**
+     * Runs {@code gradlew <args>} ({@code gradlew.bat} on Windows) in {@code project} with {@code props} as Gradle
+     * properties, appending output to {@code log}.
+     */
+    public static int run(Path project, Path log, Map<String, String> props, String... args) {
         synchronized (LOCK) {
             List<String> command = new ArrayList<>();
             if (System.getProperty("os.name", "").toLowerCase().contains("win")) {
@@ -37,6 +41,8 @@ public final class Gradle {
                         .redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()));
                 // Gradle's own JVM must not inherit a harness port or a client heap setting.
                 builder.environment().remove("GOLEM_HARNESS_PORT");
+                builder.environment().keySet().removeIf(key -> key.startsWith(LaunchProps.PREFIX));
+                props.forEach((key, value) -> builder.environment().put(LaunchProps.PREFIX + key, value));
                 Process process = builder.start();
                 return process.waitFor();
             } catch (IOException e) {

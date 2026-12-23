@@ -99,6 +99,7 @@ final class HarnessQueries {
         p.addProperty("food", player.getFoodData().getFoodLevel());
         p.addProperty("on_ground", player.onGround());
         p.addProperty("sneaking", player.isShiftKeyDown());
+        p.addProperty("sprinting", player.isSprinting());
         p.add("main_hand", stack(player.getMainHandItem()));
         p.add("off_hand", stack(player.getOffhandItem()));
         return p;
@@ -201,6 +202,33 @@ final class HarnessQueries {
         return onSide(minecraft, server,
                 () -> minecraft.level == null ? Json.error("no level") : blockEntityView(minecraft.level, pos, false),
                 level -> blockEntityView(level, pos, true));
+    }
+
+    /** Every block entity in the box {@code x1..z2} whose class name or saved data contains {@code contains}. */
+    static JsonObject blockEntities(Minecraft minecraft, JsonObject req) {
+        BlockPos from = new BlockPos(Json.integer(req, "x1", 0), Json.integer(req, "y1", 0), Json.integer(req, "z1", 0));
+        BlockPos to = new BlockPos(Json.integer(req, "x2", 0), Json.integer(req, "y2", 0), Json.integer(req, "z2", 0));
+        String contains = Json.str(req, "contains", "");
+        return onSide(minecraft, Json.bool(req, "server", true),
+                () -> minecraft.level == null ? Json.error("no level") : blockEntitiesView(minecraft.level, from, to, contains, false),
+                level -> blockEntitiesView(level, from, to, contains, true));
+    }
+
+    private static JsonObject blockEntitiesView(Level level, BlockPos from, BlockPos to, String contains, boolean server) {
+        JsonArray list = new JsonArray();
+        for (BlockPos pos : BlockPos.betweenClosed(from, to)) {
+            // Never load a chunk from a query: it can block the client.
+            if (!level.hasChunkAt(pos) || level.getBlockEntity(pos) == null) continue;
+            JsonObject view = blockEntityView(level, pos, server);
+            if (!view.get("block_entity").getAsString().contains(contains) && !view.get("nbt").getAsString().contains(contains)) continue;
+            view.addProperty("x", pos.getX());
+            view.addProperty("y", pos.getY());
+            view.addProperty("z", pos.getZ());
+            list.add(view);
+        }
+        JsonObject json = Json.ok();
+        json.add("block_entities", list);
+        return json;
     }
 
     private static JsonObject blockView(Level level, BlockPos pos, boolean server) {
