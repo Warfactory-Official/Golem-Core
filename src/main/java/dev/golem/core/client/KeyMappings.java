@@ -149,12 +149,12 @@ public final class KeyMappings {
      * A mapping that reports its own held state even when it shares a key with a vanilla bind.
      *
      * <p>26.1 vanilla keeps {@code Map<Key, List<KeyMapping>>} and pushes state to every mapping on a key.
-     * 1.20.1 and 1.21.1 keep {@code Map<Key, KeyMapping>}, one mapping per key, so on Fabric (Forge/NeoForge
-     * patch in a multi-valued lookup) a mod bind sharing a key with Sneak, Pick Block or Use never receives
-     * state and reads as permanently unpressed. The controls screen shows no conflict.
+     * 1.20.1 and 1.21.1 keep {@code Map<Key, KeyMapping>}, one mapping per key; Forge and NeoForge patch in a
+     * multi-valued lookup, and on Fabric {@code MixinLegacySharedKeys} pushes state to every mapping on a key that a
+     * mapping of this class shares.
      *
-     * <p>{@link #isHeld()} therefore also reads the mapping that won the shared key and, below 26.1, polls the
-     * device for this mapping's own bound key.
+     * <p>{@link #isHeld()} also reads the other mappings on the key and, below 26.1, polls the device for this
+     * mapping's own bound key.
      */
     public static final class Mapping extends KeyMapping {
 
@@ -177,10 +177,7 @@ public final class KeyMappings {
          */
         public boolean isHeld() {
             if (isDown()) return true;
-            // Through 1.21.1 the single-valued dispatch map hands a shared key's state to whichever mapping
-            // won it (on Fabric, e.g. Sneak over a mod bind on left Shift). Reading that mapping also covers
-            // input injected through KeyboardHandler or MouseHandler, which the device poll cannot see.
-            // Forge/NeoForge dispatch to every mapping on a key, so there the loop finds nothing new.
+            // A mod that takes over key dispatch may give a shared key's state to one mapping only.
             for (KeyMapping other : net.minecraft.client.Minecraft.getInstance().options.keyMappings) {
                 if (other != this && !other.isUnbound() && other.same(this) && other.isDown()) return true;
             }

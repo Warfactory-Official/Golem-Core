@@ -340,7 +340,7 @@ tasks.processResources {
         // dev.golem.core.gametest.GameTestMixinPlugin adds it when its target is present (a listed mixin with a missing
         // target fails the required config and crashed players' clients).
         "legacy_client_mixins" to ", \"MixinMouseInput\"" +
-            (if (!modern) ", \"MixinLegacyKeyMappingWinner\"" else "") +
+            (if (!modern) ", \"MixinLegacySharedKeys\"" else "") +
             (if (!modern) ", \"MixinLegacyCrosshair\"" else "") +
             // VanillaHud: Fabric API before 26.1 has no named HUD elements to suppress hearts/armour by.
             (if (!modern) ", \"MixinLegacyHudRows\"" else ""),

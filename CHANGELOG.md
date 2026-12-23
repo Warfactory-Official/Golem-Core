@@ -21,6 +21,8 @@ Each release has a `## <version>` section; the release workflow uploads only the
 ### Fixed
 - On 26.3 and newer, a `GuiShapes.Batch` with two textures drew the second as the first: their shader copy lacked the
   second sampler.
+- Fabric 1.21.1 and 1.20.1: a key that a mod's `KeyMappings` mapping shares goes to every mapping on it, as on the other
+  loaders. With JEI installed the player could not sneak: JEI also binds left Shift, and Sneak never got the key.
 
 ## 1.0.9
 
