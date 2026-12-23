@@ -5,6 +5,12 @@ Each release has a `## <version>` section; the release workflow uploads only the
 
 ## 1.0.10
 
+### Added
+- `GuiShapes.Batch.quad`: a plain quad of any corners, or a triangle.
+- `GuiShapes.Batch.mask`: cuts what follows to a rounded box, smooth along its edge. The mask goes to the shader with each
+  vertex or instance of batches that have one, so any number share a draw and batches without cost what they did.
+- `GuiShapes.world`, `worldLine` and `worldArc` also cut to a convex polygon after the clip rectangle.
+
 ### Changed
 - `GuiShapes.Batch` writes its quads packed, straight into vanilla's vertex memory, and copies them whole into the GUI's
   mesh from 1.21.11. Before 1.21.11 a quad upright on screen and every shape is one 48-byte instance instead of four

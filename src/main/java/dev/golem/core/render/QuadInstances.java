@@ -6,11 +6,19 @@ import com.mojang.blaze3d.shaders.ProgramManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import dev.golem.core.Ids;
 import dev.golem.core.client.ClientResourceReloads;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceProvider;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.opengl.ARBInstancedArrays;
 import org.lwjgl.opengl.GL;
@@ -36,13 +44,14 @@ final class QuadInstances {
     private static final ArrayDeque<QuadInstances> SPARE = new ArrayDeque<>();
 
     private static @Nullable Boolean supported;
-    private static @Nullable ShaderInstance shader;
-    private static final int[] ATTRIBUTES = new int[7];
-    private static int vao, ring, ringSize, cursor;
+    private static final Program PLAIN = new Program(false), MASKED = new Program(true);
+    private static int ring, ringSize, cursor;
     private static boolean core, reloadRegistered;
 
     private long memory = MemoryUtil.nmemAllocChecked(INITIAL);
     private int capacity = INITIAL, size;
+    /^* Null in a batch without masks, whose instances are the shorter. ^/
+    private @Nullable Mask mask;
 
     private QuadInstances() {}
 
@@ -56,19 +65,33 @@ final class QuadInstances {
         return supported;
     }
 
-    static QuadInstances take() {
+    /^* {@code mask} null for a batch that will have none. ^/
+    static QuadInstances take(@Nullable Mask mask) {
         QuadInstances instances = SPARE.isEmpty() ? new QuadInstances() : SPARE.pop();
         instances.size = 0;
+        instances.mask = mask;
         return instances;
     }
 
+    void mask(Mask mask) {
+        this.mask = mask;
+    }
+
+    int count() {
+        return size / (mask == null ? STRIDE : STRIDE + Mask.BYTES);
+    }
+
     private long next() {
-        if (size == capacity) {
+        if (size + STRIDE + Mask.BYTES > capacity) {
             capacity *= 2;
             memory = MemoryUtil.nmemReallocChecked(memory, capacity);
         }
         long at = memory + size;
         size += STRIDE;
+        if (mask != null) {
+            mask.write(at + STRIDE);
+            size += Mask.BYTES;
+        }
         return at;
     }
 
@@ -108,9 +131,13 @@ final class QuadInstances {
         MemoryUtil.memPutInt(at + 44, kind);
     }
 
+    private Program program() {
+        return mask == null ? PLAIN : MASKED;
+    }
+
     /^* Before the caller binds its textures and {@link #draw}s. ^/
-    static void begin() {
-        ShaderInstance shader = shader();
+    void begin() {
+        ShaderInstance shader = program().shader();
         ProgramManager.glUseProgram(shader.getId());
         shader.MODEL_VIEW_MATRIX.set(RenderSystem.getModelViewMatrix());
         shader.MODEL_VIEW_MATRIX.upload();
@@ -122,7 +149,7 @@ final class QuadInstances {
 
     void draw() {
         BufferUploader.invalidate();
-        GlStateManager._glBindVertexArray(vao);
+        GlStateManager._glBindVertexArray(program().vao);
         GlStateManager._glBindBuffer(GL15C.GL_ARRAY_BUFFER, ring);
         if (cursor + size > ringSize) {
             ringSize = Math.max(Math.max(ringSize, RING), size * 4);
@@ -139,66 +166,106 @@ final class QuadInstances {
         } else {
             GL15C.nglBufferSubData(GL15C.GL_ARRAY_BUFFER, cursor, size, memory);
         }
-        attributes(cursor);
-        GL31C.glDrawArraysInstanced(GL11C.GL_TRIANGLE_STRIP, 0, 4, size / STRIDE);
+        program().attributes(cursor);
+        GL31C.glDrawArraysInstanced(GL11C.GL_TRIANGLE_STRIP, 0, 4, count());
         cursor += size;
         GlStateManager._glBindVertexArray(0);
         ProgramManager.glUseProgram(0);
         SPARE.push(this);
     }
 
-    private static void attributes(long base) {
-        GL20C.glVertexAttribPointer(ATTRIBUTES[0], 4, GL11C.GL_FLOAT, false, STRIDE, base);
-        GL20C.glVertexAttribPointer(ATTRIBUTES[1], 4, GL11C.GL_FLOAT, false, STRIDE, base + 16);
-        GL30C.glVertexAttribIPointer(ATTRIBUTES[2], 2, GL11C.GL_INT, STRIDE, base + 16);
-        GL20C.glVertexAttribPointer(ATTRIBUTES[3], 4, GL11C.GL_UNSIGNED_BYTE, true, STRIDE, base + 32);
-        GL20C.glVertexAttribPointer(ATTRIBUTES[4], 4, GL11C.GL_UNSIGNED_BYTE, true, STRIDE, base + 36);
-        GL20C.glVertexAttribPointer(ATTRIBUTES[5], 1, GL11C.GL_FLOAT, false, STRIDE, base + 40);
-        GL30C.glVertexAttribIPointer(ATTRIBUTES[6], 4, GL11C.GL_UNSIGNED_BYTE, STRIDE, base + 44);
-    }
-
-    /^* Compiled on first use after a reload, its samplers set once: vanilla's {@code apply} looks each up per draw. ^/
-    private static ShaderInstance shader() {
-        if (shader != null) return shader;
-        if (!reloadRegistered) {
-            reloadRegistered = true;
-            ClientResourceReloads.register("golemcore", "quad_instances", QuadInstances::reload);
-        }
-        try {
-            shader = ShaderLoader.load(Minecraft.getInstance().getResourceManager(),
-                    "golemcore:gui_shapes_instanced_legacy", DefaultVertexFormat.POSITION);
-        } catch (IOException exception) {
-            throw new IllegalStateException("Could not load the instanced GUI shape shader", exception);
-        }
-        int program = shader.getId();
-        ProgramManager.glUseProgram(program);
-        for (int unit = 0; unit < 8; unit++) {
-            GL20C.glUniform1i(GL20C.glGetUniformLocation(program, "Sampler" + unit), unit);
-        }
-        if (vao == 0) {
-            vao = GlStateManager._glGenVertexArrays();
-            ring = GlStateManager._glGenBuffers();
-        }
-        BufferUploader.invalidate();
-        GlStateManager._glBindVertexArray(vao);
-        String[] names = {"Rect", "Params", "Packed", "Top", "Bottom", "Depth", "Kind"};
-        for (int i = 0; i < names.length; i++) {
-            ATTRIBUTES[i] = GL20C.glGetAttribLocation(program, names[i]);
-            GL20C.glEnableVertexAttribArray(ATTRIBUTES[i]);
-            if (core) GL33C.glVertexAttribDivisor(ATTRIBUTES[i], 1);
-            else ARBInstancedArrays.glVertexAttribDivisorARB(ATTRIBUTES[i], 1);
-        }
-        GlStateManager._glBindVertexArray(0);
-        return shader;
-    }
-
     private static void reload() {
-        if (shader == null) return;
-        shader.close();
-        shader = null;
-        GlStateManager._glDeleteVertexArrays(vao);
+        PLAIN.close();
+        MASKED.close();
         GlStateManager._glDeleteBuffers(ring);
-        vao = ring = ringSize = cursor = 0;
+        ring = ringSize = cursor = 0;
+    }
+
+    /^* The shader and the vertex array for its attributes; masked, the same source with {@code MASKED} defined. ^/
+    private static final class Program {
+
+        private static final String NAME = "gui_shapes_instanced_legacy";
+        private static final String MASKED_NAME = "gui_shapes_instanced_masked_legacy";
+
+        private final boolean masked;
+        private final int stride;
+        private final int[] at;
+        private @Nullable ShaderInstance shader;
+        int vao;
+
+        Program(boolean masked) {
+            this.masked = masked;
+            stride = masked ? STRIDE + Mask.BYTES : STRIDE;
+            at = new int[masked ? 9 : 7];
+        }
+
+        void attributes(long base) {
+            GL20C.glVertexAttribPointer(at[0], 4, GL11C.GL_FLOAT, false, stride, base);
+            GL20C.glVertexAttribPointer(at[1], 4, GL11C.GL_FLOAT, false, stride, base + 16);
+            GL30C.glVertexAttribIPointer(at[2], 2, GL11C.GL_INT, stride, base + 16);
+            GL20C.glVertexAttribPointer(at[3], 4, GL11C.GL_UNSIGNED_BYTE, true, stride, base + 32);
+            GL20C.glVertexAttribPointer(at[4], 4, GL11C.GL_UNSIGNED_BYTE, true, stride, base + 36);
+            GL20C.glVertexAttribPointer(at[5], 1, GL11C.GL_FLOAT, false, stride, base + 40);
+            GL30C.glVertexAttribIPointer(at[6], 4, GL11C.GL_UNSIGNED_BYTE, stride, base + 44);
+            if (!masked) return;
+            GL20C.glVertexAttribPointer(at[7], 4, GL11C.GL_FLOAT, false, stride, base + STRIDE);
+            GL20C.glVertexAttribPointer(at[8], 4, GL11C.GL_FLOAT, false, stride, base + STRIDE + 16);
+        }
+
+        /^* Compiled on first use, its samplers set once: vanilla's {@code apply} looks each up per draw. ^/
+        ShaderInstance shader() {
+            if (shader != null) return shader;
+            if (!reloadRegistered) {
+                reloadRegistered = true;
+                ClientResourceReloads.register("golemcore", "quad_instances", QuadInstances::reload);
+            }
+            ResourceProvider resources = Minecraft.getInstance().getResourceManager();
+            try {
+                shader = ShaderLoader.load(masked ? location -> define(resources, location) : resources,
+                        "golemcore:" + (masked ? MASKED_NAME : NAME), DefaultVertexFormat.POSITION);
+            } catch (IOException exception) {
+                throw new IllegalStateException("Could not load the instanced GUI shape shader", exception);
+            }
+            int program = shader.getId();
+            ProgramManager.glUseProgram(program);
+            for (int unit = 0; unit < 8; unit++) {
+                GL20C.glUniform1i(GL20C.glGetUniformLocation(program, "Sampler" + unit), unit);
+            }
+            vao = GlStateManager._glGenVertexArrays();
+            if (ring == 0) ring = GlStateManager._glGenBuffers();
+            BufferUploader.invalidate();
+            GlStateManager._glBindVertexArray(vao);
+            String[] names = {"Rect", "Params", "Packed", "Top", "Bottom", "Depth", "Kind", "MaskFrame", "MaskShape"};
+            for (int i = 0; i < at.length; i++) {
+                at[i] = GL20C.glGetAttribLocation(program, names[i]);
+                GL20C.glEnableVertexAttribArray(at[i]);
+                if (core) GL33C.glVertexAttribDivisor(at[i], 1);
+                else ARBInstancedArrays.glVertexAttribDivisorARB(at[i], 1);
+            }
+            GlStateManager._glBindVertexArray(0);
+            return shader;
+        }
+
+        /^* The plain program's files under the masked one's names, the sources with the define after their version. ^/
+        private static Optional<Resource> define(ResourceProvider resources, ResourceLocation location) {
+            if (!location.getPath().contains(MASKED_NAME)) return resources.getResource(location);
+            return resources.getResource(Ids.of(location.getNamespace(), location.getPath().replace(MASKED_NAME, NAME)))
+                    .map(plain -> new Resource(Minecraft.getInstance().getVanillaPackResources(), () -> {
+                        try (InputStream in = plain.open()) {
+                            String text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                            text = location.getPath().endsWith(".json") ? text.replace(NAME, MASKED_NAME)
+                                    : text.replaceFirst("(#version [^\\n]*\\n)", "$1#define MASKED\n");
+                            return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
+                        }
+                    }));
+        }
+
+        void close() {
+            if (shader == null) return;
+            shader.close();
+            shader = null;
+            GlStateManager._glDeleteVertexArrays(vao);
+        }
     }
 }
 *///?}

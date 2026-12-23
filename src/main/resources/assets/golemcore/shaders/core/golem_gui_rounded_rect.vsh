@@ -15,6 +15,11 @@ in vec2 UV0;
 in ivec2 UV1;
 in ivec2 UV2;
 in vec3 Normal;
+#ifdef MASKED
+// The mask's centre and x axis on screen, then its half size and its radii, two bytes to a float.
+in vec4 MaskFrame;
+in vec4 MaskShape;
+#endif
 
 #ifdef GLYPH_LIGHTMAP
 uniform sampler2D Sampler2;
@@ -31,6 +36,11 @@ flat out vec4 sector;
 flat out float red;
 flat out float slot;
 flat out vec4 tint;
+#ifdef MASKED
+out vec2 maskLocal;
+flat out vec2 maskSize;
+flat out vec4 maskRadii;
+#endif
 
 const float TAU = 6.2831853;
 
@@ -66,4 +76,10 @@ void main() {
         strokeColor = vec4(high & 0xFF, low >> 8, low & 0xFF, high >> 8) / 255.0;
     }
     strokeWidth = Normal.x * 16.0;
+#ifdef MASKED
+    vec2 away = Position.xy - MaskFrame.xy;
+    maskLocal = vec2(dot(away, MaskFrame.zw), dot(away, vec2(-MaskFrame.w, MaskFrame.z))) / dot(MaskFrame.zw, MaskFrame.zw);
+    maskSize = MaskShape.xy;
+    maskRadii = vec4(floor(MaskShape.zw / 256.0), mod(MaskShape.zw, 256.0)).xzyw;
+#endif
 }

@@ -4,6 +4,11 @@
 #define SLOTS
 
 uniform vec4 ColorModulator;
+// The mask's box, no width without one: rows taking a window pixel to it, its half size and its radii.
+uniform vec4 MaskX;
+uniform vec4 MaskY;
+uniform vec4 MaskSize;
+uniform vec4 MaskRadii;
 
 #ifdef GLYPHS
 uniform sampler2D Sampler0;
@@ -79,7 +84,7 @@ vec4 texel(vec2 uv) {
 }
 #endif
 
-void main() {
+vec4 shade() {
 #ifdef GLYPHS
     // Vanilla's blit: the texel times the tint, cut where the texel is clear.
     if (shape > 4.5) {
@@ -87,8 +92,7 @@ void main() {
         if (sampled.a == 0.0) {
             discard;
         }
-        fragColor = sampled * tint * ColorModulator;
-        return;
+        return sampled * tint * ColorModulator;
     }
     // Vanilla's GUI text: the sheet's texel, red coverage on a grayscale sheet, cut below 0.1 alpha.
     if (shape > 3.5) {
@@ -97,8 +101,7 @@ void main() {
         if (color.a < 0.1) {
             discard;
         }
-        fragColor = color;
-        return;
+        return color;
     }
 #endif
     // Vanilla's GUI fill: the colour as it is, edges where the quad's are.
@@ -106,8 +109,7 @@ void main() {
         if (fillColor.a == 0.0) {
             discard;
         }
-        fragColor = fillColor * ColorModulator;
-        return;
+        return fillColor * ColorModulator;
     }
     float d = shape > 0.5 ? arc(local, radii.xy, sector, shape > 1.5) : roundedBox(local, halfSize, radii);
     float w = max(fwidth(d), 1e-4);
@@ -120,5 +122,17 @@ void main() {
         discard;
     }
     vec3 rgb = (fillColor.rgb * fillA + strokeColor.rgb * strokeA) / alpha;
-    fragColor = vec4(rgb, alpha) * ColorModulator;
+    return vec4(rgb, alpha) * ColorModulator;
+}
+
+void main() {
+    if (MaskSize.x <= 0.0) {
+        fragColor = shade();
+        return;
+    }
+    // Before shade(), whose discard would leave the derivative undefined.
+    vec3 pixel = vec3(gl_FragCoord.xy, 1.0);
+    float d = roundedBox(vec2(dot(MaskX.xyz, pixel), dot(MaskY.xyz, pixel)), MaskSize.xy, MaskRadii);
+    float coverage = clamp(0.5 - d / max(fwidth(d), 1e-4), 0.0, 1.0);
+    fragColor = shade() * vec4(1.0, 1.0, 1.0, coverage);
 }

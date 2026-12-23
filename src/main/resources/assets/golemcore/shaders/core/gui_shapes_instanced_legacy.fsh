@@ -16,6 +16,11 @@ flat in vec4 radii;
 flat in vec4 extra;
 flat in vec4 tint;
 flat in vec4 kind;
+#ifdef MASKED
+in vec2 maskLocal;
+flat in vec2 maskSize;
+flat in vec4 maskRadii;
+#endif
 
 out vec4 fragColor;
 
@@ -63,7 +68,7 @@ vec4 texel(vec2 uv) {
     return textureLod(Sampler0, uv, 0.0);
 }
 
-void main() {
+vec4 shade() {
     float shape = kind.x;
     // Vanilla's blit: the texel times the tint, cut where the texel is clear.
     if (shape > 4.5) {
@@ -71,8 +76,7 @@ void main() {
         if (sampled.a == 0.0) {
             discard;
         }
-        fragColor = sampled * tint * ColorModulator;
-        return;
+        return sampled * tint * ColorModulator;
     }
     // Vanilla's GUI text: the sheet's texel, red coverage on a grayscale sheet, cut below 0.1 alpha.
     if (shape > 3.5) {
@@ -81,16 +85,14 @@ void main() {
         if (color.a < 0.1) {
             discard;
         }
-        fragColor = color;
-        return;
+        return color;
     }
     // Vanilla's GUI fill: the colour as it is, edges where the quad's are.
     if (shape > 2.5) {
         if (fillColor.a == 0.0) {
             discard;
         }
-        fragColor = fillColor * ColorModulator;
-        return;
+        return fillColor * ColorModulator;
     }
     float d = shape > 0.5 ? arc(local, radii.xy, extra, shape > 1.5) : roundedBox(local, halfSize, radii);
     // A box's gradient runs from its top edge to its bottom one.
@@ -107,5 +109,16 @@ void main() {
         discard;
     }
     vec3 rgb = (fill.rgb * fillA + extra.rgb * strokeA) / alpha;
-    fragColor = vec4(rgb, alpha) * ColorModulator;
+    return vec4(rgb, alpha) * ColorModulator;
+}
+
+void main() {
+#ifdef MASKED
+    // Before shade(), whose discard would leave the derivative undefined. A shape without a mask has no size here.
+    float d = roundedBox(maskLocal, maskSize, maskRadii);
+    float coverage = clamp(0.5 - d / max(fwidth(d), 1e-4), 0.0, 1.0);
+    fragColor = shade() * vec4(1.0, 1.0, 1.0, maskSize.x > 0.0 ? coverage : 1.0);
+#else
+    fragColor = shade();
+#endif
 }

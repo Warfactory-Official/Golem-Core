@@ -3,6 +3,7 @@ package dev.golem.core.render;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import java.util.ArrayDeque;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryUtil;
 //? if >=1.21 {
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
@@ -81,6 +82,10 @@ final class QuadBuffer {
         *///?}
     }
 
+    int count() {
+        return quads;
+    }
+
     static void vertex(long at, float x, float y, float z, int abgr, float u, float v, int overlay, int light,
                        int normal) {
         MemoryUtil.memPutFloat(at, x);
@@ -113,13 +118,24 @@ final class QuadBuffer {
 
     record Slice(ByteBufferBuilder.Result bytes, int vertices) {
 
-        /** Copies the vertices into vanilla's builder whole; any other consumer gets them one by one. */
-        void write(VertexConsumer consumer) {
+        /** Copies the vertices into vanilla's builder whole; any other consumer gets them one by one, unmasked. */
+        void write(VertexConsumer consumer, Mask.@Nullable Runs masks) {
             ByteBuffer from = bytes.byteBuffer();
             long at = MemoryUtil.memAddress(from);
             int size = vertices * VERTEX;
             if (consumer.getClass() == BufferBuilder.class) {
                 BufferBuilder builder = (BufferBuilder) consumer;
+                if (masks != null) {
+                    long to = builder.buffer.reserve(vertices * (VERTEX + Mask.BYTES));
+                    int run = 0, last = masks.starts().length - 1;
+                    for (int i = 0; i < vertices; i++, at += VERTEX, to += VERTEX + Mask.BYTES) {
+                        while (run < last && masks.starts()[run + 1] * 4 <= i) run++;
+                        MemoryUtil.memCopy(at, to, VERTEX);
+                        masks.masks()[run].write(to + VERTEX);
+                    }
+                    builder.vertices += vertices;
+                    return;
+                }
                 MemoryUtil.memCopy(at, builder.buffer.reserve(size), size);
                 builder.vertices += vertices;
                 return;
