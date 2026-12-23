@@ -6,6 +6,9 @@
 #ifdef GLYPHS
 uniform sampler2D Sampler0;
 #endif
+#ifdef TWO_SLOTS
+uniform sampler2D Sampler1;
+#endif
 #ifdef SLOTS
 uniform sampler2D Sampler1;
 uniform sampler2D Sampler3;
@@ -51,7 +54,7 @@ float arc(vec2 p, vec2 r, vec4 s, bool whole) {
 }
 
 #ifdef GLYPHS
-// The batch's texture in this slot: Sampler0, or where a batch binds several, 1 and 3 to 7 (2 is the lightmap).
+// The batch's texture in this slot: Sampler0, Sampler1 under TWO_SLOTS, or 1 and 3 to 7 under SLOTS (2 is the lightmap).
 vec4 texel(vec2 uv) {
 #ifdef SLOTS
     if (slot > 5.5) {
@@ -69,6 +72,10 @@ vec4 texel(vec2 uv) {
     if (slot > 1.5) {
         return textureLod(Sampler3, uv, 0.0);
     }
+    if (slot > 0.5) {
+        return textureLod(Sampler1, uv, 0.0);
+    }
+#elif defined(TWO_SLOTS)
     if (slot > 0.5) {
         return textureLod(Sampler1, uv, 0.0);
     }

@@ -101,3 +101,6 @@ mutable field net/minecraft/world/inventory/Slot y I
 # CompatContainerScreen.setContainerBox: 26.1 sets the container size once, in the constructor.
 mutable field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen imageWidth I
 mutable field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen imageHeight I
+# QuadBuffer: packed quads are copied into the GUI's vertex builder whole.
+accessible field com/mojang/blaze3d/vertex/BufferBuilder buffer Lcom/mojang/blaze3d/vertex/ByteBufferBuilder;
+accessible field com/mojang/blaze3d/vertex/BufferBuilder vertices I

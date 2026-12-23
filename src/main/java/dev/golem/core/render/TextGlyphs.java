@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  */
 final class TextGlyphs {
 
-    /** Coordinates kept are whole 64ths below this size, so every sum of them is exact in a float. */
+    /** Coordinates and advances are whole 64ths below this size, so every sum of them is exact. */
     private static final float EXACT = 64F, LIMIT = 65536F;
     /** How often a vanilla glyph is laid out to notice a font reload that has made no glyph since. */
     private static final long TOUCH_NANOS = 10_000_000L;
@@ -55,7 +55,7 @@ final class TextGlyphs {
     /** Vanilla made a glyph sheet: a font loaded or grew a page, so glyphs may sit elsewhere now. */
     static void forget() {
         TABLES.clear();
-        LAYOUT.style = null;
+        LAYOUT.style = LAYOUT.tableStyle = null;
         checked = false;
     }
 
@@ -63,13 +63,14 @@ final class TextGlyphs {
 
     @FunctionalInterface
     interface QuadSink {
-        void quad(String texture, boolean intensity, float[] vertices, float x, float y, int argb);
+        void quads(Glyph glyph, float[] corners, float x, float y, int argb);
     }
 
     /** Hands {@code text}'s vertices to {@code sink} as vanilla's GUI layout would, or returns false untouched. */
     static boolean replay(Font font, FormattedCharSequence text, float x, float y, int argb, boolean shadow,
                           TextQuads.Sink sink) {
         if (disabled || !exact(x) || !exact(y)) return false;
+        touch(font);
         prepare(font);
         if (!checked && !check(font)) return false;
         int count = layout(font, text, x, argb, shadow);
@@ -79,6 +80,7 @@ final class TextGlyphs {
         return true;
     }
 
+    /** {@link #replay} glyph by glyph, for a caller that calls {@link #touch} itself. */
     static boolean replayQuads(Font font, FormattedCharSequence text, float x, float y, int argb, boolean shadow,
                                QuadSink sink) {
         if (disabled || !exact(x) || !exact(y)) return false;
@@ -108,6 +110,10 @@ final class TextGlyphs {
             forget();
             TextGlyphs.font = font;
         }
+    }
+
+    /** Makes vanilla lay a glyph out now and then, which a font reload answers with {@link #forget}. */
+    static void touch(Font font) {
         long now = System.nanoTime();
         if (now - touched > TOUCH_NANOS) {
             touched = now;
@@ -150,7 +156,7 @@ final class TextGlyphs {
             runMain[i] = main;
             runShadow[i] = shade;
             pen += glyph.advance;
-            if (!exact(pen)) return -1;
+            if (Math.abs(pen) >= LIMIT) return -1;
         }
         return count;
     }
@@ -162,6 +168,8 @@ final class TextGlyphs {
         private boolean shadow;
         private float pen;
         private @Nullable Style style;
+        private @Nullable Style tableStyle;
+        private boolean tableShadow;
         private Table table;
 
         Layout start(Font font, float x, int argb, boolean shadow) {
@@ -176,10 +184,16 @@ final class TextGlyphs {
 
         boolean prepareStyle(Style style) {
             if (style == this.style) return true;
-            if (style.isObfuscated() || style.isUnderlined() || style.isStrikethrough()) return refuse("an effect");
-            //? if >=1.21.11 {
-            if (style.getShadowColor() != null) return refuse("a shadow colour");
-            //?}
+            if (style != tableStyle || shadow != tableShadow) {
+                if (style.isObfuscated() || style.isUnderlined() || style.isStrikethrough()) return refuse("an effect");
+                //? if >=1.21.11 {
+                if (style.getShadowColor() != null) return refuse("a shadow colour");
+                //?}
+                table = TABLES.computeIfAbsent(new Table.Key(style.getFont(), style.isBold(), style.isItalic(), shadow),
+                        key -> new Table());
+                tableStyle = style;
+                tableShadow = shadow;
+            }
             TextColor color = style.getColor();
             int requested = argb & 0xFF000000 | (color != null ? color.getValue() : argb) & 0xFFFFFF;
             if (!tinted(requested, 0) || shadow && !tinted(requested, 1)) {
@@ -187,8 +201,6 @@ final class TextGlyphs {
             }
             main = tint(requested, 0);
             shade = shadow ? tint(requested, 1) : 0;
-            table = TABLES.computeIfAbsent(new Table.Key(style.getFont(), style.isBold(), style.isItalic(), shadow),
-                    key -> new Table());
             this.style = style;
             return true;
         }
@@ -214,7 +226,7 @@ final class TextGlyphs {
             runMain[i] = main;
             runShadow[i] = shade;
             pen += glyph.advance;
-            return exact(pen) || refuse("pen at " + pen);
+            return Math.abs(pen) < LIMIT || refuse("pen at " + pen);
         }
     }
 
@@ -237,20 +249,19 @@ final class TextGlyphs {
         //? if >=1.21.11 {
         for (int i = 0; i < count; i++) {
             Glyph g = run[i];
-            if (g.sheet == null) continue;
-            if (shadow && g.shadow.length > 0) sink.quad(g.sheet, g.intensity, g.shadow, runX[i], y, runShadow[i]);
-            if (g.main.length > 0) sink.quad(g.sheet, g.intensity, g.main, runX[i], y, runMain[i]);
+            if (shadow && g.shadow.length > 0) sink.quads(g, g.shadow, runX[i], y, runShadow[i]);
+            if (g.main.length > 0) sink.quads(g, g.main, runX[i], y, runMain[i]);
         }
         //?} else {
         /*if (shadow) {
             for (int i = 0; i < count; i++) {
                 Glyph g = run[i];
-                if (g.sheet != null && g.shadow.length > 0) sink.quad(g.sheet, g.intensity, g.shadow, runX[i], y, runShadow[i]);
+                if (g.shadow.length > 0) sink.quads(g, g.shadow, runX[i], y, runShadow[i]);
             }
         }
         for (int i = 0; i < count; i++) {
             Glyph g = run[i];
-            if (g.sheet != null && g.main.length > 0) sink.quad(g.sheet, g.intensity, g.main, runX[i], y, runMain[i]);
+            if (g.main.length > 0) sink.quads(g, g.main, runX[i], y, runMain[i]);
         }
         *///?}
     }
@@ -351,7 +362,7 @@ final class TextGlyphs {
      * A glyph's quads at the origin, shadow quads apart from the text's. Per vertex: x and y exact in 64ths, z, u, v,
      * and the bold thickness vanilla takes off x and y last (from 1.21.11), or 0.
      */
-    private static final class Glyph {
+    static final class Glyph {
         static final Glyph NONE = new Glyph();
         static final int STRIDE = 7;
         /** Vanilla's extra bold thickness, which leaves a bold glyph's corners off the 64ths grid. */
@@ -361,6 +372,9 @@ final class TextGlyphs {
         float advance;
         @Nullable String sheet;
         boolean intensity;
+        boolean thick;
+        /** Whether every quad is an upright rectangle, given by its first and third corner. */
+        boolean upright = true;
         float[] shadow = new float[0], main = new float[0];
 
         /** Vanilla lays the codepoint out alone; NONE when it cannot be replayed exactly. */
@@ -379,13 +393,16 @@ final class TextGlyphs {
                     if (Float.isNaN(thickness)) return none("corner at " + probe.at(i, 0) + "," + probe.at(i, 1));
                     values[i * STRIDE + k] = thickness == 0F ? at : at - thickness;
                     values[i * STRIDE + 5 + k] = thickness;
+                    glyph.thick |= thickness != 0F;
                 }
                 for (int k = 2; k < 5; k++) values[i * STRIDE + k] = probe.at(i, k);
                 if (!Objects.equals(probe.sheets.get(i), probe.sheets.get(0))) return none("two sheets");
             }
+            for (int i = 0; i < probe.vertices; i += 4) glyph.upright &= probe.upright(i);
             if (probe.vertices > 0) {
                 if (probe.sheets.get(0) == null) return none("an unknown sheet");
-                glyph.sheet = probe.sheets.get(0);
+                // Interned, so sheets compare by identity.
+                glyph.sheet = probe.sheets.get(0).intern();
                 glyph.intensity = probe.intensity[0];
             }
             int split = shadow ? probe.vertices / 2 : 0;
@@ -470,6 +487,16 @@ final class TextGlyphs {
 
         float at(int vertex, int value) {
             return values[vertex * 5 + value];
+        }
+
+        /** Whether the quad from {@code first} runs top-left, bottom-left, bottom-right, top-right with one z. */
+        boolean upright(int first) {
+            for (int k = 0; k < 5; k++) {
+                boolean vertical = k == 1 || k == 4;
+                if (at(first + 1, k) != at(vertical ? first + 2 : first, k)) return false;
+                if (at(first + 3, k) != at(vertical ? first : first + 2, k)) return false;
+            }
+            return at(first, 2) == at(first + 2, 2);
         }
 
         /** The first vertex that differs from {@code other}'s, or null when every one matches exactly. */

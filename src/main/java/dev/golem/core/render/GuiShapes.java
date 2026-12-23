@@ -3,14 +3,10 @@ package dev.golem.core.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.golem.core.Ids;
-import dev.golem.core.client.FrameStart;
 import dev.golem.core.gui.GuiDraw;
 import dev.golem.core.gui.GuiPipelines;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.client.gui.Font;
@@ -39,12 +35,9 @@ import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2f;
 //?} else {
-/*import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
+/*import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
-//? if >=1.21 {
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-//?}
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
@@ -52,6 +45,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
+import org.joml.Matrix4f;
+import org.lwjgl.opengl.GL13C;
 *///?}
 
 /**
@@ -70,19 +65,22 @@ public final class GuiShapes {
     private static final int ROUND = 0xFFFFFFFF;
     /** Normal.z per kind. The normal is stored as a byte, so the shader reads them with thresholds between. */
     private static final float BOX = 0F, ARC = 0.5F, WHOLE = 1F, SPRITE = -0.25F, PLAIN = -0.5F, GLYPH = -1F;
+    /** Those kinds, and Normal.y at 1, in a packed normal. */
+    private static final int BOX_BITS = kind(BOX), ARC_BITS = kind(ARC), WHOLE_BITS = kind(WHOLE),
+            SPRITE_BITS = kind(SPRITE), PLAIN_BITS = kind(PLAIN), GLYPH_BITS = kind(GLYPH),
+            Y_BITS = QuadBuffer.normalByte(1F) << 8;
     //? if >=1.21.11 {
     /** Textures a batch samples: Sampler0 and Sampler1 (Sampler2 holds the lightmap before 26.2). */
     private static final int SLOTS = 2;
     private static final Map<String, Identifier> IDS = new HashMap<>();
-    private static final int ARENA_CHUNK_INTS = 16384 * Batch.STRIDE;
-    private static final List<int[]> ARENA = new ArrayList<>();
-    private static int arenaChunk, arenaOffset;
-    private static boolean arenaInstalled;
     //?} else {
     /*/^* Sampler units a batch binds its textures to: 0, 1 and 3 to 7, as 2 is the lightmap. ^/
     private static final int[] UNITS = {0, 1, 3, 4, 5, 6, 7};
     private static final int SLOTS = UNITS.length;
     private static final Map<String, ResourceLocation> IDS = new HashMap<>();
+    /^* The kinds as {@link QuadInstances} numbers them, in the low byte before slot, red and stroke width. ^/
+    private static final int BOX_KIND = 0, ARC_KIND = 1, WHOLE_KIND = 2, PLAIN_KIND = 3, GLYPH_KIND = 4,
+            SPRITE_KIND = 5;
     *///?}
     private static final AtomicLong DRAWS = new AtomicLong(), BATCHES = new AtomicLong();
 
@@ -150,25 +148,6 @@ public final class GuiShapes {
                 RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
         //?}
     }
-
-    private static int[] arenaAlloc(int ints) {
-        if (!arenaInstalled) {
-            arenaInstalled = true;
-            FrameStart.onFrameStart(() -> {
-                arenaChunk = 0;
-                arenaOffset = 0;
-            });
-        }
-        while (arenaChunk < ARENA.size()) {
-            int[] chunk = ARENA.get(arenaChunk);
-            if (chunk.length - arenaOffset >= ints) return chunk;
-            arenaChunk++;
-            arenaOffset = 0;
-        }
-        int[] chunk = new int[Math.max(ARENA_CHUNK_INTS, ints)];
-        ARENA.add(chunk);
-        return chunk;
-    }
     //?}
 
     /** Records shapes for {@code graphics} to draw together; see {@link Batch}. */
@@ -200,20 +179,6 @@ public final class GuiShapes {
      */
     public static final class Batch {
 
-        /** Per vertex: x, y, z, u, v and the normal as float bits, then colour, overlay and light. */
-        private static final int STRIDE = 11;
-        private static final int[] NONE = new int[0];
-        /** Vertex arrays of ended batches, grown to what earlier frames needed, so recording allocates nothing. */
-        private static final ArrayDeque<int[]> SPARE = new ArrayDeque<>();
-        private static final int SPARES = 4;
-        //? if <1.21.11 {
-        /*/^* Vertex buffers of ended batches; a batch writes its own, so it never waits on the shared tesselator. ^/
-        //? if >=1.21 {
-        private static final ArrayDeque<ByteBufferBuilder> SPARE_BUFFERS = new ArrayDeque<>();
-        //?} else {
-        /^private static final ArrayDeque<BufferBuilder> SPARE_BUFFERS = new ArrayDeque<>();
-        ^///?}
-        *///?}
         /** One text's vertices (x, y, z, u, v), colours and per-quad sheets, held until every sheet is known. */
         private static float[] glyphs = new float[5 * 256];
         private static int[] glyphColors = new int[256];
@@ -221,17 +186,22 @@ public final class GuiShapes {
         private static boolean[] glyphReds = new boolean[64];
 
         private final GuiGraphicsExtractor graphics;
-        private int[] data = NONE;
-        private int vertices;
-        //? if <1.21.11 {
-        /*private @Nullable BufferBuilder builder;
-        //? if >=1.21 {
-        private @Nullable ByteBufferBuilder memory;
-        //?}
-        *///?}
+        private @Nullable QuadBuffer quads;
+        private int drawn;
+        private boolean shifted;
+        private float shiftX, shiftY;
+        //? if >=1.21.11 {
+        private Matrix3x2f pose;
         private float minX, minY, maxX, maxY;
-        private float cx, cy, cos, sin, normal, shape;
-        private int overlay, light;
+        //?} else {
+        /*private Matrix4f pose;
+        private float shiftZ;
+        /^* What the pose keeps: rectangles upright, or shapes' proportions (a turn and one scale). ^/
+        private boolean upright, similar;
+        private @Nullable QuadInstances instances;
+        *///?}
+        private float cx, cy, cos, sin;
+        private int overlay, light, normal;
         /** The textures this batch samples, by slot; which of them are glyph sheets. */
         private final String[] slots = new String[SLOTS];
         private final boolean[] sheets = new boolean[SLOTS];
@@ -242,9 +212,10 @@ public final class GuiShapes {
         private boolean unknownSheet;
         private final TextQuads.Sink glyphSink = this::glyph;
         private final TextGlyphs.QuadSink quadSink = this::replayedQuad;
-        /** The sheet replayed text last used and its slot code, until the batch ends. */
+        /** The sheet replayed text last used and its slot, until the batch ends. */
         private @Nullable String replaySheet;
-        private float replaySlot;
+        private int replaySlot;
+        private boolean touched;
 
         private Batch(GuiGraphicsExtractor graphics) {
             this.graphics = graphics;
@@ -260,16 +231,22 @@ public final class GuiShapes {
             if (x1 <= x0 || y1 <= y0) return this;
             boolean fill = (top >>> 24) != 0 || (bottom >>> 24) != 0;
             if (!fill && ((strokeColor >>> 24) == 0 || strokeWidth <= 0F)) return this;
-            shape((x0 + x1) / 2F, (y0 + y1) / 2F, 1F, 0F, packRadii(radii), strokeColor, strokeNormal(strokeWidth),
-                    BOX);
+            shape((x0 + x1) / 2F, (y0 + y1) / 2F, 1F, 0F, packRadii(radii), strokeColor,
+                    (strokeWidth > 0F ? QuadBuffer.normalByte(strokeNormal(strokeWidth)) : 0) | BOX_BITS);
             float hw = (x1 - x0) / 2F + MARGIN, hh = (y1 - y0) / 2F, outer = hh + MARGIN;
+            //? if <1.21.11 {
+            /*if (instanced(similar)) {
+                whole((x1 - x0) / 2F, hh, top, bottom, BOX_KIND | normal << 24);
+                return this;
+            }
+            *///?}
             if (top == bottom) {
-                quad(hw, -outer, 1F, top, outer, 1F, top);
+                quad(hw, -outer, Y_BITS, top, outer, Y_BITS, top);
             } else {
                 // The gradient runs exactly from y0 to y1, with a strip of each end colour over the margin.
-                quad(hw, -outer, 1F, top, -hh, 0F, top);
-                quad(hw, -hh, 0F, top, hh, 0F, bottom);
-                quad(hw, hh, 0F, bottom, outer, 1F, bottom);
+                quad(hw, -outer, Y_BITS, top, -hh, 0, top);
+                quad(hw, -hh, 0, top, hh, 0, bottom);
+                quad(hw, hh, 0, bottom, outer, Y_BITS, bottom);
             }
             return this;
         }
@@ -278,9 +255,15 @@ public final class GuiShapes {
         public Batch line(float x0, float y0, float x1, float y1, float width, boolean round, int argb) {
             Line line = Line.of(x0, y0, x1, y1, width, round);
             if (line == null || (argb >>> 24) == 0) return this;
-            shape(line.cx(), line.cy(), line.cos(), line.sin(), round ? ROUND : 0, 0, 0F, BOX);
+            shape(line.cx(), line.cy(), line.cos(), line.sin(), round ? ROUND : 0, 0, BOX_BITS);
+            //? if <1.21.11 {
+            /*if (instanced(similar)) {
+                whole(line.along(), line.across(), argb, argb, BOX_KIND);
+                return this;
+            }
+            *///?}
             float across = line.across() + MARGIN;
-            quad(line.along() + MARGIN, -across, 1F, argb, across, 1F, argb);
+            quad(line.along() + MARGIN, -across, Y_BITS, argb, across, Y_BITS, argb);
             return this;
         }
 
@@ -290,9 +273,16 @@ public final class GuiShapes {
          */
         public Batch arc(float cx, float cy, float outer, float inner, float start, float sweep, int argb) {
             if ((argb >>> 24) == 0 || !(outer > 0F) || inner >= outer || sweep == 0F) return this;
-            shape(cx, cy, 1F, 0F, ring(outer, inner), angles(start, sweep), 0F, arcShape(sweep));
+            shape(cx, cy, 1F, 0F, ring(outer, inner), angles(start, sweep),
+                    arcShape(sweep) == WHOLE ? WHOLE_BITS : ARC_BITS);
+            //? if <1.21.11 {
+            /*if (instanced(similar)) {
+                whole(outer, outer, argb, argb, normal == WHOLE_BITS ? WHOLE_KIND : ARC_KIND);
+                return this;
+            }
+            *///?}
             float extent = outer + MARGIN;
-            quad(extent, -extent, 1F, argb, extent, 1F, argb);
+            quad(extent, -extent, Y_BITS, argb, extent, Y_BITS, argb);
             return this;
         }
 
@@ -316,8 +306,10 @@ public final class GuiShapes {
          */
         public Batch text(Font font, FormattedCharSequence text, int x, int y, int argb, boolean shadow) {
             int color = GuiDraw.textColor(argb);
+            pose();
+            touch(font);
             if (TextGlyphs.replayQuads(font, text, x, y, color, shadow, quadSink)) {
-                DRAWS.incrementAndGet();
+                drawn++;
                 return this;
             }
             glyphVertices = 0;
@@ -328,12 +320,16 @@ public final class GuiShapes {
                 GuiDraw.text(graphics, font, text, x, y, argb, shadow);
                 return this;
             }
-            if (glyphVertices > 0) DRAWS.incrementAndGet();
+            if (glyphVertices > 0) drawn++;
+            //? if <1.21.11 {
+            /*if (glyphVertices > 0) instanced(false);
+            *///?}
             for (int quad = 0; quad < glyphVertices / 4; quad++) {
-                float slot = slotCode(slot(glyphSheets[quad], true));
-                for (int i = quad * 4; i < quad * 4 + 4; i++) {
-                    put(glyphs[i * 5], glyphs[i * 5 + 1], glyphs[i * 5 + 2], glyphs[i * 5 + 3], glyphs[i * 5 + 4],
-                            glyphColors[i], 0, PanelQuads.FULL_BRIGHT, slot, glyphReds[quad] ? 1F : 0F, GLYPH);
+                int normal = slotBits(slot(glyphSheets[quad], true)) | (glyphReds[quad] ? Y_BITS : 0) | GLYPH_BITS;
+                long at = next();
+                for (int i = quad * 4; i < quad * 4 + 4; i++, at += QuadBuffer.VERTEX) {
+                    put(at, glyphs[i * 5], glyphs[i * 5 + 1], glyphs[i * 5 + 2], glyphs[i * 5 + 3], glyphs[i * 5 + 4],
+                            QuadBuffer.abgr(glyphColors[i]), 0, PanelQuads.FULL_BRIGHT, normal);
                 }
             }
             return this;
@@ -344,12 +340,21 @@ public final class GuiShapes {
                           boolean shadow) {
             if (start >= end) return this;
             int color = GuiDraw.textColor(argb);
+            pose();
+            touch(font);
             if (TextGlyphs.replayQuads(font, text, start, end, style, x, y, color, shadow, quadSink)) {
-                DRAWS.incrementAndGet();
+                drawn++;
                 return this;
             }
             return text(font, FormattedCharSequence.forward(text.subSequence(start, end).toString(), style), x, y,
                     argb, shadow);
+        }
+
+        /** Looks for a font reload at a batch's first text: none can happen before the batch ends. */
+        private void touch(Font font) {
+            if (touched) return;
+            touched = true;
+            TextGlyphs.touch(font);
         }
 
         /** {@link GuiDraw#blitUv} batched in the shape pass as vanilla's blit draws it. */
@@ -363,12 +368,22 @@ public final class GuiShapes {
             float maxU = (uOffset + (float) sourceWidth) / (float) textureWidth;
             float minV = (vOffset + 0.0F) / (float) textureHeight;
             float maxV = (vOffset + (float) sourceHeight) / (float) textureHeight;
-            float slot = slotCode(slot(texture, false));
-            DRAWS.incrementAndGet();
-            put(x, y, 0F, minU, minV, color, 0, 0, slot, 0F, SPRITE);
-            put(x, y + height, 0F, minU, maxV, color, 0, 0, slot, 0F, SPRITE);
-            put(x + width, y + height, 0F, maxU, maxV, color, 0, 0, slot, 0F, SPRITE);
-            put(x + width, y, 0F, maxU, minV, color, 0, 0, slot, 0F, SPRITE);
+            int abgr = QuadBuffer.abgr(color);
+            drawn++;
+            pose();
+            //? if <1.21.11 {
+            /*if (instanced(upright)) {
+                int slot = slot(texture, false);
+                rect(x, y, x + width, y + height, 0F, minU, minV, maxU, maxV, abgr, abgr, SPRITE_KIND | slot << 8);
+                return this;
+            }
+            *///?}
+            int normal = slotBits(slot(texture, false)) | SPRITE_BITS;
+            long at = next();
+            put(at, x, y, 0F, minU, minV, abgr, 0, 0, normal);
+            put(at + QuadBuffer.VERTEX, x, y + height, 0F, minU, maxV, abgr, 0, 0, normal);
+            put(at + 2 * QuadBuffer.VERTEX, x + width, y + height, 0F, maxU, maxV, abgr, 0, 0, normal);
+            put(at + 3 * QuadBuffer.VERTEX, x + width, y, 0F, maxU, minV, abgr, 0, 0, normal);
             return this;
         }
 
@@ -383,18 +398,39 @@ public final class GuiShapes {
             return slotCount++;
         }
 
-        private void replayedQuad(String texture, boolean intensity, float[] quads, float x, float y, int argb) {
-            if (!texture.equals(replaySheet)) {
-                replaySlot = slotCode(slot(texture, true));
-                replaySheet = texture;
+        private void replayed(String sheet) {
+            replaySlot = slot(sheet, true);
+            replaySheet = sheet;
+        }
+
+        private void replayedQuad(TextGlyphs.Glyph glyph, float[] corners, float x, float y, int argb) {
+            int abgr = QuadBuffer.abgr(argb);
+            //? if <1.21.11 {
+            /*if (instanced(upright && glyph.upright)) {
+                if (glyph.sheet != replaySheet) replayed(glyph.sheet);
+                int kind = GLYPH_KIND | replaySlot << 8 | (glyph.intensity ? 1 << 16 : 0);
+                int across = 2 * TextGlyphs.QUAD_STRIDE;
+                for (int i = 0; i < corners.length; i += 2 * across) {
+                    int j = i + across;
+                    rect(x + corners[i], y + corners[i + 1], x + corners[j], y + corners[j + 1], corners[i + 2],
+                            corners[i + 3], corners[i + 4], corners[j + 3], corners[j + 4], abgr, abgr, kind);
+                }
+                return;
             }
-            float red = intensity ? 1F : 0F;
-            for (int i = 0; i < quads.length; i += TextGlyphs.QUAD_STRIDE) {
-                float px = x + quads[i], py = y + quads[i + 1];
-                if (quads[i + 5] != 0F) px += quads[i + 5];
-                if (quads[i + 6] != 0F) py += quads[i + 6];
-                put(px, py, quads[i + 2], quads[i + 3], quads[i + 4], argb, 0, PanelQuads.FULL_BRIGHT, replaySlot, red,
-                        GLYPH);
+            *///?}
+            if (glyph.sheet != replaySheet) replayed(glyph.sheet);
+            int normal = slotBits(replaySlot) | (glyph.intensity ? Y_BITS : 0) | GLYPH_BITS;
+            for (int i = 0; i < corners.length; ) {
+                long at = next();
+                for (int corner = 0; corner < 4; corner++, i += TextGlyphs.QUAD_STRIDE, at += QuadBuffer.VERTEX) {
+                    float px = x + corners[i], py = y + corners[i + 1];
+                    if (glyph.thick) {
+                        if (corners[i + 5] != 0F) px += corners[i + 5];
+                        if (corners[i + 6] != 0F) py += corners[i + 6];
+                    }
+                    put(at, px, py, corners[i + 2], corners[i + 3], corners[i + 4], abgr, 0,
+                            PanelQuads.FULL_BRIGHT, normal);
+                }
             }
         }
 
@@ -423,11 +459,14 @@ public final class GuiShapes {
 
         /** Draws what was recorded, in order, and empties the batch. */
         public void end() {
-            if (vertices == 0) {
-                release();
-                return;
-            }
+            //? if >=1.21.11 {
+            if (quads == null) return;
+            //?} else {
+            /*if (quads == null && instances == null) return;
+            *///?}
             BATCHES.incrementAndGet();
+            DRAWS.addAndGet(drawn);
+            drawn = 0;
             //? if >=1.21.11 {
             //? if neoforge {
             ScreenRectangle scissor = graphics.peekScissorStack();
@@ -437,13 +476,8 @@ public final class GuiShapes {
             int left = (int) Math.floor(minX), top = (int) Math.floor(minY);
             ScreenRectangle area = new ScreenRectangle(left, top, (int) Math.ceil(maxX) - left + 1,
                     (int) Math.ceil(maxY) - top + 1);
-            int ints = vertices * STRIDE;
-            int[] chunk = arenaAlloc(ints);
-            int offset = arenaOffset;
-            arenaOffset += ints;
-            System.arraycopy(data, 0, chunk, offset, ints);
             RenderPipeline pipeline = slotCount == 0 ? PIPELINE : (slotCount == 1 ? GLYPH_PIPELINE : TWO_SLOT_PIPELINE);
-            State state = new State(chunk, offset, vertices, pipeline, textureSetup(slots, sheets, slotCount), scissor,
+            State state = new State(quads.end(), pipeline, textureSetup(slots, sheets, slotCount), scissor,
                     scissor != null ? scissor.intersection(area) : area);
             //? if neoforge {
             graphics.submitGuiElementRenderState(state);
@@ -456,8 +490,9 @@ public final class GuiShapes {
             *///?}
             //?} else {
             /*graphics.flush();
-            ShaderInstance shader = legacyShader();
-            RenderSystem.setShader(() -> shader);
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.enableDepthTest();
             boolean glyphs = false;
             for (int i = 0; i < slotCount; i++) {
                 ResourceLocation id = IDS.computeIfAbsent(slots[i], Ids::parse);
@@ -469,38 +504,41 @@ public final class GuiShapes {
                 glyphs |= sheets[i];
             }
             if (glyphs) Minecraft.getInstance().gameRenderer.lightTexture().turnOnLightLayer();
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.enableDepthTest();
-            //? if >=1.21 {
-            BufferUploader.drawWithShader(builder.buildOrThrow());
-            if (SPARE_BUFFERS.size() < SPARES) SPARE_BUFFERS.push(memory);
-            else memory.close();
-            memory = null;
-            //?} else {
-            /^BufferUploader.drawWithShader(builder.end());
-            if (SPARE_BUFFERS.size() < SPARES) SPARE_BUFFERS.push(builder);
-            ^///?}
-            builder = null;
+            if (instances != null) {
+                // Last, as a filter change and the light layer above bind to whichever unit is active.
+                QuadInstances.begin();
+                int active = GlStateManager._getActiveTexture();
+                for (int i = 0; i < slotCount; i++) bind(UNITS[i]);
+                if (glyphs) bind(2);
+                GlStateManager._activeTexture(active);
+                instances.draw();
+                instances = null;
+            } else {
+                ShaderInstance shader = legacyShader();
+                RenderSystem.setShader(() -> shader);
+                BufferUploader.drawWithShader(quads.end());
+                quads.release();
+            }
             RenderSystem.disableBlend();
             if (glyphs) Minecraft.getInstance().gameRenderer.lightTexture().turnOffLightLayer();
             *///?}
-            vertices = 0;
+            quads = null;
             slotCount = 0;
             replaySheet = null;
-            release();
+            touched = false;
         }
 
-        /** Hands the vertex array back for the next batch; nothing reads it once the batch has ended. */
-        private void release() {
-            if (data != NONE && SPARE.size() < SPARES) SPARE.push(data);
-            data = NONE;
+        //? if <1.21.11 {
+        /*private static void bind(int unit) {
+            RenderSystem.activeTexture(GL13C.GL_TEXTURE0 + unit);
+            RenderSystem.bindTexture(RenderSystem.getShaderTexture(unit));
         }
+        *///?}
 
         /** Starts a shape around {@code (cx, cy)}, turned by the angle with this cosine and sine. */
-        private void shape(float cx, float cy, float cos, float sin, int overlay, int light, float normal,
-                           float shape) {
-            DRAWS.incrementAndGet();
+        private void shape(float cx, float cy, float cos, float sin, int overlay, int light, int normal) {
+            drawn++;
+            pose();
             this.cx = cx;
             this.cy = cy;
             this.cos = cos;
@@ -508,114 +546,150 @@ public final class GuiShapes {
             this.overlay = overlay;
             this.light = light;
             this.normal = normal;
-            this.shape = shape;
         }
 
-        private void quad(float hw, float ya, float ma, int ca, float yb, float mb, int cb) {
-            corner(-hw, ya, ca, ma);
-            corner(-hw, yb, cb, mb);
-            corner(hw, yb, cb, mb);
-            corner(hw, ya, ca, ma);
+        /** Normal.y ({@code ma}, {@code mb}) is 1 on the AA margin, which gives the shader a box's half size. */
+        private void quad(float hw, float ya, int ma, int ca, float yb, int mb, int cb) {
+            long at = next();
+            int a = QuadBuffer.abgr(ca), b = QuadBuffer.abgr(cb);
+            corner(at, -hw, ya, a, ma);
+            corner(at + QuadBuffer.VERTEX, -hw, yb, b, mb);
+            corner(at + 2 * QuadBuffer.VERTEX, hw, yb, b, mb);
+            corner(at + 3 * QuadBuffer.VERTEX, hw, ya, a, ma);
+        }
+
+        private void corner(long at, float dx, float dy, int abgr, int margin) {
+            put(at, cx + dx * cos - dy * sin, cy + dx * sin + dy * cos, 0F, dx, dy, abgr, overlay, light,
+                    normal | margin);
         }
 
         private void plain(float xa, float ya, float xb, float yb, int ca, int cb) {
-            DRAWS.incrementAndGet();
-            put(xa, ya, 0F, 0F, 0F, ca, 0, 0, 0F, 0F, PLAIN);
-            put(xa, yb, 0F, 0F, 0F, cb, 0, 0, 0F, 0F, PLAIN);
-            put(xb, yb, 0F, 0F, 0F, cb, 0, 0, 0F, 0F, PLAIN);
-            put(xb, ya, 0F, 0F, 0F, ca, 0, 0, 0F, 0F, PLAIN);
+            drawn++;
+            pose();
+            int a = QuadBuffer.abgr(ca), b = QuadBuffer.abgr(cb);
+            //? if <1.21.11 {
+            /*if (instanced(upright)) {
+                rect(xa, ya, xb, yb, 0F, 0F, 0F, 0F, 0F, a, b, PLAIN_KIND);
+                return;
+            }
+            *///?}
+            long at = next();
+            put(at, xa, ya, 0F, 0F, 0F, a, 0, 0, PLAIN_BITS);
+            put(at + QuadBuffer.VERTEX, xa, yb, 0F, 0F, 0F, b, 0, 0, PLAIN_BITS);
+            put(at + 2 * QuadBuffer.VERTEX, xb, yb, 0F, 0F, 0F, b, 0, 0, PLAIN_BITS);
+            put(at + 3 * QuadBuffer.VERTEX, xb, ya, 0F, 0F, 0F, a, 0, 0, PLAIN_BITS);
         }
 
-        /** Normal.y is 1 on the AA margin, which lets the shader recover a box's half size from any vertex. */
-        private void corner(float dx, float dy, int color, float margin) {
-            put(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos, 0F, dx, dy, color, overlay, light, normal, margin,
-                    shape);
+        /** Room for one quad; {@link #slot} first, as it may end the batch. */
+        private long next() {
+            if (quads == null) {
+                quads = QuadBuffer.take();
+                //? if >=1.21.11 {
+                minX = minY = Float.POSITIVE_INFINITY;
+                maxX = maxY = Float.NEGATIVE_INFINITY;
+                //?}
+            }
+            return quads.quad();
         }
 
-        /** One vertex in GUI space, through the pose with JOML as vanilla's own vertices go, so they round alike. */
-        private void put(float x, float y, float z, float u, float v, int color, int overlay, int light, float nx,
-                         float ny, float nz) {
+        //? if <1.21.11 {
+        /*/^* Whether the next quad is an instance: a first that does not fit makes the rest of the batch plain quads. ^/
+        private boolean instanced(boolean fits) {
+            if (quads != null || !QuadInstances.supported()) return false;
+            if (!fits && instances != null) end();
+            return fits;
+        }
+
+        private QuadInstances instances() {
+            if (instances == null) instances = QuadInstances.take();
+            return instances;
+        }
+
+        /^* An upright quad between two opposite corners, posed as {@link #put} poses its vertices. ^/
+        private void rect(float x0, float y0, float x1, float y1, float z, float u0, float v0, float u1, float v1,
+                          int top, int bottom, int kind) {
+            if (shifted) {
+                instances().rect(x0 + shiftX, y0 + shiftY, x1 + shiftX, y1 + shiftY, z + shiftZ, u0, v0, u1, v1, top,
+                        bottom, kind);
+                return;
+            }
+            pose.transformPosition(x0, y0, z, spatial);
+            float ax = spatial.x, ay = spatial.y;
+            pose.transformPosition(x1, y1, z, spatial);
+            instances().rect(ax, ay, spatial.x, spatial.y, spatial.z, u0, v0, u1, v1, top, bottom, kind);
+        }
+
+        /^* The shape {@link #shape} started, whole: the shader adds the margin and runs the gradient. ^/
+        private void whole(float hw, float hh, int top, int bottom, int kind) {
+            float x = cx + shiftX, y = cy + shiftY, z = shiftZ, axisX = cos, axisY = sin;
+            if (!shifted) {
+                pose.transformPosition(cx, cy, 0F, spatial);
+                x = spatial.x;
+                y = spatial.y;
+                z = spatial.z;
+                axisX = pose.m00() * cos + pose.m10() * sin;
+                axisY = pose.m01() * cos + pose.m11() * sin;
+            }
+            instances().shape(x, y, z, hw, hh, axisX, axisY, overlay, light, QuadBuffer.abgr(top),
+                    QuadBuffer.abgr(bottom), kind);
+        }
+        *///?}
+
+        private void pose() {
             //? if >=1.21.11 {
             Matrix3x2f pose = graphics.pose();
-            float px, py;
-            if (pose.m00 == 1F && pose.m01 == 0F && pose.m10 == 0F && pose.m11 == 1F) {
-                px = x + pose.m20;
-                py = y + pose.m21;
-            } else {
+            shifted = pose.m00 == 1F && pose.m01 == 0F && pose.m10 == 0F && pose.m11 == 1F;
+            shiftX = pose.m20;
+            shiftY = pose.m21;
+            //?} else {
+            /*Matrix4f pose = graphics.pose().last().pose();
+            boolean flat = pose.m02() == 0F && pose.m12() == 0F && pose.m20() == 0F && pose.m21() == 0F;
+            upright = flat && pose.m01() == 0F && pose.m10() == 0F;
+            similar = flat && pose.m00() == pose.m11() && pose.m01() == -pose.m10();
+            shifted = upright && pose.m00() == 1F && pose.m11() == 1F && pose.m22() == 1F;
+            shiftX = pose.m30();
+            shiftY = pose.m31();
+            shiftZ = pose.m32();
+            *///?}
+            this.pose = pose;
+        }
+
+        /** One vertex in GUI space; a pose that does more than shift goes through JOML, to round as vanilla's do. */
+        private void put(long at, float x, float y, float z, float u, float v, int abgr, int overlay, int light,
+                         int normal) {
+            float px = x + shiftX, py = y + shiftY;
+            //? if >=1.21.11 {
+            if (!shifted) {
                 pose.transformPosition(x, y, planar);
                 px = planar.x;
                 py = planar.y;
             }
-            if (vertices == 0) {
-                minX = maxX = px;
-                minY = maxY = py;
-            } else {
-                minX = Math.min(minX, px);
-                minY = Math.min(minY, py);
-                maxX = Math.max(maxX, px);
-                maxY = Math.max(maxY, py);
-            }
-            if ((vertices + 1) * STRIDE > data.length) {
-                if (data == NONE && !SPARE.isEmpty()) data = SPARE.pop();
-                else data = Arrays.copyOf(data, Math.max(STRIDE * 64, data.length * 2));
-            }
-            int i = vertices++ * STRIDE;
-            data[i] = Float.floatToRawIntBits(px);
-            data[i + 1] = Float.floatToRawIntBits(py);
-            data[i + 2] = 0;
-            data[i + 3] = Float.floatToRawIntBits(u);
-            data[i + 4] = Float.floatToRawIntBits(v);
-            data[i + 5] = Float.floatToRawIntBits(nx);
-            data[i + 6] = Float.floatToRawIntBits(ny);
-            data[i + 7] = Float.floatToRawIntBits(nz);
-            data[i + 8] = color;
-            data[i + 9] = overlay;
-            data[i + 10] = light;
+            if (px < minX) minX = px;
+            if (px > maxX) maxX = px;
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+            QuadBuffer.vertex(at, px, py, 0F, abgr, u, v, overlay, light, normal);
             //?} else {
-            /*graphics.pose().last().pose().transformPosition(x, y, z, spatial);
-            if (builder == null) start();
-            vertices++;
-            //? if >=1.21 {
-            builder.addVertex(spatial.x, spatial.y, spatial.z, color, u, v, overlay, light, nx, ny, nz);
-            //?} else {
-            /^builder.vertex(spatial.x, spatial.y, spatial.z, (color >> 16 & 0xFF) / 255F, (color >> 8 & 0xFF) / 255F,
-                    (color & 0xFF) / 255F, (color >>> 24) / 255F, u, v, overlay, light, nx, ny, nz);
-            ^///?}
+            /*float pz = z + shiftZ;
+            if (!shifted) {
+                pose.transformPosition(x, y, z, spatial);
+                px = spatial.x;
+                py = spatial.y;
+                pz = spatial.z;
+            }
+            QuadBuffer.vertex(at, px, py, pz, abgr, u, v, overlay, light, normal);
             *///?}
         }
-
-        //? if <1.21.11 {
-        /*/^* Opens the batch's own vertex buffer, which keeps the memory earlier batches grew. ^/
-        private void start() {
-            //? if >=1.21 {
-            memory = SPARE_BUFFERS.isEmpty() ? new ByteBufferBuilder(256 * 36) : SPARE_BUFFERS.pop();
-            builder = new BufferBuilder(memory, VertexFormat.Mode.QUADS, DefaultVertexFormat.ENTITY);
-            //?} else {
-            /^builder = SPARE_BUFFERS.isEmpty() ? new BufferBuilder(256 * 36) : SPARE_BUFFERS.pop();
-            builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.ENTITY);
-            ^///?}
-        }
-        *///?}
     }
 
     /** A texture slot as Normal.x carries it: over 16, half a step up so the stored byte floors to the slot. */
-    private static float slotCode(int slot) {
-        return (slot + 0.5F) / 16F;
+    private static int slotBits(int slot) {
+        return QuadBuffer.normalByte((slot + 0.5F) / 16F);
     }
 
-    //? if >=1.21.11 {
-    /** Writes a batch's vertices, whose positions have been through the pose already. */
-    private static void emit(VertexConsumer consumer, int[] data, int offset, int vertices) {
-        for (int i = offset, end = offset + vertices * Batch.STRIDE; i < end; i += Batch.STRIDE) {
-            float x = Float.intBitsToFloat(data[i]), y = Float.intBitsToFloat(data[i + 1]);
-            float z = Float.intBitsToFloat(data[i + 2]);
-            float u = Float.intBitsToFloat(data[i + 3]), v = Float.intBitsToFloat(data[i + 4]);
-            float nx = Float.intBitsToFloat(data[i + 5]), ny = Float.intBitsToFloat(data[i + 6]);
-            float nz = Float.intBitsToFloat(data[i + 7]);
-            consumer.addVertex(x, y, z, data[i + 8], u, v, data[i + 9], data[i + 10], nx, ny, nz);
-        }
+    private static int kind(float normalZ) {
+        return QuadBuffer.normalByte(normalZ) << 16;
     }
-    //?}
 
     /**
      * Depth-tested, unculled, unsorted and not writing depth, so shapes and the layers over them keep the order they
@@ -776,7 +850,7 @@ public final class GuiShapes {
     }
 
     private static int radius(float value) {
-        return Math.max(0, Math.min(255, Math.round(value)));
+        return value >= 255F ? 255 : value > 0F ? (int) (value + 0.5F) : 0;
     }
 
     /** The stroke width over 16. The normal is a truncated byte, so half a step up makes that the nearest. */
@@ -819,7 +893,7 @@ public final class GuiShapes {
     }
 
     //? if >=1.21.11 {
-    private record State(int[] data, int offset, int vertices, RenderPipeline renderPipeline, TextureSetup textureSetup,
+    private record State(QuadBuffer.Slice quads, RenderPipeline renderPipeline, TextureSetup textureSetup,
                          ScreenRectangle scissorArea, ScreenRectangle bounds) implements GuiElementRenderState {
         //? if >=26.4 {
         /*@Override
@@ -835,7 +909,7 @@ public final class GuiShapes {
 
         @Override
         public void buildVertices(VertexConsumer consumer) {
-            emit(consumer, data, offset, vertices);
+            quads.write(consumer);
         }
     }
     //?} else {

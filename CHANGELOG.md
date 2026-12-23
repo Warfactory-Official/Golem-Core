@@ -3,6 +3,19 @@
 Each release has a `## <version>` section; the release workflow uploads only the section matching
 `mod.version` in gradle.properties.
 
+## 1.0.10
+
+### Changed
+- `GuiShapes.Batch` writes its quads packed, straight into vanilla's vertex memory, and copies them whole into the GUI's
+  mesh from 1.21.11. Before 1.21.11 a quad upright on screen and every shape is one 48-byte instance instead of four
+  36-byte vertices, streamed through one buffer (`gui_shapes_instanced_legacy`); slanted glyphs, turned rectangles and
+  drivers without instanced attributes keep the four vertices. The pixels are the same. 2,000 a frame against 1.0.9: on
+  1.21.1 shapes 0.16-0.20 ms to 0.08-0.10 ms, text 1.33 ms to 0.35 ms; recording on 26.1 falls by up to 37%.
+
+### Fixed
+- On 26.3 and newer, a `GuiShapes.Batch` with two textures drew the second as the first: their shader copy lacked the
+  second sampler.
+
 ## 1.0.9
 
 Use GemRender 0.2.1; older versions are refused. 0.2.0 can crash at startup on 1.20.1 Forge next to other mods that change
