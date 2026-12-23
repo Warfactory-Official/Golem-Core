@@ -79,6 +79,7 @@ entity rendering.
 - NeoForge 26.4 builds on 26.4.0.25-beta and requires it: HUD layers are its renamed `HudLayer` API, menus send
   extra open data through the provider, fire odds answer `getBurnOdds`/`getIgniteOdds`, and entity types track
   deltas through vanilla. NeoForge 26.3 builds on 26.3.0.119 and 26.1 on 26.1.2.130.
+- The 26.4 jars are also listed for Minecraft 26.4.1.
 
 ### Fixed
 - JEI on Fabric 1.21.11 and newer shows recipes with component ingredients; Fabric did not send them to clients.

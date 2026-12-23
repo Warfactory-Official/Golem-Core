@@ -6,6 +6,7 @@ target:
 
 | Minecraft | Loaders |
 |---|---|
+| 26.4, 26.4.1 | NeoForge, Fabric |
 | 26.3 | NeoForge, Fabric |
 | 26.2 | NeoForge, Fabric |
 | 26.1 | NeoForge, Fabric |
