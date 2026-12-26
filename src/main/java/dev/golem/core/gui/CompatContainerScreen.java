@@ -5,6 +5,7 @@ import dev.golem.core.viewer.ViewerScreen;
 import dev.golem.core.viewer.ViewerScreens;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.network.chat.Component;
@@ -560,14 +561,23 @@ public abstract class CompatContainerScreen<T extends AbstractContainerMenu> ext
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         MouseInput input = this.transformMouse(new MouseInput(mouseX, mouseY, button));
         if (CLICK_FILTERS.invoker().release(this, input)) return true;
-        return this.mouseReleased(input) || super.mouseReleased(input.x(), input.y(), button);
+        if (this.mouseReleased(input)) return true;
+        if (button == 0 && this.isDragging() && this.getFocused() instanceof AbstractSliderButton slider) {
+            this.setDragging(false);
+            return slider.mouseReleased(input.x(), input.y(), button);
+        }
+        return super.mouseReleased(input.x(), input.y(), button);
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
         MouseInput input = this.transformMouse(new MouseInput(mouseX, mouseY, button));
         double dx = this.transformMouseDelta(deltaX), dy = this.transformMouseDelta(deltaY);
-        return this.mouseDragged(input, dx, dy) || super.mouseDragged(input.x(), input.y(), button, dx, dy);
+        if (this.mouseDragged(input, dx, dy)) return true;
+        // Older AbstractContainerScreen consumes every drag, even when a slider owns the press.
+        if (button == 0 && this.isDragging() && this.getFocused() instanceof AbstractSliderButton slider)
+            return slider.mouseDragged(input.x(), input.y(), button, dx, dy);
+        return super.mouseDragged(input.x(), input.y(), button, dx, dy);
     }
 
     @Override
