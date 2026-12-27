@@ -31,6 +31,14 @@ public final class Weathers {
 
     private Weathers() {}
 
+    public static boolean advancing(ServerLevel level) {
+        //? if >=1.21.11 {
+        return level.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.ADVANCE_WEATHER);
+        //?} else {
+        /*return level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_WEATHER_CYCLE);
+        *///?}
+    }
+
     /** A level's weather this tick: rain strength and thunder strength (1.7 {@code rainingStrength} and
      *  {@code thunderingStrength}, before the thunder is weighted by the rain), both 0..1. */
     public record State(float rain, float thunder) {}
