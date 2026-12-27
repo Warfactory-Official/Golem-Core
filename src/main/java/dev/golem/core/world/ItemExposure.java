@@ -150,9 +150,18 @@ public final class ItemExposure {
 
     /**
      * Takes up to {@code max} items out through the item capability on {@code side}, as another mod's pipe would, and
-     * returns them. Null where nothing answers. For tests.
+     * returns them. Null where nothing answers.
      */
     public static @Nullable List<ItemStack> extract(Level level, BlockPos pos, Direction side, int max) {
+        return extract(level, pos, side, max, ItemStack.EMPTY, false);
+    }
+
+    private static boolean matches(ItemStack filter, ItemStack stack) {
+        return filter.isEmpty() || ItemStacks.sameItemAndData(filter, stack);
+    }
+
+    public static @Nullable List<ItemStack> extract(Level level, BlockPos pos, Direction side, int max,
+                                                    ItemStack filter, boolean simulate) {
         List<ItemStack> out = new ArrayList<>();
         //? if neoforge && >=1.21.11 {
         var handler = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK, pos, side);
@@ -161,19 +170,20 @@ public final class ItemExposure {
             int left = max;
             for (int i = 0; i < handler.size() && left > 0; i++) {
                 var resource = handler.getResource(i);
-                if (resource.isEmpty()) continue;
+                if (resource.isEmpty() || !matches(filter, resource.toStack(1))) continue;
                 int got = handler.extract(i, resource, left, tx);
                 if (got > 0) out.add(resource.toStack(got));
                 left -= got;
             }
-            tx.commit();
+            if (!simulate) tx.commit();
         }
         //?} elif neoforge {
         /*var handler = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, pos, side);
         if (handler == null) return null;
         int left = max;
         for (int i = 0; i < handler.getSlots() && left > 0; i++) {
-            ItemStack got = handler.extractItem(i, left, false);
+            if (!matches(filter, handler.getStackInSlot(i))) continue;
+            ItemStack got = handler.extractItem(i, left, simulate);
             if (!got.isEmpty()) out.add(got);
             left -= got.getCount();
         }
@@ -184,7 +194,8 @@ public final class ItemExposure {
         if (handler == null) return null;
         int left = max;
         for (int i = 0; i < handler.getSlots() && left > 0; i++) {
-            ItemStack got = handler.extractItem(i, left, false);
+            if (!matches(filter, handler.getStackInSlot(i))) continue;
+            ItemStack got = handler.extractItem(i, left, simulate);
             if (!got.isEmpty()) out.add(got);
             left -= got.getCount();
         }
@@ -195,20 +206,24 @@ public final class ItemExposure {
             long left = max;
             for (var view : storage) {
                 if (left <= 0) break;
-                if (view.isResourceBlank()) continue;
+                if (view.isResourceBlank() || !matches(filter, view.getResource().toStack(1))) continue;
                 var resource = view.getResource();
                 long got = view.extract(resource, left, tx);
                 if (got > 0) out.add(resource.toStack((int) got));
                 left -= got;
             }
-            tx.commit();
+            if (!simulate) tx.commit();
         }
         *///?}
         return out;
     }
 
-    /** Puts {@code stack} in through the item capability on {@code side}; how many went in, -1 where nothing answers. For tests. */
+    /** Puts {@code stack} in through the item capability on {@code side}; how many went in, -1 where nothing answers. */
     public static int insert(Level level, BlockPos pos, Direction side, ItemStack stack) {
+        return insert(level, pos, side, stack, false);
+    }
+
+    public static int insert(Level level, BlockPos pos, Direction side, ItemStack stack, boolean simulate) {
         //? if neoforge && >=1.21.11 {
         var handler = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK, pos, side);
         if (handler == null) return -1;
@@ -218,25 +233,25 @@ public final class ItemExposure {
             for (int i = 0; i < handler.size() && moved < stack.getCount(); i++) {
                 moved += handler.insert(i, resource, stack.getCount() - moved, tx);
             }
-            tx.commit();
+            if (!simulate) tx.commit();
         }
         return moved;
         //?} elif neoforge {
         /*var handler = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, pos, side);
         if (handler == null) return -1;
-        return stack.getCount() - net.neoforged.neoforge.items.ItemHandlerHelper.insertItem(handler, stack.copy(), false).getCount();
+        return stack.getCount() - net.neoforged.neoforge.items.ItemHandlerHelper.insertItem(handler, stack.copy(), simulate).getCount();
         *///?} elif forge {
         /*BlockEntity be = level.getBlockEntity(pos);
         var handler = be == null ? null
                 : be.getCapability(net.minecraftforge.common.capabilities.ForgeCapabilities.ITEM_HANDLER, side).resolve().orElse(null);
         if (handler == null) return -1;
-        return stack.getCount() - net.minecraftforge.items.ItemHandlerHelper.insertItem(handler, stack.copy(), false).getCount();
+        return stack.getCount() - net.minecraftforge.items.ItemHandlerHelper.insertItem(handler, stack.copy(), simulate).getCount();
         *///?} else {
         /*var storage = net.fabricmc.fabric.api.transfer.v1.item.ItemStorage.SIDED.find(level, pos, side);
         if (storage == null) return -1;
         try (var tx = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
             long moved = storage.insert(net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.of(stack), stack.getCount(), tx);
-            tx.commit();
+            if (!simulate) tx.commit();
             return (int) moved;
         }
         *///?}
