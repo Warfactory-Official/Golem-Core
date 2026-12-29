@@ -21,9 +21,9 @@ import org.jspecify.annotations.Nullable;
  * run in {@link #commit}, and everything before it is arithmetic over the machine's own reads.
  *
  * <p>One staging per {@linkplain FluidMachine#owner owner}, shared by every face of it: two faces asked in one
- * transaction must not each be told the whole demand. The commit routes by fluid, so a tank already holding a
- * staged crossing of one fluid cannot take another in the same transaction, and no fluid is staged where the
- * machine could also route another fluid's staged insert.
+ * transaction must not each be told the whole demand. Except for indexed machines the commit routes by fluid, so a
+ * tank already holding a staged crossing of one fluid cannot take another in the same transaction, and no fluid
+ * is staged where the machine could also route another fluid's staged insert.
  */
 final class FluidStaging {
 
@@ -31,7 +31,7 @@ final class FluidStaging {
     private final @Nullable Fluid[] staged;
     private final List<Crossing> crossings = new ArrayList<>();
 
-    private record Crossing(FluidMachine face, int tank, Fluid fluid, long amount) {}
+    private record Crossing(FluidMachine face, int tank, int slot, Fluid fluid, long amount) {}
 
     FluidStaging(int tanks) {
         this.delta = new long[tanks];
@@ -48,9 +48,10 @@ final class FluidStaging {
             Object owner = face.owner();
             WeakReference<J> ref = all.get(owner);
             J journal = ref == null ? null : ref.get();
-            if (journal == null || tanksOf.applyAsInt(journal) != face.tanks()) {
+            int tanks = storageTanks(face);
+            if (journal == null || tanksOf.applyAsInt(journal) != tanks) {
                 // weak: a strong value would pin the block entity, and with it its level
-                all.put(owner, new WeakReference<>(journal = create.apply(face.tanks())));
+                all.put(owner, new WeakReference<>(journal = create.apply(tanks)));
             }
             return journal;
         }
@@ -60,7 +61,17 @@ final class FluidStaging {
         return delta.length;
     }
 
+    private static int storageTanks(FluidMachine face) {
+        return face instanceof IndexedFluidMachine indexed ? indexed.storageTanks() : face.tanks();
+    }
+
+    private static int slot(FluidMachine face, int tank) {
+        return face instanceof IndexedFluidMachine indexed ? indexed.storageIndex(tank) : tank;
+    }
+
     private boolean inRange(FluidMachine face, int tank) {
+        if (face instanceof IndexedFluidMachine indexed)
+            return tank >= 0 && tank < face.tanks() && indexed.storageTanks() == delta.length;
         return tank >= 0 && tank < delta.length && face.tanks() == delta.length;
     }
 
@@ -70,13 +81,13 @@ final class FluidStaging {
         if (amount(face, tank) <= 0L) return Fluids.EMPTY;
         Fluid content = face.fluid(tank);
         if (content != Fluids.EMPTY) return content;
-        Fluid pending = staged[tank];
+        Fluid pending = staged[slot(face, tank)];
         return pending != null ? pending : Fluids.EMPTY;
     }
 
     long amount(FluidMachine face, int tank) {
         if (!inRange(face, tank)) return 0L;
-        return Math.max(0L, face.amount(tank) + delta[tank]);
+        return Math.max(0L, face.amount(tank) + delta[slot(face, tank)]);
     }
 
     long capacity(FluidMachine face, int tank) {
@@ -86,11 +97,11 @@ final class FluidStaging {
     private boolean addressable(FluidMachine face, int tank, Fluid fluid, boolean inserts) {
         if (!inRange(face, tank) || !face.valid() || fluid == Fluids.EMPTY) return false;
         if (!(inserts ? face.accepts(tank, fluid) : face.provides(tank, fluid))) return false;
-        Fluid pending = staged[tank];
+        Fluid pending = staged[slot(face, tank)];
         return pending == null || pending == fluid;
     }
 
-    /** The machine-level figures are per fluid, so a crossing staged on one tank is spent from all of them. */
+    /** A fluid-routed machine shares one budget for the fluid across all its tanks. */
     private long stagedFor(Fluid fluid, boolean inserts) {
         long total = 0L;
         for (int i = 0; i < delta.length; i++) {
@@ -116,7 +127,10 @@ final class FluidStaging {
 
     /** mB of {@code fluid} {@code tank} would take now, staged crossings already deducted. */
     long insertable(FluidMachine face, int tank, Fluid fluid) {
-        if (!addressable(face, tank, fluid, true) || contended(face, fluid)) return 0L;
+        if (!addressable(face, tank, fluid, true)) return 0L;
+        if (face instanceof IndexedFluidMachine indexed)
+            return Math.max(0L, indexed.demand(tank, fluid) - Math.max(0L, delta[indexed.storageIndex(tank)]));
+        if (contended(face, fluid)) return 0L;
         long room = face.capacity(tank) - face.amount(tank) - delta[tank];
         long demand = face.demand(fluid) - stagedFor(fluid, true);
         return Math.max(0L, Math.min(room, demand));
@@ -125,6 +139,8 @@ final class FluidStaging {
     /** mB of {@code fluid} {@code tank} would give now, staged crossings already deducted. */
     long extractable(FluidMachine face, int tank, Fluid fluid) {
         if (!addressable(face, tank, fluid, false)) return 0L;
+        if (face instanceof IndexedFluidMachine indexed)
+            return Math.max(0L, indexed.available(tank, fluid) - Math.max(0L, -delta[indexed.storageIndex(tank)]));
         long held = face.amount(tank) + delta[tank];
         long offered = face.available(fluid) - stagedFor(fluid, false);
         return Math.max(0L, Math.min(held, offered));
@@ -147,32 +163,35 @@ final class FluidStaging {
     }
 
     private void recordCrossing(FluidMachine face, int tank, Fluid fluid, long amount) {
-        delta[tank] += amount;
-        staged[tank] = fluid;
+        int slot = slot(face, tank);
+        delta[slot] += amount;
+        staged[slot] = fluid;
         // Preserve the crossing order when faces share a tank, including when its direction reverses.
         int lastIndex = crossings.size() - 1;
         if (lastIndex >= 0) {
             Crossing last = crossings.get(lastIndex);
             if (last.face() == face && last.tank() == tank) {
                 long combined = last.amount() + amount;
-                if (combined == 0L) crossings.remove(lastIndex);
-                else crossings.set(lastIndex, new Crossing(face, tank, fluid, combined));
+                if (combined == 0L) {
+                    crossings.remove(lastIndex);
+                    if (face instanceof IndexedFluidMachine && !stagedOn(slot)) staged[slot] = null;
+                } else crossings.set(lastIndex, new Crossing(face, tank, slot, fluid, combined));
                 return;
             }
         }
-        crossings.add(new Crossing(face, tank, fluid, amount));
+        crossings.add(new Crossing(face, tank, slot, fluid, amount));
     }
 
     /** Stages across every tank in order, as a sideless (non-indexed) insert does. */
     long stageInsertAny(FluidMachine face, Fluid fluid, long maxMb) {
         long moved = 0L;
-        for (int i = 0; i < delta.length && moved < maxMb; i++) moved += stageInsert(face, i, fluid, maxMb - moved);
+        for (int i = 0, n = face.tanks(); i < n && moved < maxMb; i++) moved += stageInsert(face, i, fluid, maxMb - moved);
         return moved;
     }
 
     long stageExtractAny(FluidMachine face, Fluid fluid, long maxMb) {
         long moved = 0L;
-        for (int i = 0; i < delta.length && moved < maxMb; i++) moved += stageExtract(face, i, fluid, maxMb - moved);
+        for (int i = 0, n = face.tanks(); i < n && moved < maxMb; i++) moved += stageExtract(face, i, fluid, maxMb - moved);
         return moved;
     }
 
@@ -189,26 +208,54 @@ final class FluidStaging {
         crossings.addAll(saved.crossings());
     }
 
+    // Indexed faces promise an exact destination. Check the entire layout before the first write.
+    private void validateIndexed() {
+        long[] balance = new long[delta.length];
+        for (Crossing crossing : crossings) {
+            IndexedFluidMachine face = (IndexedFluidMachine) crossing.face();
+            int tank = crossing.tank();
+            if (!face.valid() || !inRange(face, tank) || face.storageIndex(tank) != crossing.slot())
+                throw new IllegalStateException("Indexed fluid layout retired during transaction");
+            balance[crossing.slot()] += crossing.amount();
+            long next = balance[crossing.slot()];
+            boolean insert = crossing.amount() > 0L;
+            Fluid fluid = crossing.fluid();
+            if (insert ? !face.accepts(tank, fluid) || next > face.demand(tank, fluid)
+                    : !face.provides(tank, fluid) || -next > face.available(tank, fluid))
+                throw new IllegalStateException("Indexed fluid storage changed during transaction at tank " + crossing.slot());
+        }
+    }
+
     /**
      * Applies the staged crossings in staging order, each through the machine's own entry or exit point on the face
      * that staged it, then clears. Each figure was clamped against the reads the machine answers now, so a short
      * commit means a gate moved mid-transaction, never an arithmetic slip. The peer's transaction is final here (no
-     * loader lets a commit callback abort it), so a face that retired after staging is skipped and the rest apply.
+     * loader lets a commit callback abort it), so an ordinary retired face is skipped. An indexed layout instead
+     * rejects a retired or changed target before applying any of its crossings.
      * A crossing leaves the staging as it is applied: a transfer started from inside an entry point (NeoForge lets a
      * root commit open another root transaction) stages against what is still pending, and this loop applies it.
      */
     void commit() {
         FluidMachine applied = null;
         try {
+            if (!crossings.isEmpty() && crossings.get(0).face() instanceof IndexedFluidMachine) validateIndexed();
             while (!crossings.isEmpty()) {
                 Crossing crossing = crossings.remove(0);
-                int tank = crossing.tank();
-                delta[tank] -= crossing.amount();
-                if (!stagedOn(tank)) staged[tank] = null;
+                int slot = crossing.slot();
+                delta[slot] -= crossing.amount();
+                if (!stagedOn(slot)) staged[slot] = null;
                 FluidMachine face = crossing.face();
-                if (!face.valid()) continue;
-                if (crossing.amount() > 0L) face.receive(crossing.fluid(), crossing.amount());
-                else face.give(crossing.fluid(), -crossing.amount());
+                if (face instanceof IndexedFluidMachine indexed) {
+                    long moved = crossing.amount() > 0L
+                            ? indexed.receive(crossing.tank(), crossing.fluid(), crossing.amount())
+                            : indexed.give(crossing.tank(), crossing.fluid(), -crossing.amount());
+                    if (moved != Math.abs(crossing.amount()))
+                        throw new IllegalStateException("Indexed fluid transfer refused at tank " + slot);
+                } else {
+                    if (!face.valid()) continue;
+                    if (crossing.amount() > 0L) face.receive(crossing.fluid(), crossing.amount());
+                    else face.give(crossing.fluid(), -crossing.amount());
+                }
                 applied = face;
             }
         } finally {
@@ -217,8 +264,8 @@ final class FluidStaging {
         if (applied != null) applied.changed();
     }
 
-    private boolean stagedOn(int tank) {
-        for (Crossing crossing : crossings) if (crossing.tank() == tank) return true;
+    private boolean stagedOn(int slot) {
+        for (Crossing crossing : crossings) if (crossing.slot() == slot) return true;
         return false;
     }
 
