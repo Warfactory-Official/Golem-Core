@@ -282,6 +282,7 @@ final class HarnessQueries {
         json.addProperty("backend", report.backend());
         json.addProperty("shaderPack", ShaderPacks.inUse());
         json.addProperty("sodium", Platform.isModLoaded("sodium"));
+        json.addProperty("colorwheel", Platform.isModLoaded("colorwheel"));
         json.addProperty("visuals", report.visuals());
         json.addProperty("healthy", report.healthy());
         json.addProperty("instances", report.instances());

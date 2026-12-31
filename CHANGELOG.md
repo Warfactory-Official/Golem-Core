@@ -39,6 +39,8 @@ Each release has a `## <version>` section; the release workflow uploads only the
   loaders. With JEI installed the player could not sneak: JEI also binds left Shift, and Sneak never got the key.
 - Harness: a client window no longer shows, or takes focus, while the game loads, and ignores the real keyboard and mouse
   (`up --interactive` lets them through).
+- 1.21.11 and 26.1, under a shader pack through Colorwheel: no-cull and translucent gem parts no longer get vanilla's
+  shading on top of the pack's, and parts inside an embedding sample their light where Colorwheel does.
 
 ## 1.0.9
 

@@ -460,12 +460,21 @@ if (modern && propOrNull("peers.run") == "true") dependencies {
     val ccMc = propOrNull("deps.cc_mc")
     if ("cc" !in skippedPeers) propOrNull("deps.cc")?.takeIf { ccMc != null }?.let { run("cc.tweaked:cc-tweaked-$ccMc-fabric:$it") { isTransitive = false } }
 }
+// `-Pgemrender.run=true` adds GemRender to the client run alone: the gemrender.dir jar, else the deps.gemrender file.
+// Fabric Loader remaps it there, and loads the Flywheel it nests.
+val gemRenderMods: Configuration by configurations.creating { isTransitive = false }
+if (modern && propOrNull("gemrender.run") == "true") {
+    val gemRender = localGemRender ?: propOrNull("deps.gemrender")?.let { "curse.maven:gemrender-1735539:$it" }
+    if (gemRender != null) dependencies { add(gemRenderMods.name, gemRender) }
+    else logger.warn("gemrender.run: no GemRender jar for ${project.name}, set gemrender.dir and gemrender.version")
+}
 if (modern) for (run in listOf("client", "server")) {
     val modsDir = layout.projectDirectory.dir("runs/$run/mods")
+    val mods = if (run == "client") files(peerMods, gemRenderMods) else files(peerMods)
     val sync = tasks.register("syncPeerMods${run.replaceFirstChar { it.uppercase() }}") {
-        inputs.files(peerMods)
+        inputs.files(mods)
         outputs.dir(modsDir)
-        doLast { project.sync { from(peerMods); into(modsDir) } }
+        doLast { project.sync { from(mods); into(modsDir) } }
     }
     tasks.matching { it.name == "run${run.replaceFirstChar { it.uppercase() }}" }.configureEach { dependsOn(sync) }
 }

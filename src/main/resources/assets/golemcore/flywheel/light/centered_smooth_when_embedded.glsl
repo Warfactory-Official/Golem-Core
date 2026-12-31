@@ -8,6 +8,8 @@ void flw_shaderLight() {
         }
     }
     #endif
-    // Center the final lightmap sample after combining instance and embedded light.
+    // Center the final lightmap sample after combining instance and embedded light; Colorwheel centres its own.
+#if !defined(_CLRWL_IS_GBUFFERS_PASS) && !defined(_CLRWL_IS_SHADOW_PASS)
     flw_fragLight += vec2(0.5 / 16.0);
+#endif
 }

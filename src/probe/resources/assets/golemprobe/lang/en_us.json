@@ -1,5 +1,6 @@
 {
   "block.golemprobe.probe_air": "Probe Air",
+  "block.golemprobe.probe_gem": "Probe Gem Machine",
   "block.golemprobe.probe_lava": "Probe Lava",
   "block.golemprobe.probe_water": "Probe Water",
   "fluid.golemprobe.probe_air": "Probe Air",

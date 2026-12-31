@@ -122,6 +122,10 @@ stonecutter parameters {
             replace("BuiltInRegistries.DATA_COMPONENT_TYPE.getValue(Ids.parse(",
                     "BuiltInRegistries.DATA_COMPONENT_TYPE.get(Ids.parse(")
         }
+        // GemRender on 1.21.11 reads the sky level from the light map texel, as that entity shader does.
+        string(current.parsed >= "1.21.11" && current.parsed < "26.1") {
+            replace("float(uv2.y) / 240.0", "float((uv2 / 16).y) / 15.0")
+        }
         // 26.1 renamed or moved these; 1.21.11 and older still use the old spelling. The tree writes the 26.1 one in
         // every branch, so the old spelling never occurs in it and the rule reverses cleanly.
         string(current.parsed < "26.1") {

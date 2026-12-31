@@ -2,7 +2,7 @@ package dev.golem.core.gemrender;
 
 import net.minecraft.server.packs.resources.ResourceManager;
 
-/** A node with no GemRender build: vanilla's entity stages are never patched. */
+/** A node with no GemRender build cannot tell how an installed GemRender patches, so it assumes the worst. */
 public final class GemShaders {
 
     public enum Patch { NONE, MIRRORED, UNKNOWN }
@@ -10,6 +10,6 @@ public final class GemShaders {
     private GemShaders() {}
 
     public static Patch entityCutout(ResourceManager resources) {
-        return Patch.NONE;
+        return Patch.UNKNOWN;
     }
 }

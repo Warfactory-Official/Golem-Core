@@ -1,9 +1,12 @@
 package dev.golem.probe;
 
+import dev.golem.core.client.ClientRegistrations;
 import dev.golem.core.client.Precipitation;
 import dev.golem.core.fluid.WorldFluids;
 import dev.golem.core.render.Sky;
 import dev.golem.core.render.Skyboxes;
+import dev.golem.core.render.StaticMeshes;
+import dev.golem.core.render.Visuals;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.item.Items;
@@ -22,6 +25,12 @@ public final class ProbeClient {
 
     public static void init() {
         WorldFluids.installClient();
+        StaticMeshes.init();
+        ClientRegistrations.renderers(renderers -> {
+            ProbeGemRenderer gem = new ProbeGemRenderer();
+            renderers.blockEntity(ProbeGem.TYPE.get(), context -> gem);
+            Visuals.register(ProbeGem.TYPE.get(), () -> gem);
+        });
         Skyboxes.register(new Skyboxes.Skybox() {
             @Override
             public boolean replacesCelestial(ClientLevel level) {

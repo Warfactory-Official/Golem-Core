@@ -359,12 +359,20 @@ if (modern && propOrNull("peers.run") == "true") dependencies {
     if ("ae2" !in skippedPeers) propOrNull("deps.ae2")?.let { peerMods("maven.modrinth:ae2:$it") { isTransitive = false } }
     if ("ae2" !in skippedPeers) propOrNull("deps.ae2_guideme")?.let { peerMods("maven.modrinth:guideme:$it") { isTransitive = false } }
 }
+// `-Pgemrender.run=true` adds GemRender to the client run alone: the gemrender.dir jar, else the deps.gemrender file.
+val gemRenderMods: Configuration by configurations.creating { isTransitive = false }
+if (modern && propOrNull("gemrender.run") == "true") {
+    val gemRender = localGemRender ?: propOrNull("deps.gemrender")?.let { "curse.maven:gemrender-1735539:$it" }
+    if (gemRender != null) dependencies { add(gemRenderMods.name, gemRender) }
+    else logger.warn("gemrender.run: no GemRender jar for ${project.name}, set gemrender.dir and gemrender.version")
+}
 if (modern) for (run in listOf("client", "server")) {
     val modsDir = layout.projectDirectory.dir("runs/$run/mods")
+    val mods = if (run == "client") files(peerMods, gemRenderMods) else files(peerMods)
     val sync = tasks.register("syncPeerMods${run.replaceFirstChar { it.uppercase() }}") {
-        inputs.files(peerMods)
+        inputs.files(mods)
         outputs.dir(modsDir)
-        doLast { project.sync { from(peerMods); into(modsDir) } }
+        doLast { project.sync { from(mods); into(modsDir) } }
     }
     val task = "run${run.replaceFirstChar { it.uppercase() }}"
     tasks.matching { it.name == task || it.name == "prepare${run.replaceFirstChar { it.uppercase() }}Run" }.configureEach { dependsOn(sync) }
