@@ -4,7 +4,6 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.Level;
 
 import dev.golem.core.GolemCore;
-import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
@@ -168,11 +167,14 @@ public final class Chunks {
         *///?}
     }
 
-    /** Drains the queue, as the server thread sleeps after every pass of a blocking wait (over 10 ms on Windows). */
-    private static boolean pollUntil(ServerChunkCache cache, BooleanSupplier done) {
-        do {
+    // Give managedBlock a chance to run server tasks even when chunk work keeps arriving.
+    private static final int POLL_BATCH = 64;
+
+    static boolean pollUntil(BooleanSupplier poll, BooleanSupplier done) {
+        for (int i = 0; i < POLL_BATCH; i++) {
             if (done.getAsBoolean()) return true;
-        } while (cache.pollTask());
+            if (!poll.getAsBoolean()) break;
+        }
         return done.getAsBoolean();
     }
 
@@ -185,7 +187,7 @@ public final class Chunks {
         level.getChunk(chunkX, chunkZ);
         var pos = new ChunkPos(chunkX, chunkZ);
         var ticking = cache.getVisibleChunkIfPresent(pack(chunkX, chunkZ)).getEntityTickingChunkFuture();
-        level.getServer().managedBlock(() -> pollUntil(cache, ticking::isDone));
+        level.getServer().managedBlock(() -> pollUntil(cache::pollTask, ticking::isDone));
         var result = ticking.join();
         //? if >=1.21.1 {
         result.orElseThrow(() -> new IllegalStateException("Entity-ticking chunk " + pos + ": " + result.getError()));
@@ -197,7 +199,7 @@ public final class Chunks {
         level.waitForEntities(pos, 0);
         //?} else {
         /*// the chunk's status change that requests its entities runs on the chunk executor, not the server's
-        level.getServer().managedBlock(() -> pollUntil(cache, () -> {
+        level.getServer().managedBlock(() -> pollUntil(cache::pollTask, () -> {
             ((dev.golem.core.mixin.EntitySectionsAccess) level.entityManager).golem$processPendingLoads();
             return level.areEntitiesLoaded(pack(chunkX, chunkZ));
         }));
@@ -211,7 +213,7 @@ public final class Chunks {
         var cache = level.getChunkSource();
         var holder = cache.getVisibleChunkIfPresent(pack(chunkX, chunkZ));
         //? if >=1.21.1 {
-        level.getServer().managedBlock(() -> pollUntil(cache, () -> {
+        level.getServer().managedBlock(() -> pollUntil(cache::pollTask, () -> {
             var sending = holder.getSendSyncFuture();
             if (!sending.isDone()) return false;
             sending.join();

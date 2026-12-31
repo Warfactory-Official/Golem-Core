@@ -9,9 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 *///?}
 
-// GameTestTicker runs inside tickChildren, before the tick-end window: its callbacks must not race region workers.
-// Hooked here and not at vanilla's call: Fabric API ticks the tests from an injection of its own.
-// Mixin because no vanilla or loader event fires between the level ticks and GameTestTicker.tick, and widening opens no hook.
+// Mixin because no event covers both vanilla and Fabric API calls to the ticker before test callbacks run.
 @Mixin(GameTestTicker.class)
 public abstract class MixinGameTestTicker {
     //? if >=1.21 && <1.21.11 {
