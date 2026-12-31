@@ -6,6 +6,8 @@ Each release has a `## <version>` section; the release workflow uploads only the
 ## 1.0.10
 
 ### Added
+- `ConnectedTextures` on stairs, slabs and other box-shaped models: a registered block keeps its model's shape. Before, any
+  registered block was drawn as a full cube.
 - `GuiShapes.Batch.quad`: a plain quad of any corners, or a triangle.
 - `GuiShapes.Batch.mask`: cuts what follows to a rounded box, smooth along its edge. The mask goes to the shader with each
   vertex or instance of batches that have one, so any number share a draw and batches without cost what they did.

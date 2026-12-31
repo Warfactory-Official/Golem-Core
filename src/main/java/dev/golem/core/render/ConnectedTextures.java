@@ -2,11 +2,13 @@ package dev.golem.core.render;
 
 import java.util.function.Supplier;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -14,8 +16,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Connected textures in the manner of HBM 1.7's {@code RenderBlocksCT}, for full-cube blocks, on every node and under
- * Sodium/Embeddium.
+ * Connected textures in the manner of HBM 1.7's {@code RenderBlocksCT}, on every node and under Sodium/Embeddium.
  *
  * <p>Each face is cut into four quarters. A quarter's picture is chosen from its two edge neighbours and the corner
  * neighbour between them, all in the face's own plane: unconnected ({@code f}, a quarter of the block's base sprite),
@@ -23,6 +24,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * ({@code c}), on both edges but not the corner ({@code j}, an inner corner), or on the horizontal ({@code h}) or
  * vertical ({@code v}) edge only. The neighbour table, the quarter types and the sheet layout are 1.7's
  * {@code CTContext}, {@code CT} and {@code IconCT}, the corner winding its {@code drawFace}.
+ *
+ * <p>A full cube is drawn from those quarters. Any other model (stairs, slabs) keeps its shape: each of its axis-aligned
+ * faces on the face's base sprite is cut along the quarters, by where it stands in the block. An inner face, such as a
+ * stair's tread, joins the same neighbours as the block's outer face on that side.
  *
  * <p>Per loader, each registered block's baked model is wrapped so it can see the world: NeoForge 26.1
  * {@code DynamicBlockStateModel} ({@code ModelEvent.ModifyBakingResult}), Fabric 26.1
@@ -256,6 +261,96 @@ public final class ConnectedTextures {
         return new Quarter(Direction.from3DDataValue(face), positions, uvs);
     }
 
+    private static final float EPSILON = 1.0E-4F;
+
+    /** The part of a model's face inside quarter {@code quarter}; {@code within} is each vertex's place in it, 0..1. */
+    record Piece(int quarter, float[][] positions, float[][] within) {}
+
+    /**
+     * Cuts a model's rectangle on {@code face} along the face's quarters, or null if it is slanted or leaves the block.
+     * The pieces lie by position, not by the model's UVs, so they line up with the blocks beside them.
+     */
+    static @Nullable List<Piece> cut(int face, float[][] corners) {
+        int normal = Direction.from3DDataValue(face).getAxis().ordinal();
+        float[] min = corners[0].clone();
+        float[] max = corners[0].clone();
+        for (float[] corner : corners) {
+            for (int a = 0; a < 3; a++) {
+                min[a] = Math.min(min[a], corner[a]);
+                max[a] = Math.max(max[a], corner[a]);
+            }
+        }
+        for (int a = 0; a < 3; a++) {
+            if (a == normal ? max[a] - min[a] > EPSILON : min[a] < -EPSILON || max[a] > 1F + EPSILON) return null;
+        }
+        int seen = 0;
+        for (float[] corner : corners) {
+            int bit = 0;
+            for (int a = 0; a < 3; a++) {
+                if (a == normal) continue;
+                boolean low = corner[a] - min[a] < EPSILON;
+                if (!low && max[a] - corner[a] > EPSILON) return null;
+                bit = bit * 2 + (low ? 0 : 1);
+            }
+            seen |= 1 << bit;
+        }
+        if (seen != 0xF) return null;
+
+        float[][] frame = CORNERS[face];
+        float left = Math.min(along(frame, 1, min), along(frame, 1, max));
+        float right = Math.max(along(frame, 1, min), along(frame, 1, max));
+        float top = Math.min(along(frame, 2, min), along(frame, 2, max));
+        float bottom = Math.max(along(frame, 2, min), along(frame, 2, max));
+        List<Piece> pieces = new ArrayList<>(4);
+        for (int q = 0; q < 4; q++) {
+            float quarterLeft = (q & 1) * 0.5F;
+            float quarterTop = (q >> 1) * 0.5F;
+            float l = Math.max(left, quarterLeft);
+            float r = Math.min(right, quarterLeft + 0.5F);
+            float t = Math.max(top, quarterTop);
+            float b = Math.min(bottom, quarterTop + 0.5F);
+            if (r - l < EPSILON || b - t < EPSILON) continue;
+            float[] from = at(frame, l, t);
+            float[] to = at(frame, r, b);
+            from[normal] = to[normal] = min[normal];
+            float[][] positions = new float[4][3];
+            float[][] within = new float[4][];
+            for (int i = 0; i < 4; i++) {
+                for (int a = 0; a < 3; a++) {
+                    positions[i][a] = VANILLA_ORDER[face][i][a] ? Math.min(from[a], to[a]) : Math.max(from[a], to[a]);
+                }
+                within[i] = new float[]{(along(frame, 1, positions[i]) - quarterLeft) * 2F,
+                        (along(frame, 2, positions[i]) - quarterTop) * 2F};
+            }
+            pieces.add(new Piece(q, positions, within));
+        }
+        return pieces;
+    }
+
+    /** How far {@code p} lies from the face's top left corner toward its top right (1) or bottom left (2) corner. */
+    private static float along(float[][] frame, int corner, float[] p) {
+        float sum = 0F;
+        for (int a = 0; a < 3; a++) sum += (p[a] - frame[0][a]) * (frame[corner][a] - frame[0][a]);
+        return sum;
+    }
+
+    private static float[] at(float[][] frame, float right, float down) {
+        float[] p = new float[3];
+        for (int a = 0; a < 3; a++) {
+            p[a] = frame[0][a] + (frame[1][a] - frame[0][a]) * right + (frame[2][a] - frame[0][a]) * down;
+        }
+        return p;
+    }
+
+    /** Whether a model's rectangle is the whole outer face of the block. */
+    static boolean coversFace(int face, float[][] corners) {
+        int seen = 0;
+        for (float[] corner : corners) {
+            for (int i = 0; i < 4; i++) if (same(corner, CORNERS[face][i])) seen |= 1 << i;
+        }
+        return seen == 0xF;
+    }
+
     private static boolean same(float[] a, float[] b) {
         return Math.abs(a[0] - b[0]) < 1.0E-4F && Math.abs(a[1] - b[1]) < 1.0E-4F && Math.abs(a[2] - b[2]) < 1.0E-4F;
     }
@@ -372,28 +467,123 @@ public final class ConnectedTextures {
         return SPECS.get(state.getBlock());
     }
 
+    /** A model's quads under one cull face, or the unculled ones for null. */
+    @FunctionalInterface
+    interface QuadSource {
+        List<BakedQuad> quads(@Nullable Direction cull);
+    }
+
+    /** Whether the quarters replace the whole model: a plain cube, or a model without quads. */
+    static boolean isCube(QuadSource model) {
+        if (!model.quads(null).isEmpty()) return false;
+        int faces = 0;
+        for (Direction face : Direction.values()) {
+            List<BakedQuad> quads = model.quads(face);
+            if (quads.isEmpty()) continue;
+            if (quads.size() > 1 || direction(quads.get(0)) != face
+                    || !coversFace(face.get3DDataValue(), positions(quads.get(0)))) return false;
+            faces++;
+        }
+        return faces == 0 || faces == 6;
+    }
+
+    /** The model's own quads with each face on its base sprite cut into connected pieces; other quads stay as they are. */
+    static List<BakedQuad> shaped(List<BakedQuad> quads, Spec spec, BlockState state, int[] types) {
+        if (quads.isEmpty()) return quads;
+        List<BakedQuad> out = new ArrayList<>(quads.size() * 4);
+        for (BakedQuad quad : quads) {
+            Direction direction = direction(quad);
+            Pair s = sprites(spec, state, direction);
+            int face = direction.get3DDataValue();
+            List<Piece> pieces = spriteOf(quad).contents().name().equals(s.base().contents().name())
+                    ? cut(face, positions(quad)) : null;
+            if (pieces == null) {
+                out.add(quad);
+                continue;
+            }
+            for (Piece piece : pieces) {
+                int type = types[face * 4 + piece.quarter()];
+                float[] uv = fragmentUv(type, s.base(), s.ct());
+                float[][] uvs = new float[4][];
+                for (int i = 0; i < 4; i++) {
+                    float[] place = piece.within()[i];
+                    uvs[i] = new float[]{uv[0] + (uv[2] - uv[0]) * place[0], uv[1] + (uv[3] - uv[1]) * place[1]};
+                }
+                out.add(build(new Quarter(direction, piece.positions(), uvs), type < 4 ? s.base() : s.ct(), quad));
+            }
+        }
+        return out;
+    }
+
+    //? if >=1.21.11 {
+    private static float[][] positions(BakedQuad quad) {
+        float[][] corners = new float[4][];
+        for (int i = 0; i < 4; i++) {
+            corners[i] = new float[]{quad.position(i).x(), quad.position(i).y(), quad.position(i).z()};
+        }
+        return corners;
+    }
+
+    private static Direction direction(BakedQuad quad) {
+        return quad.direction();
+    }
+    //?} else {
+    /*private static float[][] positions(BakedQuad quad) {
+        int[] data = quad.getVertices();
+        int stride = data.length / 4;
+        float[][] corners = new float[4][];
+        for (int i = 0; i < 4; i++) {
+            corners[i] = new float[]{Float.intBitsToFloat(data[i * stride]), Float.intBitsToFloat(data[i * stride + 1]),
+                    Float.intBitsToFloat(data[i * stride + 2])};
+        }
+        return corners;
+    }
+
+    private static Direction direction(BakedQuad quad) {
+        return quad.getDirection();
+    }
+
+    private static TextureAtlasSprite spriteOf(BakedQuad quad) {
+        return quad.getSprite();
+    }
+
+    /^* A piece with the model quad's tint, shade and lightmap. ^/
+    private static BakedQuad build(Quarter piece, TextureAtlasSprite sprite, BakedQuad from) {
+        int[] vertices = legacyVertices(piece);
+        for (int i = 0; i < 4; i++) vertices[i * 8 + 6] = from.getVertices()[i * 8 + 6];
+        //? if fabric {
+        return new BakedQuad(vertices, from.getTintIndex(), piece.face(), sprite, from.isShade());
+        //?} else {
+        /^return new BakedQuad(vertices, from.getTintIndex(), piece.face(), sprite, from.isShade(),
+                from.hasAmbientOcclusion());
+        ^///?}
+    }
+    *///?}
+
     // 26.1: shared BlockStateModel part
     //? if >=26.1 {
     private static final QuadCache<net.minecraft.client.resources.model.geometry.BakedQuad> QUADS26 = new QuadCache<>(
-            (quarter, sprite, face) -> {
-                float[][] p = quarter.positions();
-                float[][] uv = quarter.uvs();
-                net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo t = ConnectedTextures.TEMPLATE.get();
-                net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo material = t == null ? null
-                        : withSprite(t, sprite);
-                return new net.minecraft.client.resources.model.geometry.BakedQuad(
-                        new org.joml.Vector3f(p[0][0], p[0][1], p[0][2]), new org.joml.Vector3f(p[1][0], p[1][1], p[1][2]),
-                        new org.joml.Vector3f(p[2][0], p[2][1], p[2][2]), new org.joml.Vector3f(p[3][0], p[3][1], p[3][2]),
-                        net.minecraft.client.model.geom.builders.UVPair.pack(uv[0][0], uv[0][1]),
-                        net.minecraft.client.model.geom.builders.UVPair.pack(uv[1][0], uv[1][1]),
-                        net.minecraft.client.model.geom.builders.UVPair.pack(uv[2][0], uv[2][1]),
-                        net.minecraft.client.model.geom.builders.UVPair.pack(uv[3][0], uv[3][1]),
-                        quarter.face(), material);
-            });
+            (quarter, sprite, face) -> build(quarter, sprite, ConnectedTextures.TEMPLATE.get()));
 
-    /** The material of the base model's face, carried into the quarters (layer, tint, shade); set while building. */
-    private static final ThreadLocal<net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo> TEMPLATE =
-            new ThreadLocal<>();
+    private static BakedQuad build(Quarter quarter, TextureAtlasSprite sprite, @Nullable BakedQuad from) {
+        float[][] p = quarter.positions();
+        float[][] uv = quarter.uvs();
+        return new BakedQuad(
+                new org.joml.Vector3f(p[0][0], p[0][1], p[0][2]), new org.joml.Vector3f(p[1][0], p[1][1], p[1][2]),
+                new org.joml.Vector3f(p[2][0], p[2][1], p[2][2]), new org.joml.Vector3f(p[3][0], p[3][1], p[3][2]),
+                net.minecraft.client.model.geom.builders.UVPair.pack(uv[0][0], uv[0][1]),
+                net.minecraft.client.model.geom.builders.UVPair.pack(uv[1][0], uv[1][1]),
+                net.minecraft.client.model.geom.builders.UVPair.pack(uv[2][0], uv[2][1]),
+                net.minecraft.client.model.geom.builders.UVPair.pack(uv[3][0], uv[3][1]),
+                quarter.face(), from == null ? null : withSprite(from.materialInfo(), sprite));
+    }
+
+    private static TextureAtlasSprite spriteOf(BakedQuad quad) {
+        return quad.materialInfo().sprite();
+    }
+
+    /** The base model's face, whose material (layer, tint, shade) the quarters carry; set while building. */
+    private static final ThreadLocal<net.minecraft.client.resources.model.geometry.BakedQuad> TEMPLATE = new ThreadLocal<>();
 
     private static net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo withSprite(
             net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo t, TextureAtlasSprite sprite) {
@@ -414,20 +604,23 @@ public final class ConnectedTextures {
         *///?}
     }
 
-    /** The world-aware part: the 24 quarters under their faces (culled like the faces they replace). */
+    /** A world-aware part: connected quads under the cull faces of the quads they replace. */
     static final class Part26 implements net.minecraft.client.renderer.block.dispatch.BlockStateModelPart {
         private final net.minecraft.client.renderer.block.dispatch.BlockStateModelPart base;
         private final List<net.minecraft.client.resources.model.geometry.BakedQuad>[] byFace;
+        private final List<BakedQuad> unculled;
 
         Part26(net.minecraft.client.renderer.block.dispatch.BlockStateModelPart base,
-               List<net.minecraft.client.resources.model.geometry.BakedQuad>[] byFace) {
+               List<BakedQuad>[] byFace,
+               List<BakedQuad> unculled) {
             this.base = base;
             this.byFace = byFace;
+            this.unculled = unculled;
         }
 
         @Override
         public List<net.minecraft.client.resources.model.geometry.BakedQuad> getQuads(@org.jspecify.annotations.Nullable Direction direction) {
-            return direction == null ? List.of() : byFace[direction.get3DDataValue()];
+            return direction == null ? unculled : byFace[direction.get3DDataValue()];
         }
 
         @Override
@@ -447,8 +640,8 @@ public final class ConnectedTextures {
         }
     }
 
-    /** The base part of a wrapped model and the world-aware part replacing it, or null if the model is not CT. */
-    static net.minecraft.client.renderer.block.dispatch.BlockStateModelPart part26(
+    /** The world-aware parts replacing a wrapped model's own, or null if the model is not CT. */
+    static List<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart> parts26(
             net.minecraft.client.renderer.block.dispatch.BlockStateModel model, BlockGetter level, BlockPos pos,
             BlockState state, net.minecraft.util.RandomSource random) {
         Spec spec = spec(state);
@@ -456,13 +649,30 @@ public final class ConnectedTextures {
         model.collectParts(random, baseParts);
         if (spec == null || baseParts.isEmpty()) return null;
         net.minecraft.client.renderer.block.dispatch.BlockStateModelPart base = baseParts.get(0);
+        int[] types = fragments(level, pos, state, spec);
+        if (!isCube(cull -> PartQuads.quads(base, cull))) return shapedParts(baseParts, spec, state, types);
         List<net.minecraft.client.resources.model.geometry.BakedQuad> faceQuads = PartQuads.quads(base, Direction.UP);
-        TEMPLATE.set(faceQuads.isEmpty() ? null : faceQuads.get(0).materialInfo());
+        TEMPLATE.set(faceQuads.isEmpty() ? null : faceQuads.get(0));
         try {
-            return new Part26(base, QUADS26.quads(spec, state, fragments(level, pos, state, spec)));
+            return List.of(new Part26(base, QUADS26.quads(spec, state, types), List.of()));
         } finally {
             TEMPLATE.remove();
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart> shapedParts(
+            List<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart> baseParts, Spec spec,
+            BlockState state, int[] types) {
+        List<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart> out = new ArrayList<>(baseParts.size());
+        for (net.minecraft.client.renderer.block.dispatch.BlockStateModelPart part : baseParts) {
+            List<BakedQuad>[] byFace = new List[6];
+            for (Direction face : Direction.values()) {
+                byFace[face.get3DDataValue()] = shaped(PartQuads.quads(part, face), spec, state, types);
+            }
+            out.add(new Part26(part, byFace, shaped(PartQuads.quads(part, null), spec, state, types)));
+        }
+        return out;
     }
     //?}
 
@@ -479,9 +689,10 @@ public final class ConnectedTextures {
         public void collectParts(net.minecraft.client.renderer.block.BlockAndTintGetter level, BlockPos pos, BlockState state,
                                  net.minecraft.util.RandomSource random,
                                  List<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart> parts) {
-            net.minecraft.client.renderer.block.dispatch.BlockStateModelPart part = part26(delegate, level, pos, state, random);
-            if (part == null) delegate.collectParts(level, pos, state, random, parts);
-            else parts.add(part);
+            List<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart> connected =
+                    parts26(delegate, level, pos, state, random);
+            if (connected == null) delegate.collectParts(level, pos, state, random, parts);
+            else parts.addAll(connected);
         }
 
         @Override
@@ -541,9 +752,10 @@ public final class ConnectedTextures {
                               net.minecraft.client.renderer.block.BlockAndTintGetter level, BlockPos pos, BlockState state,
                               net.minecraft.util.RandomSource random,
                               java.util.function.Predicate<@org.jspecify.annotations.Nullable Direction> cullTest) {
-            net.minecraft.client.renderer.block.dispatch.BlockStateModelPart part = part26(delegate, level, pos, state, random);
-            if (part == null) delegate.emitQuads(emitter, level, pos, state, random, cullTest);
-            else part.emitQuads(emitter, cullTest);
+            List<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart> connected =
+                    parts26(delegate, level, pos, state, random);
+            if (connected == null) delegate.emitQuads(emitter, level, pos, state, random, cullTest);
+            else connected.forEach(part -> part.emitQuads(emitter, cullTest));
         }
     }
 
@@ -563,50 +775,58 @@ public final class ConnectedTextures {
     // 1.21.11: shared BlockStateModel part; a quad carries its own tint, shade and light instead of a material
     //? if >=1.21.11 && <26.1 {
     /*private static final QuadCache<net.minecraft.client.resources.model.geometry.BakedQuad> QUADS26 = new QuadCache<>(
-            (quarter, sprite, face) -> {
-                float[][] p = quarter.positions();
-                float[][] uv = quarter.uvs();
-                net.minecraft.client.resources.model.geometry.BakedQuad t = ConnectedTextures.TEMPLATE.get();
-                org.joml.Vector3f p0 = new org.joml.Vector3f(p[0][0], p[0][1], p[0][2]);
-                org.joml.Vector3f p1 = new org.joml.Vector3f(p[1][0], p[1][1], p[1][2]);
-                org.joml.Vector3f p2 = new org.joml.Vector3f(p[2][0], p[2][1], p[2][2]);
-                org.joml.Vector3f p3 = new org.joml.Vector3f(p[3][0], p[3][1], p[3][2]);
-                long uv0 = net.minecraft.client.model.geom.builders.UVPair.pack(uv[0][0], uv[0][1]);
-                long uv1 = net.minecraft.client.model.geom.builders.UVPair.pack(uv[1][0], uv[1][1]);
-                long uv2 = net.minecraft.client.model.geom.builders.UVPair.pack(uv[2][0], uv[2][1]);
-                long uv3 = net.minecraft.client.model.geom.builders.UVPair.pack(uv[3][0], uv[3][1]);
-                if (t == null) {
-                    return new net.minecraft.client.resources.model.geometry.BakedQuad(p0, p1, p2, p3, uv0, uv1, uv2, uv3, -1,
-                            quarter.face(), sprite, true, 0);
-                }
-                //? if neoforge {
-                return new net.minecraft.client.resources.model.geometry.BakedQuad(p0, p1, p2, p3, uv0, uv1, uv2, uv3,
-                        t.tintIndex(), quarter.face(), sprite, t.shade(), t.lightEmission(),
-                        net.neoforged.neoforge.client.model.quad.BakedNormals.UNSPECIFIED,
-                        net.neoforged.neoforge.client.model.quad.BakedColors.DEFAULT, t.hasAmbientOcclusion());
-                //?} else {
-                /^return new net.minecraft.client.resources.model.geometry.BakedQuad(p0, p1, p2, p3, uv0, uv1, uv2, uv3,
-                        t.tintIndex(), quarter.face(), sprite, t.shade(), t.lightEmission());
-                ^///?}
-            });
+            (quarter, sprite, face) -> build(quarter, sprite, ConnectedTextures.TEMPLATE.get()));
+
+    private static TextureAtlasSprite spriteOf(BakedQuad quad) {
+        return quad.sprite();
+    }
+
+    private static BakedQuad build(Quarter quarter, TextureAtlasSprite sprite, @Nullable BakedQuad t) {
+        float[][] p = quarter.positions();
+        float[][] uv = quarter.uvs();
+        org.joml.Vector3f p0 = new org.joml.Vector3f(p[0][0], p[0][1], p[0][2]);
+        org.joml.Vector3f p1 = new org.joml.Vector3f(p[1][0], p[1][1], p[1][2]);
+        org.joml.Vector3f p2 = new org.joml.Vector3f(p[2][0], p[2][1], p[2][2]);
+        org.joml.Vector3f p3 = new org.joml.Vector3f(p[3][0], p[3][1], p[3][2]);
+        long uv0 = net.minecraft.client.model.geom.builders.UVPair.pack(uv[0][0], uv[0][1]);
+        long uv1 = net.minecraft.client.model.geom.builders.UVPair.pack(uv[1][0], uv[1][1]);
+        long uv2 = net.minecraft.client.model.geom.builders.UVPair.pack(uv[2][0], uv[2][1]);
+        long uv3 = net.minecraft.client.model.geom.builders.UVPair.pack(uv[3][0], uv[3][1]);
+        if (t == null) {
+            return new BakedQuad(p0, p1, p2, p3, uv0, uv1, uv2, uv3, -1,
+                    quarter.face(), sprite, true, 0);
+        }
+        //? if neoforge {
+        return new BakedQuad(p0, p1, p2, p3, uv0, uv1, uv2, uv3,
+                t.tintIndex(), quarter.face(), sprite, t.shade(), t.lightEmission(),
+                net.neoforged.neoforge.client.model.quad.BakedNormals.UNSPECIFIED,
+                net.neoforged.neoforge.client.model.quad.BakedColors.DEFAULT, t.hasAmbientOcclusion());
+        //?} else {
+        /^return new BakedQuad(p0, p1, p2, p3, uv0, uv1, uv2, uv3,
+                t.tintIndex(), quarter.face(), sprite, t.shade(), t.lightEmission());
+        ^///?}
+    }
 
     /^* The base model's face, whose tint, shade and light the quarters carry; set while building. ^/
     private static final ThreadLocal<net.minecraft.client.resources.model.geometry.BakedQuad> TEMPLATE = new ThreadLocal<>();
 
-    /^* The world-aware part: the 24 quarters under their faces (culled like the faces they replace). ^/
+    /^* A world-aware part: connected quads under the cull faces of the quads they replace. ^/
     static final class Part26 implements net.minecraft.client.renderer.block.model.BlockModelPart {
         private final net.minecraft.client.renderer.block.model.BlockModelPart base;
         private final List<net.minecraft.client.resources.model.geometry.BakedQuad>[] byFace;
+        private final List<BakedQuad> unculled;
 
         Part26(net.minecraft.client.renderer.block.model.BlockModelPart base,
-               List<net.minecraft.client.resources.model.geometry.BakedQuad>[] byFace) {
+               List<BakedQuad>[] byFace,
+               List<BakedQuad> unculled) {
             this.base = base;
             this.byFace = byFace;
+            this.unculled = unculled;
         }
 
         @Override
         public List<net.minecraft.client.resources.model.geometry.BakedQuad> getQuads(@org.jspecify.annotations.Nullable Direction direction) {
-            return direction == null ? List.of() : byFace[direction.get3DDataValue()];
+            return direction == null ? unculled : byFace[direction.get3DDataValue()];
         }
 
         @Override
@@ -628,8 +848,8 @@ public final class ConnectedTextures {
         //?}
     }
 
-    /^* The base part of a wrapped model and the world-aware part replacing it, or null if the model is not CT. ^/
-    static net.minecraft.client.renderer.block.model.BlockModelPart part26(
+    /^* The world-aware parts replacing a wrapped model's own, or null if the model is not CT. ^/
+    static List<net.minecraft.client.renderer.block.model.BlockModelPart> parts26(
             net.minecraft.client.renderer.block.dispatch.BlockStateModel model, BlockGetter level, BlockPos pos,
             BlockState state, net.minecraft.util.RandomSource random) {
         Spec spec = spec(state);
@@ -637,13 +857,30 @@ public final class ConnectedTextures {
         model.collectParts(random, baseParts);
         if (spec == null || baseParts.isEmpty()) return null;
         net.minecraft.client.renderer.block.model.BlockModelPart base = baseParts.get(0);
+        int[] types = fragments(level, pos, state, spec);
+        if (!isCube(cull -> PartQuads.quads(base, cull))) return shapedParts(baseParts, spec, state, types);
         List<net.minecraft.client.resources.model.geometry.BakedQuad> faceQuads = PartQuads.quads(base, Direction.UP);
         TEMPLATE.set(faceQuads.isEmpty() ? null : faceQuads.get(0));
         try {
-            return new Part26(base, QUADS26.quads(spec, state, fragments(level, pos, state, spec)));
+            return List.of(new Part26(base, QUADS26.quads(spec, state, types), List.of()));
         } finally {
             TEMPLATE.remove();
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<net.minecraft.client.renderer.block.model.BlockModelPart> shapedParts(
+            List<net.minecraft.client.renderer.block.model.BlockModelPart> baseParts, Spec spec,
+            BlockState state, int[] types) {
+        List<net.minecraft.client.renderer.block.model.BlockModelPart> out = new ArrayList<>(baseParts.size());
+        for (net.minecraft.client.renderer.block.model.BlockModelPart part : baseParts) {
+            List<BakedQuad>[] byFace = new List[6];
+            for (Direction face : Direction.values()) {
+                byFace[face.get3DDataValue()] = shaped(PartQuads.quads(part, face), spec, state, types);
+            }
+            out.add(new Part26(part, byFace, shaped(PartQuads.quads(part, null), spec, state, types)));
+        }
+        return out;
     }
     *///?}
 
@@ -660,9 +897,10 @@ public final class ConnectedTextures {
         public void collectParts(net.minecraft.client.renderer.block.BlockAndTintGetter level, BlockPos pos, BlockState state,
                                  net.minecraft.util.RandomSource random,
                                  List<net.minecraft.client.renderer.block.model.BlockModelPart> parts) {
-            net.minecraft.client.renderer.block.model.BlockModelPart part = part26(delegate, level, pos, state, random);
-            if (part == null) delegate.collectParts(level, pos, state, random, parts);
-            else parts.add(part);
+            List<net.minecraft.client.renderer.block.model.BlockModelPart> connected =
+                    parts26(delegate, level, pos, state, random);
+            if (connected == null) delegate.collectParts(level, pos, state, random, parts);
+            else parts.addAll(connected);
         }
 
         @Override
@@ -717,9 +955,10 @@ public final class ConnectedTextures {
                               net.minecraft.client.renderer.block.BlockAndTintGetter level, BlockPos pos, BlockState state,
                               net.minecraft.util.RandomSource random,
                               java.util.function.Predicate<@org.jspecify.annotations.Nullable Direction> cullTest) {
-            net.minecraft.client.renderer.block.model.BlockModelPart part = part26(delegate, level, pos, state, random);
-            if (part == null) delegate.emitQuads(emitter, level, pos, state, random, cullTest);
-            else part.emitQuads(emitter, cullTest);
+            List<net.minecraft.client.renderer.block.model.BlockModelPart> connected =
+                    parts26(delegate, level, pos, state, random);
+            if (connected == null) delegate.emitQuads(emitter, level, pos, state, random, cullTest);
+            else connected.forEach(part -> part.emitQuads(emitter, cullTest));
         }
     }
 
@@ -768,6 +1007,8 @@ public final class ConnectedTextures {
             super(original);
         }
 
+        private volatile Boolean cube;
+
         @Override
         public net.neoforged.neoforge.client.model.data.ModelData getModelData(net.minecraft.client.renderer.block.BlockAndTintGetter level,
                 BlockPos pos, BlockState state, net.neoforged.neoforge.client.model.data.ModelData data) {
@@ -784,8 +1025,17 @@ public final class ConnectedTextures {
             int[] types = data.get(TYPES);
             Spec spec = state == null ? null : spec(state);
             if (types == null || spec == null) return super.getQuads(state, side, rand, data, renderType);
+            if (!cube(state, rand)) return shaped(super.getQuads(state, side, rand, data, renderType), spec, state, types);
             if (side == null) return List.of();
             return LEGACY_QUADS.quads(spec, state, types, side.get3DDataValue());
+        }
+
+        private boolean cube(BlockState state, net.minecraft.util.RandomSource rand) {
+            if (cube == null) {
+                cube = isCube(cull -> super.getQuads(state, cull, rand,
+                        net.neoforged.neoforge.client.model.data.ModelData.EMPTY, null));
+            }
+            return cube;
         }
     }
 
@@ -817,6 +1067,8 @@ public final class ConnectedTextures {
             super(original);
         }
 
+        private volatile Boolean cube;
+
         @Override
         public net.minecraftforge.client.model.data.ModelData getModelData(net.minecraft.client.renderer.block.BlockAndTintGetter level,
                 BlockPos pos, BlockState state, net.minecraftforge.client.model.data.ModelData data) {
@@ -833,8 +1085,17 @@ public final class ConnectedTextures {
             int[] types = data.get(TYPES);
             Spec spec = state == null ? null : spec(state);
             if (types == null || spec == null) return super.getQuads(state, side, rand, data, renderType);
+            if (!cube(state, rand)) return shaped(super.getQuads(state, side, rand, data, renderType), spec, state, types);
             if (side == null) return List.of();
             return LEGACY_QUADS.quads(spec, state, types, side.get3DDataValue());
+        }
+
+        private boolean cube(BlockState state, net.minecraft.util.RandomSource rand) {
+            if (cube == null) {
+                cube = isCube(cull -> super.getQuads(state, cull, rand,
+                        net.minecraftforge.client.model.data.ModelData.EMPTY, null));
+            }
+            return cube;
         }
     }
 
@@ -879,15 +1140,29 @@ public final class ConnectedTextures {
                 super.emitBlockQuads(level, state, pos, random, context);
                 return;
             }
-            List<net.minecraft.client.resources.model.geometry.BakedQuad>[] byFace =
-                    LEGACY_QUADS.quads(spec, state, fragments(level, pos, state, spec));
+            int[] types = fragments(level, pos, state, spec);
+            boolean cube = isCube(cull -> wrapped.getQuads(state, cull, random.get()));
             net.fabricmc.fabric.api.renderer.v1.material.RenderMaterial material = renderer.materialFinder().find();
             net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter emitter = context.getEmitter();
-            for (Direction face : Direction.values()) {
-                for (net.minecraft.client.resources.model.geometry.BakedQuad quad : byFace[face.get3DDataValue()]) {
-                    emitter.fromVanilla(quad, material, face);
-                    emitter.emit();
+            if (cube) {
+                for (Direction face : Direction.values()) {
+                    emit(emitter, LEGACY_QUADS.quads(spec, state, types, face.get3DDataValue()), material, face);
                 }
+                return;
+            }
+            for (Direction face : Direction.values()) {
+                emit(emitter, shaped(wrapped.getQuads(state, face, random.get()), spec, state, types), material, face);
+            }
+            emit(emitter, shaped(wrapped.getQuads(state, null, random.get()), spec, state, types), material, null);
+        }
+
+        private static void emit(net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter emitter,
+                                 List<BakedQuad> quads,
+                                 net.fabricmc.fabric.api.renderer.v1.material.RenderMaterial material,
+                                 @Nullable Direction cull) {
+            for (BakedQuad quad : quads) {
+                emitter.fromVanilla(quad, material, cull);
+                emitter.emit();
             }
         }
     }
