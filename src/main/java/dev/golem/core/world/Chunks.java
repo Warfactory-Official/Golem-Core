@@ -14,6 +14,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.BooleanSupplier;
 
 /** Chunk access whose shape changed across the supported range. */
 public final class Chunks {
@@ -165,6 +166,18 @@ public final class Chunks {
         /*level.getChunkSource().removeRegionTicket(TICKING, pos, TICKING_RADIUS, pos);
         *///?}
     }
+
+    // Give managedBlock a chance to run server tasks even when chunk work keeps arriving.
+    private static final int POLL_BATCH = 64;
+
+    static boolean pollUntil(BooleanSupplier poll, BooleanSupplier done) {
+        for (int i = 0; i < POLL_BATCH; i++) {
+            if (done.getAsBoolean()) return true;
+            if (!poll.getAsBoolean()) break;
+        }
+        return done.getAsBoolean();
+    }
+
     /** Waits until a caller-held chunk ticks entities and has read its stored ones; takes and releases no claim. */
     public static void loadEntityTicking(ServerLevel level, int chunkX, int chunkZ) {
         Regions.assertMainOrExclusive("Chunks.loadEntityTicking");
@@ -174,12 +187,7 @@ public final class Chunks {
         level.getChunk(chunkX, chunkZ);
         var pos = new ChunkPos(chunkX, chunkZ);
         var ticking = cache.getVisibleChunkIfPresent(pack(chunkX, chunkZ)).getEntityTickingChunkFuture();
-        level.getServer().managedBlock(() -> {
-            if (ticking.isDone()) return true;
-            // The server's ordinary chunk polling is budgeted by its tick deadline; this blocking wait is not.
-            cache.pollTask();
-            return ticking.isDone();
-        });
+        level.getServer().managedBlock(() -> pollUntil(cache::pollTask, ticking::isDone));
         var result = ticking.join();
         //? if >=1.21.1 {
         result.orElseThrow(() -> new IllegalStateException("Entity-ticking chunk " + pos + ": " + result.getError()));
@@ -190,12 +198,11 @@ public final class Chunks {
         //? if >=1.21.11 {
         level.waitForEntities(pos, 0);
         //?} else {
-        /*level.getServer().managedBlock(() -> {
-            // the chunk's status change that requests its entities runs on the chunk executor, not the server's
-            cache.pollTask();
+        /*// the chunk's status change that requests its entities runs on the chunk executor, not the server's
+        level.getServer().managedBlock(() -> pollUntil(cache::pollTask, () -> {
             ((dev.golem.core.mixin.EntitySectionsAccess) level.entityManager).golem$processPendingLoads();
             return level.areEntitiesLoaded(pack(chunkX, chunkZ));
-        });
+        }));
         *///?}
     }
 
@@ -206,15 +213,12 @@ public final class Chunks {
         var cache = level.getChunkSource();
         var holder = cache.getVisibleChunkIfPresent(pack(chunkX, chunkZ));
         //? if >=1.21.1 {
-        level.getServer().managedBlock(() -> {
+        level.getServer().managedBlock(() -> pollUntil(cache::pollTask, () -> {
             var sending = holder.getSendSyncFuture();
-            if (sending.isDone()) {
-                sending.join();
-                if (holder.getChunkToSend() != null) return true;
-            }
-            cache.pollTask();
-            return false;
-        });
+            if (!sending.isDone()) return false;
+            sending.join();
+            return holder.getChunkToSend() != null;
+        }));
         return holder.getChunkToSend();
         //?} else {
         /*return holder.getTickingChunk();

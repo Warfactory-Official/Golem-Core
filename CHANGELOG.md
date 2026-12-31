@@ -29,6 +29,10 @@ Each release has a `## <version>` section; the release workflow uploads only the
   next free port when its own is in use.
 
 ### Fixed
+- `Chunks.loadEntityTicking` and `loadForSending` ran one queued chunk task per wait of over 10 ms, so a load behind a busy
+  queue froze the server for up to half a minute. They now run up to 64 tasks per pass.
+- Fabric 1.21.1 with Tessellate: GameTests ran while region workers did, as Fabric API does not tick them where the
+  harness looked. They get the exclusive window now, as on NeoForge.
 - On 26.3 and newer, a `GuiShapes.Batch` with two textures drew the second as the first: their shader copy lacked the
   second sampler.
 - Fabric 1.21.1 and 1.20.1: a key that a mod's `KeyMappings` mapping shares goes to every mapping on it, as on the other
