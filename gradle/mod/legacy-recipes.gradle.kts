@@ -62,7 +62,7 @@ fun Project.applyLegacyRecipeCompatibility(mcVersion: String, conventionNamespac
             val renamed = if (needsLegacyDataDirectories(mcVersion)) renameLegacyDataDirectories(root) else 0
             val lootTables = if (needsLegacyItemStacks(mcVersion)) convertLegacyLootTables(root) else 0
             val advancements = if (needsLegacyItemStacks(mcVersion)) convertLegacyAdvancements(root) else 0
-            val advancementDisplays = convertPre26Advancements(root, needsLegacyItemStacks(mcVersion))
+            val advancementDisplays = if (needsLegacyIngredients(mcVersion)) convertPre26Advancements(root, needsLegacyItemStacks(mcVersion)) else 0
             // Before the ingredient rewrite, while tag references are still bare "#c:..." strings.
             val tags = if (conventionNamespace != "c") duplicateConventionTags(root, conventionNamespace) else 0
             val repointed = if (conventionNamespace != "c") repointConventionTagReferences(root, conventionNamespace) else 0
@@ -176,7 +176,7 @@ fun Project.applyLegacyRecipeCompatibility(mcVersion: String, conventionNamespac
                             }
                             @Suppress("UNCHECKED_CAST")
                             val ingredient = json["ingredient"] as? Map<String, Any?>
-                            val entry = ingredient?.get("item") as? String
+                            val entry = json["ingredient"] as? String ?: ingredient?.get("item") as? String
                                 ?: (ingredient?.get("tag") as? String)?.let { "#$it" }
                                 ?: throw GradleException("${file.name}: unsupported smelting ingredient $ingredient " +
                                         "for $componentSmeltingType")
@@ -556,15 +556,9 @@ fun needsLegacyDataDirectories(mcVersion: String): Boolean {
  * Whether vanilla's cooking-recipe serializer reads a full item stack (count and components) as its result.
  * 1.20.x reads a bare id (handled by [needsLegacyRecipeResults]); 1.21.0-1.21.1 read
  * `ItemStack.STRICT_SINGLE_ITEM_CODEC`, which drops `count` (verified in the 1.21.1 bytecode of
- * `SimpleCookingSerializer`); 1.21.2+ and 26.x keep the whole stack.
+ * `SimpleCookingSerializer`) and 1.21.11's does too. Only 26.x keeps the whole stack among the nodes.
  */
-fun vanillaCookingResultKeepsStack(mcVersion: String): Boolean {
-    val parts = mcVersion.split('.').map { it.toIntOrNull() ?: 0 }
-    val major = parts.getOrElse(0) { 0 }
-    val minor = parts.getOrElse(1) { 0 }
-    val patch = parts.getOrElse(2) { 0 }
-    return major >= 26 || minor > 21 || minor == 21 && patch >= 2
-}
+fun vanillaCookingResultKeepsStack(mcVersion: String): Boolean = mcVersion.substringBefore('.').toInt() >= 26
 
 /** Item stacks switched from NBT to data components in 1.20.5. */
 fun needsLegacyItemStacks(mcVersion: String): Boolean {

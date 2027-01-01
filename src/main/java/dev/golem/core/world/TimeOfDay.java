@@ -37,7 +37,8 @@ import net.minecraft.world.level.Level;
  * arrive, once a second, and whenever it is {@link #set}. A client derives the time between updates from its own game
  * time. 26.1's world clocks are not used: the older nodes have no registry for a {@code world_clock} entry, and
  * timelines, the bed rule and environment attributes would follow that clock too, so the nodes would disagree.
- * {@link #nativeClock} uses a dimension type's own 26.1 clock instead.
+ * {@link #nativeClock} uses a dimension type's own 26.1 clock instead. On 1.21.11, whose timelines sample the day time,
+ * Core hands an own-clock level's timelines this counter.
  */
 public final class TimeOfDay {
 
@@ -94,7 +95,7 @@ public final class TimeOfDay {
 
     /** Uses the dimension type's own native world clock; Minecraft saves, ticks and synchronizes it. */
     public static synchronized void nativeClock(ResourceKey<Level> dimension) {
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         if (OWN.contains(dimension)) throw new IllegalStateException(dimension + " already uses a saved time-of-day counter");
         NATIVE.add(dimension);
         hook();
@@ -110,7 +111,7 @@ public final class TimeOfDay {
 
     /** {@link #nativeClock} on 26.1, else {@link #ownClock}; call at mod construction on both sides. */
     public static synchronized void autoClock(ResourceKey<Level> dimension) {
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         nativeClock(dimension);
         //?} else {
         /*ownClock(dimension);
@@ -122,11 +123,16 @@ public final class TimeOfDay {
         FIXED.put(dimension, time);
         autoClock(dimension);
     }
-    /** Whether {@code level} runs on its dimension type's native world clock (false on every node below 26.1). */
+    /**
+     * Whether vanilla's environment (sun angle, sky light, schedules) follows {@code level}'s own clock: a native world
+     * clock on 26.1, the saved counter on 1.21.11, never below.
+     */
     public static boolean isNative(Level level) {
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         return NATIVE.contains(level.dimension());
-        //?} else {
+        //?} elif >=1.21.11 {
+        /*return OWN.contains(level.dimension());
+        *///?} else {
         /*return false;
         *///?}
     }

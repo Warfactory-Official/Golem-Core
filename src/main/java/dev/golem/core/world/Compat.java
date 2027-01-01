@@ -2,6 +2,7 @@ package dev.golem.core.world;
 
 import java.util.UUID;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.BossEvent;
@@ -847,6 +848,14 @@ public final class Compat {
             net.minecraft.world.item.enchantment.EnchantmentHelper.doPostHurtEffects(target, attacker);
             net.minecraft.world.item.enchantment.EnchantmentHelper.doPostDamageEffects(attacker, target);
         }
+        *///?}
+    }
+
+    public static void systemMessage(Player player, Component message) {
+        //? if >=26.1 {
+        player.sendSystemMessage(message);
+        //?} else {
+        /*player.displayClientMessage(message, false);
         *///?}
     }
 

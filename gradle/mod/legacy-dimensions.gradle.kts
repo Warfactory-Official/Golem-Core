@@ -11,7 +11,7 @@ import groovy.json.JsonSlurper
 //   mc_version   the node's Minecraft version (required)
 //
 // A mod authors its dimension types once, in the 26.1 shape (environment attributes, a skybox, timelines and a
-// default clock). Below 26.1 the codec is the older flat one: ultrawarm, natural, piglin_safe, bed_works,
+// default clock). Below 1.21.11 the codec is the older flat one: ultrawarm, natural, piglin_safe, bed_works,
 // respawn_anchor_works, has_raids and an effects id instead of attributes and a skybox. This rewrites every
 // data/<ns>/dimension_type file in processResources' output to that shape and logs how many it converted.
 //
@@ -28,7 +28,8 @@ import groovy.json.JsonSlurper
 // A dimension type may carry "golem:effects" to name the legacy effects id explicitly (a mod's own).
 
 fun Project.applyLegacyDimensionCompatibility(mcVersion: String) {
-    if ((mcVersion.substringBefore('.').toIntOrNull() ?: 0) >= 26) return
+    val parts = mcVersion.split('.').map { it.toInt() }
+    if (parts[0] >= 26 || parts[1] == 21 && parts.getOrElse(2) { 0 } >= 11) return
     tasks.named<ProcessResources>("processResources").configure {
         doLast {
             var converted = 0

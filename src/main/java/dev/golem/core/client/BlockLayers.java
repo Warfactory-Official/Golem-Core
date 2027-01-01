@@ -18,13 +18,13 @@ public final class BlockLayers {
 
     /** Installs the legacy-Fabric bridge for {@code namespace}'s blocks; a no-op on every other node. */
     public static void install(String namespace) {
-        //? if fabric && <1.21.11 {
+        //? if fabric && <26.1 {
         /*ClientResourceReloads.register(namespace, "block_layers", () -> apply(namespace,
                 net.minecraft.client.Minecraft.getInstance().getResourceManager()));
         *///?}
     }
 
-    //? if fabric && <1.21.11 {
+    //? if fabric && <26.1 {
     /*private static final java.util.regex.Pattern MODEL = java.util.regex.Pattern.compile("\"model\"\\s*:\\s*\"([^\"]+)\"");
     private static final java.util.List<String> ORDER = java.util.List.of(
             "minecraft:solid", "minecraft:cutout_mipped", "minecraft:cutout", "minecraft:translucent");
@@ -43,6 +43,15 @@ public final class BlockLayers {
                 String found = modelLayers.computeIfAbsent(m.group(1), model -> renderType(resources, model));
                 if (found != null && (layer == null || ORDER.indexOf(found) > ORDER.indexOf(layer))) layer = found;
             }
+            //? if >=1.21.11 {
+            /^var type = switch (layer == null ? "" : layer) {
+                case "minecraft:cutout", "minecraft:cutout_mipped" -> net.minecraft.client.renderer.chunk.ChunkSectionLayer.CUTOUT;
+                case "minecraft:translucent" -> net.minecraft.client.renderer.chunk.ChunkSectionLayer.TRANSLUCENT;
+                default -> null;
+            };
+            if (type == null) continue;
+            net.fabricmc.fabric.api.client.rendering.v1.BlockRenderLayerMap.putBlock(entry.getValue(), type);
+            ^///?} else {
             net.minecraft.client.renderer.RenderType type = switch (layer == null ? "" : layer) {
                 case "minecraft:cutout" -> net.minecraft.client.renderer.RenderType.cutout();
                 case "minecraft:cutout_mipped" -> net.minecraft.client.renderer.RenderType.cutoutMipped();
@@ -51,6 +60,7 @@ public final class BlockLayers {
             };
             if (type == null) continue;
             net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlock(entry.getValue(), type);
+            //?}
             count++;
         }
         dev.golem.core.GolemCore.LOG.info("Render layers from render_type: {} {} block(s)", count, namespace);
@@ -74,7 +84,7 @@ public final class BlockLayers {
                 return type.contains(":") ? type : "minecraft:" + type;
             }
             // A grouped mesh model's translucent key asks for the translucent layer.
-            if (json.has("golem:loader") && json.has("translucent") && json.get("translucent").getAsBoolean()) {
+            if ((json.has("golem:loader") || json.has("fabric:type")) && json.has("translucent") && json.get("translucent").getAsBoolean()) {
                 return "minecraft:translucent";
             }
             String parent = json.has("parent") ? json.get("parent").getAsString() : null;
@@ -84,7 +94,12 @@ public final class BlockLayers {
     }
 
     private static String read(net.minecraft.server.packs.resources.ResourceManager resources,
-            net.minecraft.resources.ResourceLocation id) {
+            //? if >=1.21.11 {
+            /^net.minecraft.resources.Identifier^/
+            //?} else {
+            net.minecraft.resources.ResourceLocation
+            //?}
+            id) {
         var resource = resources.getResource(id);
         if (resource.isEmpty()) return null;
         try (java.io.BufferedReader reader = resource.get().openAsReader()) {

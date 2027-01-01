@@ -24,7 +24,7 @@ import groovy.json.JsonSlurper
 //   {"type": "not", "value": <condition>}      negation
 //
 // Spellings:
-//   NeoForge 1.21.1, 26.1  "neoforge:conditions": [{"type": "neoforge:false"} (26.1: "neoforge:never")
+//   NeoForge 1.21.1, 26.1  "neoforge:conditions": [{"type": "neoforge:false"} (1.21.11 and 26.1: "neoforge:never")
 //                          | {"type": "neoforge:mod_loaded", "modid"} | {"type": "neoforge:not", "value"}]
 //   Forge 1.20.1           "conditions" in recipes, "forge:conditions" elsewhere: [{"type": "forge:false"}
 //                          | {"type": "forge:mod_loaded", "modid"} | {"type": "forge:not", "value"}]
@@ -35,13 +35,15 @@ import groovy.json.JsonSlurper
 fun Project.applyRecipeConditions(mcVersion: String, loader: String) {
     val major = mcVersion.substringBefore('.').toIntOrNull() ?: 0
     val legacy = major < 26 && mcVersion.startsWith("1.20")
+    val parts = mcVersion.split('.').map { it.toInt() }
+    val hasNever = major >= 26 || parts[1] == 21 && parts.getOrElse(2) { 0 } >= 11
 
     fun convert(condition: Any?): Any? {
         @Suppress("UNCHECKED_CAST")
         val c = condition as? Map<String, Any?> ?: error("golem:conditions entry is not an object: $condition")
         return when (val type = c["type"]) {
             "never" -> when (loader) {
-                "neoforge" -> mapOf("type" to if (major >= 26) "neoforge:never" else "neoforge:false")
+                "neoforge" -> mapOf("type" to if (hasNever) "neoforge:never" else "neoforge:false")
                 "forge" -> mapOf("type" to "forge:false")
                 else -> if (legacy) mapOf("condition" to "fabric:any_mod_loaded", "values" to emptyList<String>())
                         else mapOf("condition" to "fabric:not", "value" to mapOf("condition" to "fabric:true"))

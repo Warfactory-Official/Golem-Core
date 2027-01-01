@@ -191,7 +191,7 @@ public final class GameTests {
 
     public static Function function(String namespace, String name, int timeoutTicks, int padding,
                                     Supplier<Consumer<GameTestHelper>> body) {
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         var structure = "minecraft:" + EMPTY_STRUCTURE;
         var skyAccess = false;
         //?} else {
@@ -245,7 +245,7 @@ public final class GameTests {
      * the other puts the test in a neighbour's plot.
      */
     public static net.minecraft.core.BlockPos paddedCentre(int padding, int y) {
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         return new net.minecraft.core.BlockPos(0, y, 0);
         //?} else {
         /*int width = padding > 64 ? 184 : padding > 28 ? 152 : padding > 8 ? 80 : 24;
@@ -261,7 +261,7 @@ public final class GameTests {
      * times), so it holds for every rotation.
      */
     public static net.minecraft.core.BlockPos relativePos(GameTestHelper helper, net.minecraft.core.BlockPos absolute) {
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         return helper.relativePos(absolute);
         //?} else {
         /*net.minecraft.core.BlockPos origin = helper.absolutePos(net.minecraft.core.BlockPos.ZERO);

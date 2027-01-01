@@ -423,7 +423,8 @@ public final class Sky {
                 , textured ? DefaultVertexFormat.POSITION_TEX_COLOR : DefaultVertexFormat.POSITION_COLOR, mode);
         if (textured) builder.withSampler("Sampler0");
         if (textured && mode == VertexFormat.Mode.POINTS) builder.withShaderDefine("TEXTURED");
-        // No depth state: neither tested nor written, as vanilla's CELESTIAL and STARS pipelines.
+        // Neither tested nor written, as vanilla's CELESTIAL and STARS; unset means depth write before 26.1.
+        PipelineStates.noDepth(builder);
         if (mode == VertexFormat.Mode.POINTS) return WorldPipelines.add(builder.build());
         return WorldPipelines.add(builder.build(), textured ? VanillaPipelines.CELESTIAL : VanillaPipelines.SUNRISE_SUNSET);
     }

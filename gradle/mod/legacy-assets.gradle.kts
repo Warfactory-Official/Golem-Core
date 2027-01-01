@@ -407,7 +407,7 @@ fun nativeUnbakedModelDispatch(source: String, mcVersion: String, loader: String
     require(!model.containsKey("fabric:type") && !model.containsKey("loader")) {
         "Conflicting unbaked model loader keys"
     }
-    if (mcVersion.substringBefore('.').toInt() >= 26) {
+    if (mcVersion == "1.21.11" || mcVersion.substringBefore('.').toInt() >= 26) {
         val dispatch = when (loader) {
             "fabric" -> "fabric:type"
             "neoforge" -> "loader"

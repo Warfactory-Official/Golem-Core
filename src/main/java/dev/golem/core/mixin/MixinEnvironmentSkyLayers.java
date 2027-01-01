@@ -4,6 +4,11 @@ import dev.golem.core.client.Clouds;
 
 //? if >=1.21.11 {
 import dev.golem.core.world.Skies;
+//? if <26.1 {
+/*import dev.golem.core.world.TimeOfDay;
+import java.util.function.LongSupplier;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+*///?}
 import net.minecraft.util.Mth;
 import net.minecraft.world.attribute.EnvironmentAttributeSystem;
 import net.minecraft.world.attribute.EnvironmentAttributes;
@@ -52,6 +57,16 @@ public abstract class MixinEnvironmentSkyLayers {
     private static int golem$argb(org.joml.Vector4fc color) {
         return net.minecraft.util.ARGB.color(golem$channel(color.w()), golem$channel(color.x()), golem$channel(color.y()),
                 golem$channel(color.z()));
+    }
+    *///?}
+
+    //? if <26.1 {
+    /*// 1.21.11 has no world clocks and samples every timeline from the shared day time. No loader event replaces that
+    // supplier, so an own-clock level swaps it here (TimeOfDay).
+    @ModifyVariable(method = "addDefaultLayers(Lnet/minecraft/world/attribute/EnvironmentAttributeSystem$Builder;Lnet/minecraft/world/level/Level;)V",
+            at = @At("STORE"))
+    private static LongSupplier golem$ownClock(LongSupplier shared, EnvironmentAttributeSystem.Builder builder, Level level) {
+        return () -> TimeOfDay.hasOwnClock(level) ? TimeOfDay.get(level) : shared.getAsLong();
     }
     *///?}
 

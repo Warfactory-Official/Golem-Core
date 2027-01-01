@@ -11,9 +11,10 @@ import groovy.json.JsonSlurper
 //   mc_version            the node's Minecraft version (required)
 //   convention_namespace  "forge" on Forge 1.20.1 selects Forge's biome tag spellings; anything else, Fabric's
 
-/** Converts the 26.1 biome JSON shape to the pre-26.1 codec shape. */
+/** Older biomes store colors in effects and group carvers by step. */
 fun Project.applyLegacyBiomeCompatibility(mcVersion: String) {
-    if (mcVersion.substringBefore('.').toIntOrNull() ?: 0 >= 26) return
+    val parts = mcVersion.split('.').map { it.toInt() }
+    if (parts[0] >= 26 || parts[1] == 21 && parts.getOrElse(2) { 0 } >= 11) return
 
     tasks.named<ProcessResources>("processResources").configure {
         doLast {
