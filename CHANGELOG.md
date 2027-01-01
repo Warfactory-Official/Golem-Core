@@ -5,9 +5,17 @@ Each release has a `## <version>` section; the release workflow uploads only the
 
 ## 1.0.10
 
+GemRender remains optional. If installed, use 0.2.2 or later.
+
 ### Added
-- `ConnectedTextures` on stairs, slabs and other box-shaped models: a registered block keeps its model's shape. Before, any
-  registered block was drawn as a full cube.
+- GemRender support on Minecraft 1.21.11 for NeoForge and Fabric.
+- `ConnectedTextures` keeps the model's shape on stairs, slabs and other box-shaped models.
+- `ItemExposure` can simulate sided insertion and extraction. Extraction can filter by item and stack data.
+- `IndexedFluidMachine` lets different faces expose different subsets and orders of shared tanks. Transfers reserve
+  against the underlying tanks and validate every affected tank before writing.
+- `Weathers.advancing` reads the weather cycle gamerule across versions. `Compat.systemMessage` sends a player chat
+  message across versions.
+- `CompatSpecialModelRenderer` adapts special item rendering for 1.21.11 and newer.
 - `GuiShapes.Batch.quad`: a plain quad of any corners, or a triangle.
 - `GuiShapes.Batch.mask`: cuts what follows to a rounded box, smooth along its edge. The mask goes to the shader with each
   vertex or instance of batches that have one, so any number share a draw and batches without cost what they did.
@@ -19,6 +27,7 @@ Each release has a `## <version>` section; the release workflow uploads only the
 - `WorldRules.resetAll(server)`: every declared rule back to its default.
 
 ### Changed
+- The 26.4 NeoForge and Fabric jars are also listed for Minecraft 26.4.1.
 - `GuiShapes.Batch` writes its quads packed, straight into vanilla's vertex memory, and copies them whole into the GUI's
   mesh from 1.21.11. Before 1.21.11 a quad upright on screen and every shape is one 48-byte instance instead of four
   36-byte vertices, streamed through one buffer (`gui_shapes_instanced_legacy`); slanted glyphs, turned rectangles and
@@ -30,11 +39,16 @@ Each release has a `## <version>` section; the release workflow uploads only the
 
 ### Fixed
 - `Chunks.loadEntityTicking` and `loadForSending` ran one queued chunk task per wait of over 10 ms, so a load behind a busy
-  queue froze the server for up to half a minute. They now run up to 64 tasks per pass.
+  queue froze the server for up to half a minute. They now run up to 64 tasks per pass and yield to other server work.
 - Fabric 1.21.1 with Tessellate: GameTests ran while region workers did, as Fabric API does not tick them where the
   harness looked. They get the exclusive window now, as on NeoForge.
 - On 26.3 and newer, a `GuiShapes.Batch` with two textures drew the second as the first: their shader copy lacked the
   second sampler.
+- Sliders inside container screens receive drag and release events before Minecraft 1.21.11.
+- On 1.21.11, game tests use padded empty structures, Fabric applies model render layers, and build-time data
+  conversion preserves biome carvers and advancement text colors.
+- Custom dimensions on 1.21.11 can drive their sky timelines from their own clock. Custom sunset layers on versions
+  before 26.1 no longer write to the depth buffer and hide terrain.
 - Fabric 1.21.1 and 1.20.1: a key that a mod's `KeyMappings` mapping shares goes to every mapping on it, as on the other
   loaders. With JEI installed the player could not sneak: JEI also binds left Shift, and Sneak never got the key.
 - Harness: a client window no longer shows, or takes focus, while the game loads, and ignores the real keyboard and mouse
@@ -99,7 +113,6 @@ entity rendering.
 - NeoForge 26.4 builds on 26.4.0.25-beta and requires it: HUD layers are its renamed `HudLayer` API, menus send
   extra open data through the provider, fire odds answer `getBurnOdds`/`getIgniteOdds`, and entity types track
   deltas through vanilla. NeoForge 26.3 builds on 26.3.0.119 and 26.1 on 26.1.2.130.
-- The 26.4 jars are also listed for Minecraft 26.4.1.
 
 ### Fixed
 - JEI on Fabric 1.21.11 and newer shows recipes with component ingredients; Fabric did not send them to clients.
